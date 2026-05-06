@@ -1,0 +1,12 @@
+version: 2
+updates:
+  # Dependabot uses the npm ecosystem for pnpm projects.
+  - package-ecosystem: "npm"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
