@@ -1,9 +1,15 @@
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 
+import { Effect, Either } from "effect";
 import type { Plugin } from "vite";
 
-import { parseBundle } from "../../src/engine/content/validate";
+import type { ContentLoadError } from "../../src/engine/content/types";
+import {
+  collectContentResults,
+  parseBundleEffect,
+  type ParseBundleInput,
+} from "../../src/engine/content/validate";
 
 interface Options {
   /** absolute or project-root-relative path to the content bundle dir. */
@@ -60,39 +66,52 @@ export function contentValidatePlugin(options: Options = {}): Plugin {
 }
 
 async function runValidation(dir: string) {
-  const [manifest, resources, buildings, professions] = await Promise.all([
-    readJson(resolve(dir, "manifest.json")),
-    readJson(resolve(dir, "resources.json")),
-    readJson(resolve(dir, "buildings.json")),
-    readJson(resolve(dir, "professions.json")),
-  ]);
-
-  const collected = [
-    ...manifest.errors,
-    ...resources.errors,
-    ...buildings.errors,
-    ...professions.errors,
-  ];
-  if (collected.length > 0) return collected;
-
-  const result = parseBundle({
-    manifest: manifest.value,
-    resources: resources.value,
-    buildings: buildings.value,
-    professions: professions.value,
-  });
-  if (result.ok) return [];
-  return result.errors;
+  return Effect.runPromise(runValidationEffect(dir));
 }
 
-async function readJson(file: string) {
-  try {
-    const raw = await readFile(file, "utf8");
-    return { value: JSON.parse(raw) as unknown, errors: [] as { path: string; message: string }[] };
-  } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    return { value: null, errors: [{ path: relativeName(file), message }] };
-  }
+function runValidationEffect(dir: string): Effect.Effect<ContentLoadError[]> {
+  return Effect.gen(function* () {
+    const [manifest, resources, buildings, professions] = yield* Effect.all(
+      [
+        readJsonEither(dir, "manifest.json"),
+        readJsonEither(dir, "resources.json"),
+        readJsonEither(dir, "buildings.json"),
+        readJsonEither(dir, "professions.json"),
+      ],
+      { concurrency: "unbounded" },
+    );
+
+    const input = collectContentResults<ParseBundleInput>({
+      manifest,
+      resources,
+      buildings,
+      professions,
+    });
+    if (Either.isLeft(input)) return input.left;
+
+    return yield* parseBundleEffect(input.right).pipe(
+      Effect.match({
+        onFailure: (errors) => errors,
+        onSuccess: () => [],
+      }),
+    );
+  });
+}
+
+function readJsonEither(dir: string, file: string) {
+  return Effect.either(readJson(resolve(dir, file)));
+}
+
+function readJson(file: string): Effect.Effect<unknown, ContentLoadError[]> {
+  return Effect.tryPromise({
+    try: async () => JSON.parse(await readFile(file, "utf8")) as unknown,
+    catch: (err) => [toValidationError(file, err)],
+  });
+}
+
+function toValidationError(file: string, err: unknown): ContentLoadError {
+  const message = err instanceof Error ? err.message : String(err);
+  return { path: relativeName(file), message };
 }
 
 function relativeName(file: string): string {

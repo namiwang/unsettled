@@ -1,12 +1,14 @@
-import { z } from "zod";
+import { Schema } from "effect";
 
 import { ContentVersionSchema, IdSchema, SchemaVersionSchema } from "./common";
+
+const PositiveIntSchema = Schema.Number.pipe(Schema.int(), Schema.positive());
 
 /**
  * Mirrors `RawMaterialFlags` from the kit (see notes/tech/data/data-model.md).
  * Phase 1 keeps the set lean; later phases extend it as recipes need.
  */
-export const RawMaterialFlagSchema = z.enum([
+export const RawMaterialFlagSchema = Schema.Literal(
   "Wood",
   "Stone",
   "Iron",
@@ -33,21 +35,19 @@ export const RawMaterialFlagSchema = z.enum([
   "Custom7",
   "Custom8",
   "Custom9",
-]);
+);
 
-export type RawMaterialFlag = z.infer<typeof RawMaterialFlagSchema>;
+export type RawMaterialFlag = typeof RawMaterialFlagSchema.Type;
 
-export const ResourceDefSchema = z
-  .object({
-    id: IdSchema,
-    schemaVersion: SchemaVersionSchema,
-    contentVersion: ContentVersionSchema,
-    name: z.string().min(1),
-    flags: z.array(RawMaterialFlagSchema).default([]),
-    stackSize: z.number().int().positive().default(50),
-    weight: z.number().nonnegative().default(1),
-    deprecated: z.boolean().optional(),
-  })
-  .strict();
+export const ResourceDefSchema = Schema.Struct({
+  id: IdSchema,
+  schemaVersion: SchemaVersionSchema,
+  contentVersion: ContentVersionSchema,
+  name: Schema.NonEmptyString,
+  flags: Schema.optionalWith(Schema.Array(RawMaterialFlagSchema), { default: () => [] }),
+  stackSize: Schema.optionalWith(PositiveIntSchema, { default: () => 50 }),
+  weight: Schema.optionalWith(Schema.Number.pipe(Schema.nonNegative()), { default: () => 1 }),
+  deprecated: Schema.optional(Schema.Boolean),
+});
 
-export type ResourceDef = z.infer<typeof ResourceDefSchema>;
+export type ResourceDef = typeof ResourceDefSchema.Type;

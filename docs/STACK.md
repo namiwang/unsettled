@@ -54,7 +54,7 @@ When adding a script to `package.json`, prefer to invoke it as `pnpm <script>` e
 | Spatial queries | `@esengine/spatial` | Phase 4 |
 | FSM | `@esengine/fsm` | Phase 4+ |
 | Pathfinding | `@esengine/pathfinding` | Phase 4 |
-| Content schemas | `zod` | Phase 1 |
+| Content schemas | `effect` / Effect Schema | Phase 1 |
 | Persistence | `idb` | Phase 9 |
 | Save compression | `lz-string` | Phase 9 |
 | Hashing | `xxhashjs` (pure JS) | Phase 9 |

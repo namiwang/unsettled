@@ -1,4 +1,4 @@
-import { z } from "zod";
+import { Schema } from "effect";
 
 import { BuildingDefSchema } from "./building";
 import { ContentVersionSchema, SchemaVersionSchema } from "./common";
@@ -10,39 +10,34 @@ import { ResourceDefSchema } from "./resource";
  * `manifest.json` (this) plus per-type files referenced via `files`. The
  * loader merges them into a `ContentBundle` shaped like this object.
  */
-export const ManifestSchema = z
-  .object({
-    contentVersion: ContentVersionSchema,
-    schemaVersions: z
-      .object({
-        resource: SchemaVersionSchema,
-        building: SchemaVersionSchema,
-        profession: SchemaVersionSchema,
-      })
-      .strict(),
-    files: z
-      .object({
-        resources: z.array(z.string()).default([]),
-        buildings: z.array(z.string()).default([]),
-        professions: z.array(z.string()).default([]),
-      })
-      .strict()
-      .default({ resources: [], buildings: [], professions: [] }),
-  })
-  .strict();
+const ContentFilesSchema = Schema.Struct({
+  resources: Schema.optionalWith(Schema.Array(Schema.String), { default: () => [] }),
+  buildings: Schema.optionalWith(Schema.Array(Schema.String), { default: () => [] }),
+  professions: Schema.optionalWith(Schema.Array(Schema.String), { default: () => [] }),
+});
 
-export type Manifest = z.infer<typeof ManifestSchema>;
+export const ManifestSchema = Schema.Struct({
+  contentVersion: ContentVersionSchema,
+  schemaVersions: Schema.Struct({
+    resource: SchemaVersionSchema,
+    building: SchemaVersionSchema,
+    profession: SchemaVersionSchema,
+  }),
+  files: Schema.optionalWith(ContentFilesSchema, {
+    default: () => ({ resources: [], buildings: [], professions: [] }),
+  }),
+});
 
-export const ContentBundleSchema = z
-  .object({
-    contentVersion: ContentVersionSchema,
-    resources: z.array(ResourceDefSchema).default([]),
-    buildings: z.array(BuildingDefSchema).default([]),
-    professions: z.array(ProfessionDefSchema).default([]),
-  })
-  .strict();
+export type Manifest = typeof ManifestSchema.Type;
 
-export type ContentBundle = z.infer<typeof ContentBundleSchema>;
+export const ContentBundleSchema = Schema.Struct({
+  contentVersion: ContentVersionSchema,
+  resources: Schema.optionalWith(Schema.Array(ResourceDefSchema), { default: () => [] }),
+  buildings: Schema.optionalWith(Schema.Array(BuildingDefSchema), { default: () => [] }),
+  professions: Schema.optionalWith(Schema.Array(ProfessionDefSchema), { default: () => [] }),
+});
+
+export type ContentBundle = typeof ContentBundleSchema.Type;
 
 export { BuildingDefSchema, ProfessionDefSchema, ResourceDefSchema };
 export type { BuildingDef } from "./building";

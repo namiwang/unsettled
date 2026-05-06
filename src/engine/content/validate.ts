@@ -1,4 +1,4 @@
-import { type ZodError } from "zod";
+import { Effect, Either, ParseResult, Schema } from "effect";
 
 import {
   type BuildingDef,
@@ -18,49 +18,87 @@ export interface ParsedBundle {
   bundle: ContentBundle;
 }
 
-/**
- * Pure validator. Used by the Vite plugin (build-time) and the runtime
- * loader (boot-time). Both read JSON elsewhere and hand it to this fn.
- */
-export function parseBundle(input: {
+export interface ParseBundleInput {
   manifest: unknown;
   resources: unknown;
   buildings: unknown;
   professions: unknown;
-}): { ok: true; result: ParsedBundle } | { ok: false; errors: ContentLoadError[] } {
+}
+
+interface DecodedBundleInput {
+  manifest: Manifest;
+  resources: ReadonlyArray<ResourceDef>;
+  buildings: ReadonlyArray<BuildingDef>;
+  professions: ReadonlyArray<ProfessionDef>;
+}
+
+const CONTENT_PARSE_OPTIONS = {
+  errors: "all",
+  onExcessProperty: "error",
+} as const;
+
+export function parseBundleEffect(
+  input: ParseBundleInput,
+): Effect.Effect<ParsedBundle, ContentLoadError[]> {
+  return decodeBundleInput(input).pipe(Effect.map(toParsedBundle));
+}
+
+export function decodeContent<A, I>(
+  schema: Schema.Schema<A, I, never>,
+  value: unknown,
+  file: string,
+): Either.Either<A, ContentLoadError[]> {
+  const decoded = Schema.decodeUnknownEither(schema, CONTENT_PARSE_OPTIONS)(value);
+  if (Either.isRight(decoded)) return Either.right(decoded.right);
+  return Either.left(parseErrorToErrors(decoded.left, file));
+}
+
+export function collectContentResults<A extends object>(results: {
+  [K in keyof A]: Either.Either<A[K], ContentLoadError[]>;
+}): Either.Either<A, ContentLoadError[]> {
+  const values = {} as A;
   const errors: ContentLoadError[] = [];
 
-  const manifestParsed = ManifestSchema.safeParse(input.manifest);
-  if (!manifestParsed.success) {
-    errors.push(...zodToErrors(manifestParsed.error, "manifest.json"));
+  for (const key of Object.keys(results) as Array<keyof A>) {
+    const result = results[key];
+    if (Either.isRight(result)) values[key] = result.right;
+    else errors.push(...result.left);
   }
 
-  const resources: ResourceDef[] = [];
-  ensureArray(input.resources, "resources.json", errors).forEach((entry, i) => {
-    const r = ResourceDefSchema.safeParse(entry);
-    if (r.success) resources.push(r.data);
-    else errors.push(...zodToErrors(r.error, `resources.json[${i}]`));
-  });
+  if (errors.length > 0) return Either.left(errors);
+  return Either.right(values);
+}
 
-  const buildings: BuildingDef[] = [];
-  ensureArray(input.buildings, "buildings.json", errors).forEach((entry, i) => {
-    const r = BuildingDefSchema.safeParse(entry);
-    if (r.success) buildings.push(r.data);
-    else errors.push(...zodToErrors(r.error, `buildings.json[${i}]`));
-  });
+export function contentResultToEffect<A>(
+  result: Either.Either<A, ContentLoadError[]>,
+): Effect.Effect<A, ContentLoadError[]> {
+  if (Either.isRight(result)) return Effect.succeed(result.right);
+  return Effect.fail(result.left);
+}
 
-  const professions: ProfessionDef[] = [];
-  ensureArray(input.professions, "professions.json", errors).forEach((entry, i) => {
-    const r = ProfessionDefSchema.safeParse(entry);
-    if (r.success) professions.push(r.data);
-    else errors.push(...zodToErrors(r.error, `professions.json[${i}]`));
-  });
+function decodeBundleInput(
+  input: ParseBundleInput,
+): Effect.Effect<DecodedBundleInput, ContentLoadError[]> {
+  return contentResultToEffect(
+    collectContentResults<DecodedBundleInput>({
+      manifest: decodeContent(ManifestSchema, input.manifest, "manifest.json"),
+      resources: decodeContent(Schema.Array(ResourceDefSchema), input.resources, "resources.json"),
+      buildings: decodeContent(Schema.Array(BuildingDefSchema), input.buildings, "buildings.json"),
+      professions: decodeContent(
+        Schema.Array(ProfessionDefSchema),
+        input.professions,
+        "professions.json",
+      ),
+    }),
+  );
+}
 
-  if (!manifestParsed.success || errors.length > 0) {
-    return { ok: false, errors };
-  }
-
-  const manifest = manifestParsed.data;
+function toParsedBundle({
+  manifest,
+  resources,
+  buildings,
+  professions,
+}: DecodedBundleInput): ParsedBundle {
   const bundle: ContentBundle = {
     contentVersion: manifest.contentVersion,
     resources,
@@ -68,18 +106,25 @@ export function parseBundle(input: {
     professions,
   };
 
-  return { ok: true, result: { manifest, bundle } };
+  return { manifest, bundle };
 }
 
-function ensureArray(value: unknown, file: string, errors: ContentLoadError[]): unknown[] {
-  if (Array.isArray(value)) return value;
-  errors.push({ path: file, message: "expected an array of definitions" });
-  return [];
-}
-
-function zodToErrors(err: ZodError, file: string): ContentLoadError[] {
-  return err.issues.map((issue) => ({
-    path: `${file}${issue.path.length > 0 ? `:${issue.path.join(".")}` : ""}`,
+function parseErrorToErrors(err: ParseResult.ParseError, file: string): ContentLoadError[] {
+  return ParseResult.ArrayFormatter.formatErrorSync(err).map((issue) => ({
+    path: formatIssuePath(file, issue.path),
     message: issue.message,
   }));
+}
+
+function formatIssuePath(file: string, path: readonly unknown[]): string {
+  if (path.length === 0) return file;
+
+  const parts = path.map(String);
+  const first = parts[0] ?? "";
+  const rest = parts.slice(1);
+  if (/^\d+$/.test(first)) {
+    return `${file}[${first}]${rest.length > 0 ? `:${rest.join(".")}` : ""}`;
+  }
+
+  return `${file}:${parts.join(".")}`;
 }

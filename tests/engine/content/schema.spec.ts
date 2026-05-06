@@ -1,3 +1,5 @@
+import type { Schema } from "effect";
+import { Effect, Either } from "effect";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -6,11 +8,28 @@ import {
   ProfessionDefSchema,
   ResourceDefSchema,
 } from "../../../src/engine/content/schema";
-import { parseBundle } from "../../../src/engine/content/validate";
+import {
+  decodeContent,
+  parseBundleEffect,
+  type ParseBundleInput,
+} from "../../../src/engine/content/validate";
+
+function decodeForTest<A, I>(schema: Schema.Schema<A, I, never>, value: unknown) {
+  const result = decodeContent(schema, value, "test.json");
+  if (Either.isRight(result)) return { success: true as const, data: result.right };
+  return {
+    success: false as const,
+    issues: result.left,
+  };
+}
+
+function parseBundleForTest(input: ParseBundleInput) {
+  return Effect.runSync(Effect.either(parseBundleEffect(input)));
+}
 
 describe("content schemas", () => {
   it("accepts the empty base manifest", () => {
-    const result = ManifestSchema.safeParse({
+    const result = decodeForTest(ManifestSchema, {
       contentVersion: "0.0.0",
       schemaVersions: { resource: 1, building: 1, profession: 1 },
       files: { resources: [], buildings: [], professions: [] },
@@ -19,7 +38,7 @@ describe("content schemas", () => {
   });
 
   it("rejects malformed ids", () => {
-    const result = ResourceDefSchema.safeParse({
+    const result = decodeForTest(ResourceDefSchema, {
       id: "BadID",
       schemaVersion: 1,
       contentVersion: "0.0.0",
@@ -29,7 +48,7 @@ describe("content schemas", () => {
   });
 
   it("rejects an empty id with a helpful path", () => {
-    const result = ResourceDefSchema.safeParse({
+    const result = decodeForTest(ResourceDefSchema, {
       id: "",
       schemaVersion: 1,
       contentVersion: "0.0.0",
@@ -37,13 +56,13 @@ describe("content schemas", () => {
     });
     expect(result.success).toBe(false);
     if (!result.success) {
-      const idIssue = result.error.issues.find((i) => i.path.join(".") === "id");
+      const idIssue = result.issues.find((issue) => issue.path === "test.json:id");
       expect(idIssue).toBeDefined();
     }
   });
 
   it("accepts a minimal building", () => {
-    const result = BuildingDefSchema.safeParse({
+    const result = decodeForTest(BuildingDefSchema, {
       id: "building.cottage_v1",
       schemaVersion: 1,
       contentVersion: "0.0.0",
@@ -54,7 +73,7 @@ describe("content schemas", () => {
   });
 
   it("rejects unknown top-level fields (strict)", () => {
-    const result = ProfessionDefSchema.safeParse({
+    const result = decodeForTest(ProfessionDefSchema, {
       id: "profession.laborer",
       schemaVersion: 1,
       contentVersion: "0.0.0",
@@ -63,11 +82,35 @@ describe("content schemas", () => {
     });
     expect(result.success).toBe(false);
   });
+
+  it("applies content defaults during decoding", () => {
+    const resource = decodeForTest(ResourceDefSchema, {
+      id: "resource.logs",
+      schemaVersion: 1,
+      contentVersion: "0.0.0",
+      name: "Logs",
+    });
+    expect(resource.success).toBe(true);
+    if (resource.success) {
+      expect(resource.data.flags).toEqual([]);
+      expect(resource.data.stackSize).toBe(50);
+      expect(resource.data.weight).toBe(1);
+    }
+
+    const profession = decodeForTest(ProfessionDefSchema, {
+      id: "profession.laborer",
+      schemaVersion: 1,
+      contentVersion: "0.0.0",
+      name: "Laborer",
+    });
+    expect(profession.success).toBe(true);
+    if (profession.success) expect(profession.data.fallbackToLaborer).toBe(true);
+  });
 });
 
-describe("parseBundle", () => {
+describe("parseBundleEffect", () => {
   it("merges manifest + per-type files into a content bundle", () => {
-    const result = parseBundle({
+    const result = parseBundleForTest({
       manifest: {
         contentVersion: "0.0.0",
         schemaVersions: { resource: 1, building: 1, profession: 1 },
@@ -77,32 +120,32 @@ describe("parseBundle", () => {
       buildings: [],
       professions: [],
     });
-    expect(result.ok).toBe(true);
-    if (result.ok) {
-      expect(result.result.bundle.contentVersion).toBe("0.0.0");
-      expect(result.result.bundle.resources).toEqual([]);
-      expect(result.result.bundle.buildings).toEqual([]);
-      expect(result.result.bundle.professions).toEqual([]);
+    expect(Either.isRight(result)).toBe(true);
+    if (Either.isRight(result)) {
+      expect(result.right.bundle.contentVersion).toBe("0.0.0");
+      expect(result.right.bundle.resources).toEqual([]);
+      expect(result.right.bundle.buildings).toEqual([]);
+      expect(result.right.bundle.professions).toEqual([]);
     }
   });
 
   it("collects errors with file paths instead of throwing", () => {
-    const result = parseBundle({
+    const result = parseBundleForTest({
       manifest: { contentVersion: "0.0.0" },
       resources: [{ id: "" }],
       buildings: [],
       professions: [],
     });
-    expect(result.ok).toBe(false);
-    if (!result.ok) {
-      expect(result.errors.length).toBeGreaterThan(0);
-      expect(result.errors.some((e) => e.path.startsWith("manifest.json"))).toBe(true);
-      expect(result.errors.some((e) => e.path.startsWith("resources.json[0]"))).toBe(true);
+    expect(Either.isLeft(result)).toBe(true);
+    if (Either.isLeft(result)) {
+      expect(result.left.length).toBeGreaterThan(0);
+      expect(result.left.some((e) => e.path.startsWith("manifest.json"))).toBe(true);
+      expect(result.left.some((e) => e.path.startsWith("resources.json[0]"))).toBe(true);
     }
   });
 
   it("flags non-array per-type input", () => {
-    const result = parseBundle({
+    const result = parseBundleForTest({
       manifest: {
         contentVersion: "0.0.0",
         schemaVersions: { resource: 1, building: 1, profession: 1 },
@@ -112,9 +155,9 @@ describe("parseBundle", () => {
       buildings: [],
       professions: [],
     });
-    expect(result.ok).toBe(false);
-    if (!result.ok) {
-      expect(result.errors.some((e) => e.path === "resources.json")).toBe(true);
+    expect(Either.isLeft(result)).toBe(true);
+    if (Either.isLeft(result)) {
+      expect(result.left.some((e) => e.path === "resources.json")).toBe(true);
     }
   });
 });

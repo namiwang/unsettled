@@ -1,63 +1,56 @@
-import { z } from "zod";
+import { Schema } from "effect";
 
 import { ContentVersionSchema, IdSchema, SchemaVersionSchema } from "./common";
+
+const NonNegativeIntSchema = Schema.Number.pipe(Schema.int(), Schema.nonNegative());
+const PositiveIntSchema = Schema.Number.pipe(Schema.int(), Schema.positive());
 
 /**
  * Building composition. All sub-blocks are optional — a minimal building can
  * declare only id + footprint and still validate (see data-model.md).
  */
-const FootprintSchema = z
-  .object({
-    w: z.number().int().positive(),
-    h: z.number().int().positive(),
-    placeBitmap: z.string().optional(),
-  })
-  .strict();
+const FootprintSchema = Schema.Struct({
+  w: PositiveIntSchema,
+  h: PositiveIntSchema,
+  placeBitmap: Schema.optional(Schema.String),
+});
 
-const BuildRequirementSchema = z
-  .object({
-    resource: IdSchema,
-    count: z.number().int().positive(),
-  })
-  .strict();
+const BuildRequirementSchema = Schema.Struct({
+  resource: IdSchema,
+  count: PositiveIntSchema,
+});
 
-const BuildSchema = z
-  .object({
-    workRequired: z.number().int().nonnegative().default(0),
-    buildRequirement: z.array(BuildRequirementSchema).default([]),
-  })
-  .strict();
+const BuildSchema = Schema.Struct({
+  workRequired: Schema.optionalWith(NonNegativeIntSchema, { default: () => 0 }),
+  buildRequirement: Schema.optionalWith(Schema.Array(BuildRequirementSchema), {
+    default: () => [],
+  }),
+});
 
-const WorkSchema = z
-  .object({
-    default: z.number().int().nonnegative().default(0),
-    min: z.number().int().nonnegative().default(0),
-    max: z.number().int().nonnegative().default(0),
-    allowCountChange: z.boolean().optional(),
-  })
-  .strict();
+const WorkSchema = Schema.Struct({
+  default: Schema.optionalWith(NonNegativeIntSchema, { default: () => 0 }),
+  min: Schema.optionalWith(NonNegativeIntSchema, { default: () => 0 }),
+  max: Schema.optionalWith(NonNegativeIntSchema, { default: () => 0 }),
+  allowCountChange: Schema.optional(Schema.Boolean),
+});
 
-const StorageSchema = z
-  .object({
-    flags: z.array(z.string()).default([]),
-    volumeLimit: z.number().int().nonnegative().default(0),
-  })
-  .strict();
+const StorageSchema = Schema.Struct({
+  flags: Schema.optionalWith(Schema.Array(Schema.String), { default: () => [] }),
+  volumeLimit: Schema.optionalWith(NonNegativeIntSchema, { default: () => 0 }),
+});
 
-export const BuildingDefSchema = z
-  .object({
-    id: IdSchema,
-    schemaVersion: SchemaVersionSchema,
-    contentVersion: ContentVersionSchema,
-    name: z.string().min(1),
-    extends: IdSchema.optional(),
-    footprint: FootprintSchema.optional(),
-    build: BuildSchema.optional(),
-    work: WorkSchema.optional(),
-    storage: StorageSchema.optional(),
-    tags: z.array(z.string()).default([]),
-    deprecated: z.boolean().optional(),
-  })
-  .strict();
+export const BuildingDefSchema = Schema.Struct({
+  id: IdSchema,
+  schemaVersion: SchemaVersionSchema,
+  contentVersion: ContentVersionSchema,
+  name: Schema.NonEmptyString,
+  extends: Schema.optional(IdSchema),
+  footprint: Schema.optional(FootprintSchema),
+  build: Schema.optional(BuildSchema),
+  work: Schema.optional(WorkSchema),
+  storage: Schema.optional(StorageSchema),
+  tags: Schema.optionalWith(Schema.Array(Schema.String), { default: () => [] }),
+  deprecated: Schema.optional(Schema.Boolean),
+});
 
-export type BuildingDef = z.infer<typeof BuildingDefSchema>;
+export type BuildingDef = typeof BuildingDefSchema.Type;

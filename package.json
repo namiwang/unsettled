@@ -28,12 +28,12 @@
     "@esengine/pathfinding": "^13.3.3",
     "@esengine/procgen": "^9.0.1",
     "@esengine/spatial": "^13.0.1",
+    "effect": "^3.21.2",
     "idb": "^8.0.3",
     "lz-string": "^1.5.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
-    "xxhashjs": "^0.2.2",
-    "zod": "^4.0.0"
+    "xxhashjs": "^0.2.2"
   },
   "devDependencies": {
     "@types/node": "^22.10.0",
