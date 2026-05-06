@@ -81,6 +81,40 @@ export default tseslint.config(
       "no-console": ["warn", { allow: ["warn", "error", "info"] }],
     },
   },
+  // Determinism guard — no wall-clock or Math.random in sim paths.
+  // See notes/tech/runtime/determinism.md (lint policy).
+  {
+    files: [
+      "src/runtime/**/*.{ts,tsx}",
+      "src/engine/rng/**/*.ts",
+      "src/engine/ecs/**/*.ts",
+      "src/engine/snapshot/**/*.ts",
+      "src/engine/replay/**/*.ts",
+    ],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector:
+            "MemberExpression[object.name='Math'][property.name='random']",
+          message:
+            "Math.random is forbidden in sim paths — use the seeded RNG (engine/rng).",
+        },
+        {
+          selector:
+            "MemberExpression[object.name='Date'][property.name='now']",
+          message:
+            "Date.now is forbidden in sim paths — read time only via engine/clock.",
+        },
+        {
+          selector:
+            "MemberExpression[object.name='performance'][property.name='now']",
+          message:
+            "performance.now is forbidden in sim paths — read time only via engine/clock.",
+        },
+      ],
+    },
+  },
   {
     files: ["tests/**/*.{ts,tsx}"],
     rules: {

@@ -1,10 +1,13 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
+import { type Speed,SPEEDS } from "../../engine/clock";
 import type { AppStatus, BootResult } from "../../engine/content/loader";
+import type { SimRuntime, SimRuntimeStats } from "../../runtime/sim";
 
 interface Props {
   status: AppStatus;
   boot: BootResult | null;
+  runtime: SimRuntime | null;
 }
 
 const ECS_FRAMEWORK_VERSION =
@@ -12,13 +15,25 @@ const ECS_FRAMEWORK_VERSION =
 const ENGINE_VERSION =
   typeof __ENGINE_VERSION__ !== "undefined" ? __ENGINE_VERSION__ : "unknown";
 
+const STATS_REFRESH_MS = 250;
+
+const PLACEHOLDER_STATS: SimRuntimeStats = {
+  tick: 0,
+  tps: 0,
+  speed: 1,
+  paused: false,
+};
+
 /**
- * Dev-only diagnostic panel. Reserves rows for sim/worker fields so phase 2
- * (TPS, tick, speed) and phase 5 (worker status) can drop in without
- * reshaping the layout.
+ * Dev-only diagnostic panel. Renders live sim stats (tick/tps/speed/paused)
+ * when a `SimRuntime` is provided, and reserves a row for worker status
+ * (phase 5). Refreshes at 4 Hz so render cost is bounded.
  */
-export function DevPanel({ status, boot }: Props) {
+export function DevPanel({ status, boot, runtime }: Props) {
   const [collapsed, setCollapsed] = useState(false);
+  const [stats, setStats] = useState<SimRuntimeStats | null>(
+    runtime ? runtime.getStats() : null,
+  );
 
   const toggle = useCallback(() => setCollapsed((c) => !c), []);
 
@@ -39,11 +54,39 @@ export function DevPanel({ status, boot }: Props) {
     return () => window.removeEventListener("keydown", handler);
   }, []);
 
+  // Poll runtime stats at 4 Hz instead of subscribing per-tick: panel
+  // refreshes are display concerns and must not contend with sim ticks.
+  useEffect(() => {
+    if (!runtime) return undefined;
+    setStats(runtime.getStats());
+    const id = window.setInterval(() => {
+      setStats(runtime.getStats());
+    }, STATS_REFRESH_MS);
+    return () => window.clearInterval(id);
+  }, [runtime]);
+
   const contentVersion = boot && boot.ok ? boot.manifest.contentVersion : "—";
   const lastError =
     boot && !boot.ok && boot.errors.length > 0
       ? `${boot.errors[0]?.path}: ${boot.errors[0]?.message}`
       : null;
+
+  const live = stats ?? PLACEHOLDER_STATS;
+  const simReady = runtime !== null;
+
+  const onPause = useCallback(() => {
+    if (!runtime) return;
+    if (runtime.paused()) runtime.resume();
+    else runtime.pause();
+  }, [runtime]);
+
+  const onStep = useCallback(() => runtime?.stepOne(), [runtime]);
+  const onSpeed = useCallback(
+    (speed: Speed) => () => runtime?.setSpeed(speed),
+    [runtime],
+  );
+
+  const speedButtons = useMemo(() => SPEEDS.map((s) => s), []);
 
   return (
     <aside
@@ -69,16 +112,36 @@ export function DevPanel({ status, boot }: Props) {
         <span className="dev-panel__value">base@{contentVersion}</span>
 
         <span className="dev-panel__label">sim</span>
-        <span className="dev-panel__value dev-panel__value--placeholder">— (phase 2)</span>
+        <span
+          className={`dev-panel__value dev-panel__value--${simReady ? (live.paused ? "warn" : "ok") : "placeholder"}`}
+          data-testid="dev-panel-sim"
+        >
+          {simReady ? (live.paused ? "paused" : "running") : "—"}
+        </span>
 
         <span className="dev-panel__label">tick</span>
-        <span className="dev-panel__value dev-panel__value--placeholder">—</span>
+        <span
+          className={`dev-panel__value ${simReady ? "" : "dev-panel__value--placeholder"}`}
+          data-testid="dev-panel-tick"
+        >
+          {simReady ? live.tick.toString() : "—"}
+        </span>
 
         <span className="dev-panel__label">tps</span>
-        <span className="dev-panel__value dev-panel__value--placeholder">—</span>
+        <span
+          className={`dev-panel__value ${simReady ? "" : "dev-panel__value--placeholder"}`}
+          data-testid="dev-panel-tps"
+        >
+          {simReady ? live.tps.toFixed(1) : "—"}
+        </span>
 
         <span className="dev-panel__label">speed</span>
-        <span className="dev-panel__value dev-panel__value--placeholder">—</span>
+        <span
+          className={`dev-panel__value ${simReady ? "" : "dev-panel__value--placeholder"}`}
+          data-testid="dev-panel-speed"
+        >
+          {simReady ? `${live.speed}×` : "—"}
+        </span>
 
         <span className="dev-panel__label">worker</span>
         <span className="dev-panel__value dev-panel__value--placeholder">— (phase 5)</span>
@@ -91,6 +154,39 @@ export function DevPanel({ status, boot }: Props) {
           {lastError ?? "—"}
         </span>
       </div>
+      {simReady && (
+        <div className="dev-panel__controls" data-testid="dev-panel-controls">
+          <button
+            type="button"
+            onClick={onPause}
+            data-testid="dev-panel-pause"
+            aria-pressed={live.paused}
+          >
+            {live.paused ? "▶ resume" : "❚❚ pause"}
+          </button>
+          <button
+            type="button"
+            onClick={onStep}
+            data-testid="dev-panel-step"
+            disabled={!live.paused}
+            title="step one tick (paused only)"
+          >
+            ▷ step
+          </button>
+          {speedButtons.map((s) => (
+            <button
+              key={s}
+              type="button"
+              onClick={onSpeed(s)}
+              data-testid={`dev-panel-speed-${s}`}
+              aria-pressed={live.speed === s}
+              className={live.speed === s ? "is-active" : undefined}
+            >
+              {s}×
+            </button>
+          ))}
+        </div>
+      )}
     </aside>
   );
 }

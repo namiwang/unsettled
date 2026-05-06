@@ -1,0 +1,11 @@
+{
+  "seed": "42",
+  "engineVersion": "ecs-framework@2.11.1 ecs-framework-math@2.11.1 procgen@9.0.1 spatial@13.0.1 fsm@9.0.1 pathfinding@13.3.3",
+  "contentVersion": "base@0.0.0",
+  "startedAt": 0,
+  "inputs": [],
+  "expected": {
+    "ticks": 100,
+    "hash": "0d8ee4eed8974e05"
+  }
+}
