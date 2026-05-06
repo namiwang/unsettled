@@ -1,0 +1,33 @@
+# dependencies
+node_modules/
+
+# build outputs
+dist/
+build/
+.vite/
+
+# test/coverage
+coverage/
+reports/
+*.junit.xml
+
+# editor / OS
+.DS_Store
+.idea/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+*.log
+
+# vendored upstream materials (per project convention)
+vendor/
+
+# env
+.env
+.env.*
+!.env.example
+
+# cache
+.eslintcache
+.tsbuildinfo
+*.tsbuildinfo
