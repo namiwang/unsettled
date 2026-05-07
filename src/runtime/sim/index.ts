@@ -13,6 +13,8 @@ export interface SimRuntimeStats {
   tps: number;
   speed: Speed;
   paused: boolean;
+  /** display-only rolling duration of fixed-step sim ticks */
+  simMs: number;
 }
 
 export type SimRuntimeStatsListener = (stats: SimRuntimeStats) => void;
@@ -71,6 +73,7 @@ export function createSimRuntime(options: SimRuntimeOptions = {}): SimRuntime {
   });
   const tps: TpsCounter = createTpsCounter();
   const listeners = new Set<SimRuntimeStatsListener>();
+  const simDurations: number[] = [];
 
   const clock: Clock = createClock({
     onTick: (atMs: number) => {
@@ -80,6 +83,10 @@ export function createSimRuntime(options: SimRuntimeOptions = {}): SimRuntime {
         const snapshot = readStats();
         for (const listener of listeners) listener(snapshot);
       }
+    },
+    onTickDuration: (durationMs: number) => {
+      simDurations.push(durationMs);
+      if (simDurations.length > SIM_DURATION_WINDOW) simDurations.shift();
     },
   });
 
@@ -93,6 +100,7 @@ export function createSimRuntime(options: SimRuntimeOptions = {}): SimRuntime {
       tps: tps.read().tps,
       speed: clock.speed(),
       paused: clock.paused(),
+      simMs: average(simDurations),
     };
   }
 
@@ -177,3 +185,10 @@ const rafScheduler: Scheduler = (cb) => {
     cancelAnimationFrame(handle);
   };
 };
+
+const SIM_DURATION_WINDOW = 60;
+
+function average(values: readonly number[]): number {
+  if (values.length === 0) return 0;
+  return values.reduce((sum, value) => sum + value, 0) / values.length;
+}

@@ -1,0 +1,127 @@
+import {
+  CAMERA_KEY_PAN_PX,
+  DEFAULT_MAP_TILES,
+  TILE_SIZE,
+  ZOOM_STEPS,
+  type ZoomStep,
+} from "./constants";
+
+export interface Camera {
+  /** world-space x coordinate at the left edge of the viewport */
+  x: number;
+  /** world-space y coordinate at the top edge of the viewport */
+  y: number;
+  zoom: ZoomStep;
+}
+
+export interface ViewportSize {
+  width: number;
+  height: number;
+}
+
+export interface WorldPixelBounds {
+  width: number;
+  height: number;
+}
+
+export interface Point {
+  x: number;
+  y: number;
+}
+
+export function createCamera(): Camera {
+  return { x: 0, y: 0, zoom: 1 };
+}
+
+export function defaultWorldBounds(tileSize = TILE_SIZE): WorldPixelBounds {
+  return {
+    width: DEFAULT_MAP_TILES * tileSize,
+    height: DEFAULT_MAP_TILES * tileSize,
+  };
+}
+
+export function centerCamera(
+  camera: Camera,
+  bounds: WorldPixelBounds,
+  viewport: ViewportSize,
+): void {
+  camera.x = bounds.width / 2 - viewport.width / (2 * camera.zoom);
+  camera.y = bounds.height / 2 - viewport.height / (2 * camera.zoom);
+  clampCamera(camera, bounds, viewport);
+}
+
+export function panCamera(camera: Camera, dxWorld: number, dyWorld: number): void {
+  camera.x += dxWorld;
+  camera.y += dyWorld;
+}
+
+export function clampCamera(
+  camera: Camera,
+  bounds: WorldPixelBounds,
+  viewport: ViewportSize,
+): void {
+  const halfViewWidth = viewport.width / (2 * camera.zoom);
+  const halfViewHeight = viewport.height / (2 * camera.zoom);
+  const centerX = clamp(camera.x + halfViewWidth, 0, bounds.width);
+  const centerY = clamp(camera.y + halfViewHeight, 0, bounds.height);
+  camera.x = centerX - halfViewWidth;
+  camera.y = centerY - halfViewHeight;
+}
+
+export function screenToWorld(screen: Point, camera: Camera): Point {
+  return {
+    x: camera.x + screen.x / camera.zoom,
+    y: camera.y + screen.y / camera.zoom,
+  };
+}
+
+export function worldToScreen(world: Point, camera: Camera): Point {
+  return {
+    x: (world.x - camera.x) * camera.zoom,
+    y: (world.y - camera.y) * camera.zoom,
+  };
+}
+
+export function nextZoomStep(current: ZoomStep, direction: 1 | -1): ZoomStep {
+  const index = ZOOM_STEPS.indexOf(current);
+  const next = clamp(index + direction, 0, ZOOM_STEPS.length - 1);
+  return ZOOM_STEPS[next] ?? current;
+}
+
+export function zoomCameraAt(
+  camera: Camera,
+  screenPoint: Point,
+  nextZoom: ZoomStep,
+  bounds: WorldPixelBounds,
+  viewport: ViewportSize,
+): void {
+  const before = screenToWorld(screenPoint, camera);
+  camera.zoom = nextZoom;
+  camera.x = before.x - screenPoint.x / nextZoom;
+  camera.y = before.y - screenPoint.y / nextZoom;
+  clampCamera(camera, bounds, viewport);
+}
+
+export function panByArrowKey(key: string, camera: Camera): boolean {
+  const amount = CAMERA_KEY_PAN_PX / camera.zoom;
+  switch (key) {
+    case "ArrowUp":
+      panCamera(camera, 0, -amount);
+      return true;
+    case "ArrowDown":
+      panCamera(camera, 0, amount);
+      return true;
+    case "ArrowLeft":
+      panCamera(camera, -amount, 0);
+      return true;
+    case "ArrowRight":
+      panCamera(camera, amount, 0);
+      return true;
+    default:
+      return false;
+  }
+}
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, value));
+}

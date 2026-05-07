@@ -19,8 +19,12 @@ export type Speed = (typeof SPEEDS)[number];
 export interface ClockOptions {
   /** test-only — defaults to performance.now */
   now?: () => number;
+  /** test-only timing source for non-deterministic duration measurements */
+  measureNow?: () => number;
   /** receives the wall-clock at emit time so consumers (TPS) avoid wall-clock reads */
   onTick: (atMs: number) => void;
+  /** receives the wall-clock duration of the tick callback; display-only */
+  onTickDuration?: (durationMs: number) => void;
 }
 
 export interface Clock {
@@ -40,10 +44,21 @@ export interface Clock {
 
 export function createClock(opts: ClockOptions): Clock {
   const now = opts.now ?? defaultNow;
+  const measureNow = opts.measureNow ?? defaultNow;
   let last = now();
   let acc = 0;
   let paused = false;
   let speed: Speed = 1;
+
+  const emitTick = (atMs: number): void => {
+    if (!opts.onTickDuration) {
+      opts.onTick(atMs);
+      return;
+    }
+    const start = measureNow();
+    opts.onTick(atMs);
+    opts.onTickDuration(Math.max(0, measureNow() - start));
+  };
 
   return {
     advance(): number {
@@ -58,7 +73,7 @@ export function createClock(opts: ClockOptions): Clock {
       let emitted = 0;
       while (acc >= TICK_DURATION_MS && emitted < MAX_CATCH_UP_TICKS) {
         acc -= TICK_DURATION_MS;
-        opts.onTick(current);
+        emitTick(current);
         emitted += 1;
       }
       // drop residual to avoid storm after catching up
@@ -66,7 +81,7 @@ export function createClock(opts: ClockOptions): Clock {
       return emitted;
     },
     stepOne(): void {
-      opts.onTick(now());
+      emitTick(now());
     },
     pause(): void {
       paused = true;

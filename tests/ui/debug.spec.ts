@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { BootResult } from "../../src/engine/content/loader";
+import type { PickedTile } from "../../src/render/picking";
+import type { RenderStatsSnapshot } from "../../src/render/stats";
 import type { SimRuntime, SimRuntimeStats } from "../../src/runtime/sim";
 
 afterEach(() => {
@@ -12,6 +14,8 @@ async function mountPanel(props: {
   status: "booting" | "ready" | "error";
   boot: BootResult | null;
   runtime?: SimRuntime | null;
+  renderStats?: RenderStatsSnapshot | null;
+  pickedTile?: PickedTile | null;
 }) {
   const { createRoot } = await import("react-dom/client");
   const { flushSync } = await import("react-dom");
@@ -28,14 +32,18 @@ async function mountPanel(props: {
         status: props.status,
         boot: props.boot,
         runtime: props.runtime ?? null,
+        renderStats: props.renderStats ?? null,
+        pickedTile: props.pickedTile ?? null,
       }),
     );
   });
   return container;
 }
 
-function fakeRuntime(initial: SimRuntimeStats): SimRuntime {
-  let stats = { ...initial };
+function fakeRuntime(
+  initial: Omit<SimRuntimeStats, "simMs"> & Partial<Pick<SimRuntimeStats, "simMs">>,
+): SimRuntime {
+  let stats: SimRuntimeStats = { simMs: 0, ...initial };
   let paused = stats.paused;
   return {
     start: vi.fn(),
@@ -102,13 +110,30 @@ describe("DevPanel", () => {
     expect(lastError?.textContent).toContain("Required");
   });
 
+  it("renders render stats and picked tile details", async () => {
+    const container = await mountPanel({
+      status: "ready",
+      boot: null,
+      renderStats: { fps: 60, renderMs: 3.25, simMs: 0.1, frames: 120, overBudget: false },
+      pickedTile: { x: 4, y: 9, terrainId: 0, terrainName: "grass" },
+    });
+    expect(container.querySelector('[data-testid="dev-panel-fps"]')?.textContent).toBe("60");
+    expect(container.querySelector('[data-testid="dev-panel-render-ms"]')?.textContent).toBe(
+      "3.25",
+    );
+    expect(container.querySelector('[data-testid="dev-panel-sim-ms"]')?.textContent).toBe("0.10");
+    expect(container.querySelector('[data-testid="dev-panel-picked"]')?.textContent).toBe(
+      "(4, 9) -> grass",
+    );
+  });
+
   it("renders sim/tick/tps/speed placeholders before the runtime mounts", async () => {
     const container = await mountPanel({ status: "booting", boot: null });
     expect(container.querySelector('[data-testid="dev-panel-sim"]')?.textContent).toBe("—");
     expect(container.querySelector('[data-testid="dev-panel-tick"]')?.textContent).toBe("—");
     expect(container.querySelector('[data-testid="dev-panel-tps"]')?.textContent).toBe("—");
     expect(container.querySelector('[data-testid="dev-panel-speed"]')?.textContent).toBe("—");
-    expect(container.textContent ?? "").toContain("(phase 5)");
+    expect(container.textContent ?? "").toContain("(phase 1.5)");
     expect(container.querySelector('[data-testid="dev-panel-controls"]')).toBeNull();
   });
 

@@ -29,17 +29,6 @@
     "noEmit": true,
     "allowImportingTsExtensions": false,
 
-    "baseUrl": ".",
-    "paths": {
-      "@engine/*": ["src/engine/*"],
-      "@runtime/*": ["src/runtime/*"],
-      "@render/*": ["src/render/*"],
-      "@ui/*": ["src/ui/*"],
-      "@audio/*": ["src/audio/*"],
-      "@content/*": ["src/content/*"],
-      "@common/*": ["src/common/*"]
-    },
-
     "types": ["vite/client", "node"]
   },
   "include": [

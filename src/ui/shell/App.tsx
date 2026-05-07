@@ -1,12 +1,12 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
-import {
-  type AppStatus,
-  bootContent,
-  type BootResult,
-} from "../../engine/content/loader";
+import { type AppStatus, bootContent, type BootResult } from "../../engine/content/loader";
+import type { PickedTile } from "../../render/picking";
+import { RenderRoot } from "../../render/RenderRoot";
+import type { RenderStatsSnapshot } from "../../render/stats";
 import { createSimRuntime, type SimRuntime } from "../../runtime/sim";
 import { DevPanel } from "../debug/DevPanel";
+import type { OverlayMask } from "../debug/overlays";
 
 const DEFAULT_SIM_SEED = 1n;
 
@@ -20,6 +20,9 @@ export function App() {
   const [status, setStatus] = useState<AppStatus>("booting");
   const [boot, setBoot] = useState<BootResult | null>(null);
   const [runtime, setRuntime] = useState<SimRuntime | null>(null);
+  const [renderStats, setRenderStats] = useState<RenderStatsSnapshot | null>(null);
+  const [pickedTile, setPickedTile] = useState<PickedTile | null>(null);
+  const [overlayMask, setOverlayMask] = useState<OverlayMask>(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -40,9 +43,6 @@ export function App() {
     };
   }, []);
 
-  // Spin up the sim once content is ready. The runtime owns the clock,
-  // tick counter, and RAF loop; in dev we expose it via `window.__sim`
-  // for console poking.
   useEffect(() => {
     if (!boot || !boot.ok) return undefined;
     const sim = createSimRuntime({
@@ -68,21 +68,39 @@ export function App() {
         delete window.__sim;
       }
       sim.dispose();
+      setRuntime(null);
     };
   }, [boot]);
 
+  const handleRenderStats = useCallback((stats: RenderStatsSnapshot) => {
+    setRenderStats(stats);
+  }, []);
+
   return (
     <div className="app-shell" role="main">
-      <h1 className="app-shell__title">unsettled — bootstrap</h1>
-      <p className="app-shell__subtitle">
-        phase 1 · status: <span>{status}</span>
-      </p>
+      <RenderRoot
+        runtime={runtime}
+        overlayMask={overlayMask}
+        onOverlayMaskChange={setOverlayMask}
+        onPick={setPickedTile}
+        onRenderStats={handleRenderStats}
+      />
       {status === "error" && boot && !boot.ok && (
         <pre className="app-shell__error" aria-live="polite">
           {boot.errors.map((e) => `${e.path}: ${e.message}`).join("\n")}
         </pre>
       )}
-      {import.meta.env.DEV && <DevPanel status={status} boot={boot} runtime={runtime} />}
+      {import.meta.env.DEV && (
+        <DevPanel
+          status={status}
+          boot={boot}
+          runtime={runtime}
+          renderStats={renderStats}
+          pickedTile={pickedTile}
+          overlayMask={overlayMask}
+          onOverlayMaskChange={setOverlayMask}
+        />
+      )}
     </div>
   );
 }

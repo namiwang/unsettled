@@ -1,0 +1,221 @@
+import { type Dispatch, type SetStateAction, useCallback, useEffect, useMemo, useRef } from "react";
+
+import type { SimRuntime } from "../runtime/sim";
+import { overlayMaskFromDigit } from "../ui/debug/overlays";
+import { CameraController } from "../ui/input/CameraController";
+import { InputController } from "../ui/input/InputController";
+import { digitFromOverlayKey, isEditableTarget, isOverlayChordPrefix } from "../ui/input/keyboard";
+import { centerCamera, createCamera } from "./camera";
+import { RENDER_STATS_REFRESH_MS } from "./constants";
+import { createRenderLoop } from "./loop";
+import type { HoverTile, PickedTile } from "./picking";
+import { TileRenderer } from "./primitives/TileRenderer";
+import { createRenderStatsSampler, type RenderStatsSnapshot } from "./stats";
+import { type RenderSurface, resolveCanvasSize, worldBoundsForRuntime } from "./types";
+
+interface RenderRootProps {
+  runtime: SimRuntime | null;
+  overlayMask: number;
+  onOverlayMaskChange: Dispatch<SetStateAction<number>>;
+  onPick: (tile: PickedTile | null) => void;
+  onRenderStats: (stats: RenderStatsSnapshot) => void;
+}
+
+const INITIAL_SURFACE: RenderSurface = {
+  width: 1,
+  height: 1,
+  dpr: 1,
+  bufferWidth: 1,
+  bufferHeight: 1,
+};
+
+export function RenderRoot({
+  runtime,
+  overlayMask,
+  onOverlayMaskChange,
+  onPick,
+  onRenderStats,
+}: RenderRootProps) {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const cameraRef = useRef(createCamera());
+  const surfaceRef = useRef<RenderSurface>(INITIAL_SURFACE);
+  const hoverRef = useRef<HoverTile | null>(null);
+  const pickedRef = useRef<PickedTile | null>(null);
+  const runtimeRef = useRef<SimRuntime | null>(runtime);
+  const overlayRef = useRef(overlayMask);
+  const centeredRef = useRef(false);
+  const renderer = useMemo(() => new TileRenderer(), []);
+
+  runtimeRef.current = runtime;
+  overlayRef.current = overlayMask;
+
+  const getWorldBounds = useCallback(() => worldBoundsForRuntime(runtimeRef.current), []);
+
+  const handlePick = useCallback(
+    (tile: PickedTile | null) => {
+      pickedRef.current = tile;
+      onPick(tile);
+    },
+    [onPick],
+  );
+
+  useEffect(() => {
+    if (!import.meta.env.DEV) return undefined;
+
+    let armed = false;
+    let clearTimer: number | null = null;
+
+    const disarm = () => {
+      armed = false;
+      if (clearTimer !== null) {
+        window.clearTimeout(clearTimer);
+        clearTimer = null;
+      }
+    };
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (isEditableTarget(event.target)) return;
+      if (isOverlayChordPrefix(event.key)) {
+        event.preventDefault();
+        armed = true;
+        if (clearTimer !== null) window.clearTimeout(clearTimer);
+        clearTimer = window.setTimeout(disarm, 750);
+        return;
+      }
+      if (!armed) return;
+      const digit = digitFromOverlayKey(event.key);
+      if (digit === null) return;
+      event.preventDefault();
+      onOverlayMaskChange((mask) => overlayMaskFromDigit(mask, digit));
+      disarm();
+    };
+
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      disarm();
+    };
+  }, [onOverlayMaskChange]);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return undefined;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return undefined;
+
+    renderer.init(ctx);
+    const stats = import.meta.env.DEV ? createRenderStatsSampler() : null;
+    let lastStatsEmit = 0;
+    let resizeHandle: number | null = null;
+
+    const resizeNow = () => {
+      const rect = canvas.getBoundingClientRect();
+      const next = resolveCanvasSize(
+        rect.width || canvas.clientWidth || window.innerWidth,
+        rect.height || canvas.clientHeight || window.innerHeight,
+        window.devicePixelRatio,
+      );
+      canvas.width = next.bufferWidth;
+      canvas.height = next.bufferHeight;
+      surfaceRef.current = next;
+      renderer.resize(next.width, next.height, next.dpr);
+      if (!centeredRef.current) {
+        centerCamera(cameraRef.current, getWorldBounds(), next);
+        centeredRef.current = true;
+      }
+    };
+
+    const scheduleResize = () => {
+      if (resizeHandle !== null) return;
+      resizeHandle = requestAnimationFrame(() => {
+        resizeHandle = null;
+        resizeNow();
+      });
+    };
+
+    resizeNow();
+
+    const loop = createRenderLoop({
+      renderer,
+      getFrameInput: () => ({
+        runtime: runtimeRef.current,
+        camera: cameraRef.current,
+        surface: surfaceRef.current,
+        overlays: import.meta.env.DEV ? overlayRef.current : 0,
+        hover: hoverRef.current,
+        picked: pickedRef.current,
+      }),
+      ...(import.meta.env.DEV
+        ? {
+            onFrame: (sample) => {
+              if (!stats) return;
+              const snapshot = stats.record({
+                now: sample.rafNow,
+                frameMs: sample.frameMs,
+                renderMs: sample.renderMs,
+                simMs: sample.simMs,
+              });
+              if (sample.rafNow - lastStatsEmit >= RENDER_STATS_REFRESH_MS) {
+                lastStatsEmit = sample.rafNow;
+                onRenderStats(snapshot);
+              }
+            },
+          }
+        : {}),
+    });
+
+    const onVisibility = () => {
+      if (document.hidden) {
+        loop.stop();
+        stats?.reset();
+        return;
+      }
+      loop.start();
+    };
+
+    let observer: ResizeObserver | null = null;
+    if (window.ResizeObserver) {
+      observer = new window.ResizeObserver(scheduleResize);
+      observer.observe(canvas);
+    } else {
+      window.addEventListener("resize", scheduleResize);
+    }
+
+    document.addEventListener("visibilitychange", onVisibility);
+    if (!document.hidden) loop.start();
+
+    return () => {
+      loop.stop();
+      document.removeEventListener("visibilitychange", onVisibility);
+      observer?.disconnect();
+      window.removeEventListener("resize", scheduleResize);
+      if (resizeHandle !== null) cancelAnimationFrame(resizeHandle);
+      renderer.dispose();
+    };
+  }, [getWorldBounds, onRenderStats, renderer]);
+
+  return (
+    <>
+      <canvas
+        ref={canvasRef}
+        className="render-root"
+        data-testid="render-root"
+        aria-label="settlement map"
+      />
+      <CameraController
+        canvasRef={canvasRef}
+        cameraRef={cameraRef}
+        surfaceRef={surfaceRef}
+        getWorldBounds={getWorldBounds}
+      />
+      <InputController
+        canvasRef={canvasRef}
+        cameraRef={cameraRef}
+        hoverRef={hoverRef}
+        surfaceRef={surfaceRef}
+        runtime={runtime}
+        onPick={handlePick}
+      />
+    </>
+  );
+}

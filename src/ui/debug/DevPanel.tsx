@@ -1,19 +1,38 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  type Dispatch,
+  type SetStateAction,
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
 
-import { type Speed,SPEEDS } from "../../engine/clock";
+import { type Speed, SPEEDS } from "../../engine/clock";
 import type { AppStatus, BootResult } from "../../engine/content/loader";
+import type { PickedTile } from "../../render/picking";
+import type { RenderStatsSnapshot } from "../../render/stats";
 import type { SimRuntime, SimRuntimeStats } from "../../runtime/sim";
+import {
+  DEBUG_OVERLAYS,
+  EMPTY_OVERLAYS,
+  isOverlayEnabled,
+  type OverlayMask,
+  overlayMaskFromDigit,
+} from "./overlays";
 
 interface Props {
   status: AppStatus;
   boot: BootResult | null;
   runtime: SimRuntime | null;
+  renderStats?: RenderStatsSnapshot | null;
+  pickedTile?: PickedTile | null;
+  overlayMask?: OverlayMask;
+  onOverlayMaskChange?: Dispatch<SetStateAction<OverlayMask>>;
 }
 
 const ECS_FRAMEWORK_VERSION =
   typeof __ECS_FRAMEWORK_VERSION__ !== "undefined" ? __ECS_FRAMEWORK_VERSION__ : "unknown";
-const ENGINE_VERSION =
-  typeof __ENGINE_VERSION__ !== "undefined" ? __ENGINE_VERSION__ : "unknown";
+const ENGINE_VERSION = typeof __ENGINE_VERSION__ !== "undefined" ? __ENGINE_VERSION__ : "unknown";
 
 const STATS_REFRESH_MS = 250;
 
@@ -22,40 +41,23 @@ const PLACEHOLDER_STATS: SimRuntimeStats = {
   tps: 0,
   speed: 1,
   paused: false,
+  simMs: 0,
 };
 
-/**
- * Dev-only diagnostic panel. Renders live sim stats (tick/tps/speed/paused)
- * when a `SimRuntime` is provided, and reserves a row for worker status
- * (phase 5). Refreshes at 4 Hz so render cost is bounded.
- */
-export function DevPanel({ status, boot, runtime }: Props) {
+export function DevPanel({
+  status,
+  boot,
+  runtime,
+  renderStats = null,
+  pickedTile = null,
+  overlayMask = EMPTY_OVERLAYS,
+  onOverlayMaskChange,
+}: Props) {
   const [collapsed, setCollapsed] = useState(false);
-  const [stats, setStats] = useState<SimRuntimeStats | null>(
-    runtime ? runtime.getStats() : null,
-  );
+  const [stats, setStats] = useState<SimRuntimeStats | null>(runtime ? runtime.getStats() : null);
 
   const toggle = useCallback(() => setCollapsed((c) => !c), []);
 
-  useEffect(() => {
-    const handler = (ev: KeyboardEvent) => {
-      if (ev.key === "~" || ev.key === "`") {
-        if (
-          ev.target instanceof HTMLElement &&
-          (ev.target.tagName === "INPUT" || ev.target.tagName === "TEXTAREA")
-        ) {
-          return;
-        }
-        ev.preventDefault();
-        setCollapsed((c) => !c);
-      }
-    };
-    window.addEventListener("keydown", handler);
-    return () => window.removeEventListener("keydown", handler);
-  }, []);
-
-  // Poll runtime stats at 4 Hz instead of subscribing per-tick: panel
-  // refreshes are display concerns and must not contend with sim ticks.
   useEffect(() => {
     if (!runtime) return undefined;
     setStats(runtime.getStats());
@@ -73,6 +75,7 @@ export function DevPanel({ status, boot, runtime }: Props) {
 
   const live = stats ?? PLACEHOLDER_STATS;
   const simReady = runtime !== null;
+  const renderReady = renderStats !== null;
 
   const onPause = useCallback(() => {
     if (!runtime) return;
@@ -81,12 +84,22 @@ export function DevPanel({ status, boot, runtime }: Props) {
   }, [runtime]);
 
   const onStep = useCallback(() => runtime?.stepOne(), [runtime]);
-  const onSpeed = useCallback(
-    (speed: Speed) => () => runtime?.setSpeed(speed),
-    [runtime],
+  const onSpeed = useCallback((speed: Speed) => () => runtime?.setSpeed(speed), [runtime]);
+  const onOverlay = useCallback(
+    (digit: number) => () => onOverlayMaskChange?.((mask) => overlayMaskFromDigit(mask, digit)),
+    [onOverlayMaskChange],
   );
 
   const speedButtons = useMemo(() => SPEEDS.map((s) => s), []);
+  const renderKind = renderReady
+    ? renderStats.fps < 50 || renderStats.renderMs > 8 || renderStats.simMs > 1
+      ? "warn"
+      : "ok"
+    : "placeholder";
+  const picked = pickedTile
+    ? `(${pickedTile.x}, ${pickedTile.y}) -> ${pickedTile.terrainName}`
+    : "—";
+  const overlayText = overlaySummary(overlayMask);
 
   return (
     <aside
@@ -143,8 +156,48 @@ export function DevPanel({ status, boot, runtime }: Props) {
           {simReady ? `${live.speed}×` : "—"}
         </span>
 
+        <span className="dev-panel__label">fps</span>
+        <span
+          className={`dev-panel__value dev-panel__value--${renderKind}`}
+          data-testid="dev-panel-fps"
+        >
+          {renderReady ? renderStats.fps.toFixed(0) : "—"}
+        </span>
+
+        <span className="dev-panel__label">render ms</span>
+        <span
+          className={`dev-panel__value dev-panel__value--${renderKind}`}
+          data-testid="dev-panel-render-ms"
+        >
+          {renderReady ? renderStats.renderMs.toFixed(2) : "—"}
+        </span>
+
+        <span className="dev-panel__label">sim ms</span>
+        <span
+          className={`dev-panel__value ${renderReady ? "" : "dev-panel__value--placeholder"}`}
+          data-testid="dev-panel-sim-ms"
+        >
+          {renderReady ? renderStats.simMs.toFixed(2) : simReady ? live.simMs.toFixed(2) : "—"}
+        </span>
+
+        <span className="dev-panel__label">picked</span>
+        <span
+          className={`dev-panel__value ${pickedTile ? "" : "dev-panel__value--placeholder"}`}
+          data-testid="dev-panel-picked"
+        >
+          {picked}
+        </span>
+
+        <span className="dev-panel__label">overlays</span>
+        <span
+          className={`dev-panel__value ${overlayMask === EMPTY_OVERLAYS ? "dev-panel__value--placeholder" : ""}`}
+          data-testid="dev-panel-overlays"
+        >
+          {overlayText}
+        </span>
+
         <span className="dev-panel__label">worker</span>
-        <span className="dev-panel__value dev-panel__value--placeholder">— (phase 5)</span>
+        <span className="dev-panel__value dev-panel__value--placeholder">— (phase 1.5)</span>
 
         <span className="dev-panel__label">last error</span>
         <span
@@ -185,6 +238,30 @@ export function DevPanel({ status, boot, runtime }: Props) {
               {s}×
             </button>
           ))}
+          <button
+            type="button"
+            onClick={onOverlay(1)}
+            data-testid="dev-panel-overlay-grid"
+            aria-pressed={isOverlayEnabled(overlayMask, DEBUG_OVERLAYS.grid)}
+          >
+            grid
+          </button>
+          <button
+            type="button"
+            onClick={onOverlay(2)}
+            data-testid="dev-panel-overlay-hover"
+            aria-pressed={isOverlayEnabled(overlayMask, DEBUG_OVERLAYS.hoverLabel)}
+          >
+            hover
+          </button>
+          <button
+            type="button"
+            onClick={onOverlay(3)}
+            data-testid="dev-panel-overlay-buckets"
+            aria-pressed={isOverlayEnabled(overlayMask, DEBUG_OVERLAYS.spatialBuckets)}
+          >
+            buckets
+          </button>
         </div>
       )}
     </aside>
@@ -195,4 +272,12 @@ function statusKind(s: AppStatus): "ok" | "warn" | "error" {
   if (s === "ready") return "ok";
   if (s === "error") return "error";
   return "warn";
+}
+
+function overlaySummary(mask: OverlayMask): string {
+  const names: string[] = [];
+  if (isOverlayEnabled(mask, DEBUG_OVERLAYS.grid)) names.push("grid");
+  if (isOverlayEnabled(mask, DEBUG_OVERLAYS.hoverLabel)) names.push("hover");
+  if (isOverlayEnabled(mask, DEBUG_OVERLAYS.spatialBuckets)) names.push("buckets");
+  return names.length > 0 ? names.join(" · ") : "—";
 }
