@@ -33,11 +33,21 @@ export function InputController({
 
     let dragStart: { x: number; y: number } | null = null;
     let dragActive = false;
+    let zoneDragActive = false;
+    let zoneKeyHeld = false;
 
     const getPick = (point: { x: number; y: number }): PickedTile | null => {
       const terrain = runtime?.sim.getWorld().terrain;
       if (!terrain) return null;
       return pickTile(point.x, point.y, cameraRef.current, surfaceRef.current.dpr, terrain);
+    };
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key.toLowerCase() === "z") zoneKeyHeld = true;
+    };
+
+    const onKeyUp = (event: KeyboardEvent) => {
+      if (event.key.toLowerCase() === "z") zoneKeyHeld = false;
     };
 
     const onMouseMove = (event: MouseEvent) => {
@@ -59,6 +69,7 @@ export function InputController({
       if (event.button !== 0) return;
       dragStart = eventPoint(canvas, event);
       dragActive = false;
+      zoneDragActive = zoneKeyHeld;
     };
 
     const onPointerMove = (event: PointerEvent) => {
@@ -76,9 +87,28 @@ export function InputController({
 
       if (dragActive) {
         dragActive = false;
+        if (zoneDragActive) {
+          zoneDragActive = false;
+          const startTile = getPick(start);
+          const endTile = getPick(end);
+          if (runtime && startTile && endTile) {
+            const minX = Math.min(startTile.x, endTile.x);
+            const minY = Math.min(startTile.y, endTile.y);
+            const maxX = Math.max(startTile.x, endTile.x);
+            const maxY = Math.max(startTile.y, endTile.y);
+            runtime.sim.commandCreateStockpile({
+              x: minX,
+              y: minY,
+              w: Math.min(10, maxX - minX + 1),
+              h: Math.min(10, maxY - minY + 1),
+            });
+          }
+          return;
+        }
         onCitizenSelectionChange(citizensInScreenRect(runtime, cameraRef.current, start, end));
         return;
       }
+      zoneDragActive = false;
 
       const picked = getPick(end);
       onPick(picked);
@@ -107,6 +137,15 @@ export function InputController({
       const picked = getPick(point);
       onPick(picked);
       if (!runtime || !picked) return;
+      const resourceNode = runtime.sim.getResourceNodeAtTile(picked.x, picked.y);
+      if (resourceNode?.kind === "tree") {
+        runtime.sim.commandEnqueueChop(resourceNode.id);
+        return;
+      }
+      if (resourceNode?.kind === "berryBush") {
+        runtime.sim.commandEnqueueGather(resourceNode.id);
+        return;
+      }
       const selected = selectedCitizenIds.length > 0 ? selectedCitizenIds : [];
       if (selected.length === 0) {
         const citizen = runtime.sim.getCitizenAtTile(picked.x, picked.y);
@@ -116,6 +155,8 @@ export function InputController({
       runtime.sim.commandGotoMany(selected, { x: picked.x, y: picked.y });
     };
 
+    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("keyup", onKeyUp);
     canvas.addEventListener("mousemove", onMouseMove);
     canvas.addEventListener("mouseleave", onMouseLeave);
     canvas.addEventListener("pointerdown", onPointerDown);
@@ -124,6 +165,8 @@ export function InputController({
     canvas.addEventListener("contextmenu", onContextMenu);
 
     return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("keyup", onKeyUp);
       canvas.removeEventListener("mousemove", onMouseMove);
       canvas.removeEventListener("mouseleave", onMouseLeave);
       canvas.removeEventListener("pointerdown", onPointerDown);

@@ -1,1 +1,20 @@
-[]
+[
+  {
+    "id": "resource.log",
+    "schemaVersion": 1,
+    "contentVersion": "0.5.8",
+    "name": "Log",
+    "flags": ["Wood", "Construction"],
+    "stackSize": 50,
+    "weight": 5
+  },
+  {
+    "id": "resource.berry",
+    "schemaVersion": 1,
+    "contentVersion": "0.5.8",
+    "name": "Berry",
+    "flags": ["Edible", "Fruit"],
+    "stackSize": 25,
+    "weight": 1
+  }
+]

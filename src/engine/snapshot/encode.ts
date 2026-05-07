@@ -1,4 +1,5 @@
 import {
+  EMPTY_RUNTIME_STATE,
   SNAPSHOT_MAGIC,
   SNAPSHOT_VERSION,
   type SnapshotCitizen,
@@ -30,13 +31,14 @@ export function encodeSnapshot(state: SnapshotState): Uint8Array {
 
   const contentBytes = TEXT_ENCODER.encode(state.contentVersion);
   const sortedCitizens = [...state.citizens].sort((left, right) => left.id - right.id);
+  const runtimeBytes = TEXT_ENCODER.encode(JSON.stringify(state.runtime ?? EMPTY_RUNTIME_STATE));
   const citizenBytes = sortedCitizens.reduce(
     (total, citizen) => total + CITIZEN_FIXED_BYTES + citizen.path.length,
     0,
   );
 
   const headerBytes = 4 + 2 + 4 + 4 + 4 + 2 + contentBytes.length;
-  const total = headerBytes + 4 + 4 + state.terrain.length + 4 + citizenBytes;
+  const total = headerBytes + 4 + 4 + state.terrain.length + 4 + citizenBytes + 4 + runtimeBytes.length;
   const buf = new Uint8Array(total);
   const view = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
 
@@ -74,6 +76,11 @@ export function encodeSnapshot(state: SnapshotState): Uint8Array {
   for (const citizen of sortedCitizens) {
     offset = writeCitizen(view, buf, offset, citizen);
   }
+
+  view.setUint32(offset, runtimeBytes.length >>> 0, true);
+  offset += 4;
+  buf.set(runtimeBytes, offset);
+  offset += runtimeBytes.length;
 
   if (offset !== total) {
     throw new Error("encode bug: wrote " + offset + " bytes, expected " + total);

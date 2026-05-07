@@ -43,6 +43,7 @@ describe("content schemas", () => {
       schemaVersion: 1,
       contentVersion: "0.0.0",
       name: "Bad",
+      flags: ["Wood"],
     });
     expect(result.success).toBe(false);
   });
@@ -53,11 +54,37 @@ describe("content schemas", () => {
       schemaVersion: 1,
       contentVersion: "0.0.0",
       name: "x",
+      flags: ["Wood"],
     });
     expect(result.success).toBe(false);
     if (!result.success) {
       const idIssue = result.issues.find((issue) => issue.path === "test.json:id");
       expect(idIssue).toBeDefined();
+    }
+  });
+
+  it("rejects missing or invalid resource flags with helpful paths", () => {
+    const missing = decodeForTest(ResourceDefSchema, {
+      id: "resource.logs",
+      schemaVersion: 1,
+      contentVersion: "0.0.0",
+      name: "Logs",
+    });
+    expect(missing.success).toBe(false);
+    if (!missing.success) {
+      expect(missing.issues.some((issue) => issue.path === "test.json:flags")).toBe(true);
+    }
+
+    const invalid = decodeForTest(ResourceDefSchema, {
+      id: "resource.logs",
+      schemaVersion: 1,
+      contentVersion: "0.0.0",
+      name: "Logs",
+      flags: ["Bogus"],
+    });
+    expect(invalid.success).toBe(false);
+    if (!invalid.success) {
+      expect(invalid.issues.some((issue) => issue.path.includes("flags"))).toBe(true);
     }
   });
 
@@ -89,10 +116,12 @@ describe("content schemas", () => {
       schemaVersion: 1,
       contentVersion: "0.0.0",
       name: "Logs",
+      flags: ["Wood"],
     });
     expect(resource.success).toBe(true);
     if (resource.success) {
-      expect(resource.data.flags).toEqual([]);
+      expect(resource.data.flags).toEqual(["Wood"]);
+      expect(resource.data.subFlags).toEqual([]);
       expect(resource.data.stackSize).toBe(50);
       expect(resource.data.weight).toBe(1);
     }

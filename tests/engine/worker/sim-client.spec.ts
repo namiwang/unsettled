@@ -45,6 +45,27 @@ describe("SimClient", () => {
     client.dispose();
   });
 
+  it("routes Phase 2.1 stockpile commands through applyInput", async () => {
+    const worker = new LoopbackWorker();
+    const client = new SimClient({ worker, now: () => 0 });
+    await client.init({
+      seed: 5n,
+      contentBundle: TEST_CONTENT_BUNDLE,
+      contentVersion: "base@0.0.0",
+    });
+
+    const ack = await client.applyInput({
+      kind: "createStockpile",
+      zone: { x: 0, y: 0, w: 2, h: 2, acceptFlags: ["Wood"] },
+    });
+    expect(ack.assignedTick).toBe(1);
+    await client.stepOne();
+    expect(client.getProjection().getStockpiles()).toContainEqual(
+      expect.objectContaining({ x: 0, y: 0, w: 2, h: 2, acceptFlags: ["Wood"] }),
+    );
+    client.dispose();
+  });
+
   it("surfaces worker errors in telemetry", async () => {
     const worker = new LoopbackWorker();
     const client = new SimClient({ worker, now: () => 0 });

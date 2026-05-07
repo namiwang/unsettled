@@ -66,7 +66,13 @@ function fakeRuntime(
     getStats: () => ({ ...stats }),
     takeSnapshot: vi.fn(),
     onStats: vi.fn(() => () => undefined),
-    sim: {} as never,
+    sim: {
+      getResourceNodeAtTile: vi.fn(() => null),
+      getLooseItemsAtTile: vi.fn(() => []),
+      getStockpileAtTile: vi.fn(() => null),
+      getCitizen: vi.fn(() => null),
+      getJobs: vi.fn(() => []),
+    } as never,
     dispose: vi.fn(),
   } as unknown as SimRuntime;
 }

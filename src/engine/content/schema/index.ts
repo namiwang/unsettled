@@ -41,5 +41,12 @@ export type ContentBundle = typeof ContentBundleSchema.Type;
 
 export { BuildingDefSchema, ProfessionDefSchema, ResourceDefSchema };
 export type { BuildingDef } from "./building";
+export {
+  isRawMaterialFlag,
+  RAW_MATERIAL_FLAGS,
+  RAW_MATERIAL_SUB_FLAGS,
+  RawMaterialFlagSchema,
+  RawMaterialSubFlagSchema,
+} from "./flags";
 export type { ProfessionDef } from "./profession";
-export type { RawMaterialFlag, ResourceDef } from "./resource";
+export type { RawMaterialFlag, RawMaterialSubFlag, ResourceDef } from "./resource";

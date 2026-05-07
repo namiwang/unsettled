@@ -1,8 +1,16 @@
 import { Either, ParseResult, Schema } from "effect";
 
 import type { CitizenNotification, CitizenRenderSnapshot } from "../../runtime/citizens";
+import type { LooseItemSnapshot } from "../../runtime/items";
+import type { JobSnapshot } from "../../runtime/jobs";
 import type { PathfindingDiagnostics } from "../../runtime/pathfinding";
-import { type ContentBundle, ContentBundleSchema } from "../content/schema";
+import type { ResourceNodeSnapshot } from "../../runtime/world";
+import type { StockpileZoneSnapshot } from "../../runtime/zones";
+import {
+  type ContentBundle,
+  ContentBundleSchema,
+  RawMaterialFlagSchema,
+} from "../content/schema";
 
 export const MAX_AGENTS = 1024;
 export const MAX_WORKER_POSITION_BUFFERS = 4;
@@ -43,13 +51,43 @@ const GotoInputSchema = Schema.Struct({
   citizenIds: Schema.Array(U32Schema),
   target: TileCoordSchema,
 });
-
-const PlaceholderInputSchema = Schema.Struct({
-  kind: Schema.Literal("placeBlueprint", "cancelJob", "pauseGame"),
-  payload: Schema.optional(Schema.Unknown),
+const EnqueueChopInputSchema = Schema.Struct({
+  kind: Schema.Literal("enqueueChop"),
+  nodeId: U32Schema,
+});
+const EnqueueGatherInputSchema = Schema.Struct({
+  kind: Schema.Literal("enqueueGather"),
+  nodeId: U32Schema,
+});
+const StockpileCreateInputSchema = Schema.Struct({
+  x: U32Schema,
+  y: U32Schema,
+  w: U16Schema,
+  h: U16Schema,
+  acceptFlags: Schema.optional(Schema.Array(RawMaterialFlagSchema)),
+});
+const CreateStockpileInputSchema = Schema.Struct({
+  kind: Schema.Literal("createStockpile"),
+  zone: StockpileCreateInputSchema,
+});
+const DeleteStockpileInputSchema = Schema.Struct({
+  kind: Schema.Literal("deleteStockpile"),
+  zoneId: U32Schema,
+});
+const SetStockpileFlagsInputSchema = Schema.Struct({
+  kind: Schema.Literal("setStockpileFlags"),
+  zoneId: U32Schema,
+  acceptFlags: Schema.Array(RawMaterialFlagSchema),
 });
 
-export const SimInputSchema = Schema.Union(GotoInputSchema, PlaceholderInputSchema);
+export const SimInputSchema = Schema.Union(
+  GotoInputSchema,
+  EnqueueChopInputSchema,
+  EnqueueGatherInputSchema,
+  CreateStockpileInputSchema,
+  DeleteStockpileInputSchema,
+  SetStockpileFlagsInputSchema,
+);
 export type SimInput = typeof SimInputSchema.Type;
 
 const BaseMessageSchema = {
@@ -135,7 +173,100 @@ const CitizenSnapshotSchema = Schema.Struct({
   stuckCount: U8Schema,
   ticksAtLastTile: U8Schema,
   path: Schema.Uint8ArrayFromSelf,
+  hunger: U8Schema,
+  carryResourceId: Schema.NullOr(Schema.String),
+  carryCount: U8Schema,
+  currentJobId: Schema.NullOr(U32Schema),
 });
+
+
+const ResourceNodeSnapshotSchema = Schema.Struct({
+  id: U32Schema,
+  kind: Schema.Literal("tree", "berryBush"),
+  tileX: U16Schema,
+  tileY: U16Schema,
+  hits: U8Schema,
+  maxHits: U8Schema,
+  dropResource: Schema.String,
+  dropCount: U8Schema,
+});
+
+const LooseItemSnapshotSchema = Schema.Struct({
+  id: U32Schema,
+  resourceId: Schema.String,
+  count: U8Schema,
+  tileX: U16Schema,
+  tileY: U16Schema,
+});
+
+const StockpileSlotSnapshotSchema = Schema.Struct({
+  resourceId: Schema.NullOr(Schema.String),
+  count: U16Schema,
+});
+
+const StockpileZoneSnapshotSchema = Schema.Struct({
+  id: U32Schema,
+  kind: Schema.Literal("stockpile"),
+  x: U16Schema,
+  y: U16Schema,
+  w: U16Schema,
+  h: U16Schema,
+  acceptFlags: Schema.Array(RawMaterialFlagSchema),
+  reservedCount: U16Schema,
+  occupancy: U16Schema,
+  slots: Schema.Array(StockpileSlotSnapshotSchema),
+});
+
+const BaseJobFields = {
+  id: U32Schema,
+  status: Schema.Literal("pending", "claimed", "done", "failed"),
+  priority: U8Schema,
+  claimedBy: Schema.NullOr(U32Schema),
+  createdTick: U32Schema,
+} as const;
+
+const ChopJobSnapshotSchema = Schema.Struct({
+  ...BaseJobFields,
+  kind: Schema.Literal("chop"),
+  nodeId: U32Schema,
+  workTileX: U16Schema,
+  workTileY: U16Schema,
+});
+const GatherJobSnapshotSchema = Schema.Struct({
+  ...BaseJobFields,
+  kind: Schema.Literal("gather"),
+  nodeId: U32Schema,
+  workTileX: U16Schema,
+  workTileY: U16Schema,
+});
+const HaulJobSnapshotSchema = Schema.Struct({
+  ...BaseJobFields,
+  kind: Schema.Literal("haul"),
+  looseItemId: U32Schema,
+  zoneId: U32Schema,
+  slotIndex: U16Schema,
+  resourceId: Schema.String,
+  fromTileX: U16Schema,
+  fromTileY: U16Schema,
+  toTileX: U16Schema,
+  toTileY: U16Schema,
+});
+const EatJobSnapshotSchema = Schema.Struct({
+  ...BaseJobFields,
+  kind: Schema.Literal("eat"),
+  citizenId: U32Schema,
+  zoneId: U32Schema,
+  slotIndex: U16Schema,
+  resourceId: Schema.String,
+  fromTileX: U16Schema,
+  fromTileY: U16Schema,
+});
+const JobSnapshotSchema = Schema.Union(
+  ChopJobSnapshotSchema,
+  GatherJobSnapshotSchema,
+  HaulJobSnapshotSchema,
+  EatJobSnapshotSchema,
+);
 
 const PathfindingDiagnosticsSchema = Schema.Struct({
   pathRequests: U32Schema,
@@ -151,7 +282,7 @@ const PathfindingDiagnosticsSchema = Schema.Struct({
 const NotificationSchema = Schema.Struct({
   tick: U32Schema,
   citizenId: U32Schema,
-  kind: Schema.Literal("agent-stuck", "path-failed"),
+  kind: Schema.Literal("agent-stuck", "path-failed", "hungry", "starving"),
   message: Schema.String,
 });
 
@@ -175,6 +306,10 @@ const TickReportMessageSchema = Schema.Struct({
   positions: Float32ArraySchema,
   count: U32Schema,
   citizens: Schema.Array(CitizenSnapshotSchema),
+  resourceNodes: Schema.Array(ResourceNodeSnapshotSchema),
+  looseItems: Schema.Array(LooseItemSnapshotSchema),
+  stockpiles: Schema.Array(StockpileZoneSnapshotSchema),
+  jobs: Schema.Array(JobSnapshotSchema),
   diagnostics: PathfindingDiagnosticsSchema,
   latestNotification: Schema.NullOr(NotificationSchema),
 });
@@ -305,3 +440,7 @@ export type ProtocolContentBundle = ContentBundle;
 export type ProtocolCitizenSnapshot = CitizenRenderSnapshot;
 export type ProtocolPathfindingDiagnostics = PathfindingDiagnostics;
 export type ProtocolCitizenNotification = CitizenNotification;
+export type ProtocolResourceNodeSnapshot = ResourceNodeSnapshot;
+export type ProtocolLooseItemSnapshot = LooseItemSnapshot;
+export type ProtocolStockpileZoneSnapshot = StockpileZoneSnapshot;
+export type ProtocolJobSnapshot = JobSnapshot;

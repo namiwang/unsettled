@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   decodeSnapshot,
+  EMPTY_RUNTIME_STATE,
   encodeSnapshot,
   loadSnapshot,
   SNAPSHOT_MAGIC,
@@ -23,6 +24,7 @@ function emptyState(overrides: Partial<SnapshotState> = {}): SnapshotState {
     terrain: new Uint8Array(16),
     entityCount: 0,
     citizens: [],
+    runtime: EMPTY_RUNTIME_STATE,
     ...overrides,
   };
 }

@@ -3,9 +3,10 @@ import { describe, expect, it } from "vitest";
 import { createRng } from "../../../src/engine/rng";
 import {
   generateTerrain,
+  TILE_FOREST,
   TILE_GRASS,
   TILE_WATER,
-} from "../../../src/runtime/world/generator";
+} from "../../../src/runtime/world";
 
 function generate(seed: bigint) {
   const rng = createRng(seed);
@@ -29,19 +30,22 @@ describe("terrain generator", () => {
   it("only emits known tile ids", () => {
     const t = generate(7n);
     t.forEach((_x, _y, id) => {
-      expect([TILE_GRASS, TILE_WATER]).toContain(id);
+      expect([TILE_FOREST, TILE_GRASS, TILE_WATER]).toContain(id);
     });
   });
 
-  it("produces both tile types at default thresholds", () => {
+  it("produces grass, water, and forest at default thresholds", () => {
     const t = generate(7n);
     let g = 0;
     let w = 0;
+    let f = 0;
     t.forEach((_x, _y, id) => {
       if (id === TILE_GRASS) g += 1;
       else if (id === TILE_WATER) w += 1;
+      else if (id === TILE_FOREST) f += 1;
     });
     expect(g).toBeGreaterThan(0);
     expect(w).toBeGreaterThan(0);
+    expect(f).toBeGreaterThan(0);
   });
 });

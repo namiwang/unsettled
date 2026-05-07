@@ -4,6 +4,8 @@ import type { RendererFrameInput } from "../types";
 
 export const CITIZEN_COLOR = "#6f6f6f";
 export const CITIZEN_SELECTED = "#f1d48a";
+const HUNGRY_RING = "#e0b35a";
+const STARVING_RING = "#d65a5a";
 
 export function drawAgents(ctx: CanvasRenderingContext2D, input: RendererFrameInput): void {
   const citizens = readCitizens(input);
@@ -24,11 +26,19 @@ export function drawAgents(ctx: CanvasRenderingContext2D, input: RendererFrameIn
     ctx.arc(screenX, screenY, Math.max(2, radius), 0, Math.PI * 2);
     ctx.fill();
 
+    if (citizen.hunger >= 18) {
+      ctx.beginPath();
+      ctx.strokeStyle = citizen.hunger >= 22 ? STARVING_RING : HUNGRY_RING;
+      ctx.lineWidth = Math.max(1, 2 * input.camera.zoom);
+      ctx.arc(screenX, screenY, Math.max(3, radius + 2 * input.camera.zoom), 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
     if (selected.has(citizen.id)) {
       ctx.beginPath();
       ctx.strokeStyle = CITIZEN_SELECTED;
       ctx.lineWidth = Math.max(1, 2 * input.camera.zoom);
-      ctx.arc(screenX, screenY, Math.max(3, radius + 4 * input.camera.zoom), 0, Math.PI * 2);
+      ctx.arc(screenX, screenY, Math.max(3, radius + 5 * input.camera.zoom), 0, Math.PI * 2);
       ctx.stroke();
     }
   }
@@ -63,6 +73,7 @@ interface RenderCitizen {
   readonly tileY: number;
   readonly prevTileX: number;
   readonly prevTileY: number;
+  readonly hunger: number;
 }
 
 function readCitizens(input: RendererFrameInput): readonly RenderCitizen[] {

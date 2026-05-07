@@ -1,8 +1,12 @@
 import type { CitizenNotification, CitizenRenderSnapshot } from "../../runtime/citizens";
+import type { LooseItemSnapshot } from "../../runtime/items";
+import type { JobSnapshot } from "../../runtime/jobs";
 import type { PathfindingDiagnostics } from "../../runtime/pathfinding";
+import type { ResourceNodeSnapshot } from "../../runtime/world";
 import type { CostGrid, Terrain } from "../../runtime/world";
+import type { StockpileCreateInput, StockpileZoneSnapshot } from "../../runtime/zones";
 import { type Speed, SPEEDS } from "../clock";
-import type { ContentBundle } from "../content/schema";
+import type { ContentBundle, RawMaterialFlag } from "../content/schema";
 import type { SimSnapshot } from "../snapshot";
 import type { SimInput } from "./protocol";
 
@@ -49,6 +53,19 @@ export interface SimRuntimeProjection {
   getCitizens(): readonly CitizenRenderSnapshot[];
   getCitizen(citizenId: number): CitizenRenderSnapshot | null;
   getCitizenAtTile(tileX: number, tileY: number): CitizenRenderSnapshot | null;
+  getResourceNodes(): readonly ResourceNodeSnapshot[];
+  getResourceNode(nodeId: number): ResourceNodeSnapshot | null;
+  getResourceNodeAtTile(tileX: number, tileY: number): ResourceNodeSnapshot | null;
+  getLooseItems(): readonly LooseItemSnapshot[];
+  getLooseItemsAtTile(tileX: number, tileY: number): readonly LooseItemSnapshot[];
+  getStockpiles(): readonly StockpileZoneSnapshot[];
+  getStockpileAtTile(tileX: number, tileY: number): StockpileZoneSnapshot | null;
+  getJobs(): readonly JobSnapshot[];
+  commandEnqueueChop(nodeId: number): boolean;
+  commandEnqueueGather(nodeId: number): boolean;
+  commandCreateStockpile(input: StockpileCreateInput): boolean;
+  commandDeleteStockpile(zoneId: number): boolean;
+  commandSetStockpileFlags(zoneId: number, acceptFlags: readonly RawMaterialFlag[]): boolean;
   commandGoto(citizenId: number, target: { readonly x: number; readonly y: number }): boolean;
   commandGotoMany(
     citizenIds: readonly number[],

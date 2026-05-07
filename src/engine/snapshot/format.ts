@@ -21,6 +21,8 @@
  *     stuck       : u8 count, u8 ticksAtLastTile
  *     pathLen     : u16
  *     pathBytes   : pathLen x u8 direction codes
+ *   runtimeJsonLen : u32
+ *   runtimeJson    : utf8 JSON for resource/job registries
  *
  * Versioning policy: bump SNAPSHOT_VERSION for any layout change. Phase
  * 2.4 introduces a migration runner; until then, decode rejects any
@@ -29,7 +31,7 @@
 
 export const SNAPSHOT_MAGIC = new Uint8Array([0x55, 0x53, 0x49, 0x4d]); // "USIM"
 export const SNAPSHOT_MAGIC_BYTES = 4;
-export const SNAPSHOT_VERSION = 2;
+export const SNAPSHOT_VERSION = 3;
 
 export interface SnapshotCitizen {
   readonly id: number;
@@ -47,6 +49,49 @@ export interface SnapshotCitizen {
   readonly path: Uint8Array;
 }
 
+
+export interface SnapshotRuntimeState {
+  readonly resourceNodes: readonly {
+    readonly id: number;
+    readonly kind: string;
+    readonly tileX: number;
+    readonly tileY: number;
+    readonly hits: number;
+    readonly maxHits: number;
+    readonly dropResource: string;
+    readonly dropCount: number;
+  }[];
+  readonly looseItems: readonly {
+    readonly id: number;
+    readonly resourceId: string;
+    readonly count: number;
+    readonly tileX: number;
+    readonly tileY: number;
+  }[];
+  readonly stockpiles: readonly {
+    readonly id: number;
+    readonly kind: string;
+    readonly x: number;
+    readonly y: number;
+    readonly w: number;
+    readonly h: number;
+    readonly acceptFlags: readonly string[];
+    readonly reservedCount: number;
+    readonly occupancy: number;
+    readonly slots: readonly { readonly resourceId: string | null; readonly count: number }[];
+  }[];
+  readonly jobs: readonly Record<string, unknown>[];
+  readonly reservations: readonly { readonly key: string; readonly ownerJobId: number }[];
+}
+
+export const EMPTY_RUNTIME_STATE: SnapshotRuntimeState = {
+  resourceNodes: [],
+  looseItems: [],
+  stockpiles: [],
+  jobs: [],
+  reservations: [],
+};
+
 export interface SnapshotState {
   tick: number;
   seed: bigint;
@@ -56,4 +101,5 @@ export interface SnapshotState {
   terrain: Uint8Array;
   entityCount: number;
   citizens: readonly SnapshotCitizen[];
+  runtime: SnapshotRuntimeState;
 }

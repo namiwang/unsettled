@@ -1,6 +1,10 @@
 import type { CitizenNotification, CitizenRenderSnapshot } from "../../runtime/citizens";
+import type { LooseItemSnapshot } from "../../runtime/items";
+import type { JobSnapshot } from "../../runtime/jobs";
 import type { PathfindingDiagnostics } from "../../runtime/pathfinding";
+import type { ResourceNodeSnapshot } from "../../runtime/world";
 import { CostGrid, Terrain } from "../../runtime/world";
+import type { StockpileCreateInput, StockpileZoneSnapshot } from "../../runtime/zones";
 import { loadSnapshot, type SimSnapshot } from "../snapshot";
 import {
   type ApplyInputAck,
@@ -79,6 +83,10 @@ export class SimClient {
   private world: SimWorldProjection = createEmptyWorldProjection();
   private contentVersion = "base@0.0.0";
   private citizens: readonly CitizenRenderSnapshot[] = [];
+  private resourceNodes: readonly ResourceNodeSnapshot[] = [];
+  private looseItems: readonly LooseItemSnapshot[] = [];
+  private stockpiles: readonly StockpileZoneSnapshot[] = [];
+  private jobs: readonly JobSnapshot[] = [];
   private diagnostics: PathfindingDiagnostics | null = null;
   private latestNotification: CitizenNotification | null = null;
   private previousFrame: PositionFrame | null = null;
@@ -204,6 +212,26 @@ export class SimClient {
       getCitizen: (citizenId) => this.citizens.find((citizen) => citizen.id === citizenId) ?? null,
       getCitizenAtTile: (tileX, tileY) =>
         this.citizens.find((citizen) => citizen.tileX === tileX && citizen.tileY === tileY) ?? null,
+      getResourceNodes: () => this.resourceNodes,
+      getResourceNode: (nodeId) => this.resourceNodes.find((node) => node.id === nodeId) ?? null,
+      getResourceNodeAtTile: (tileX, tileY) =>
+        this.resourceNodes.find((node) => node.tileX === tileX && node.tileY === tileY) ?? null,
+      getLooseItems: () => this.looseItems,
+      getLooseItemsAtTile: (tileX, tileY) =>
+        this.looseItems.filter((item) => item.tileX === tileX && item.tileY === tileY),
+      getStockpiles: () => this.stockpiles,
+      getStockpileAtTile: (tileX, tileY) =>
+        this.stockpiles.find(
+          (zone) => tileX >= zone.x && tileY >= zone.y && tileX < zone.x + zone.w && tileY < zone.y + zone.h,
+        ) ?? null,
+      getJobs: () => this.jobs,
+      commandEnqueueChop: (nodeId) => this.fireAndForget({ kind: "enqueueChop", nodeId }),
+      commandEnqueueGather: (nodeId) => this.fireAndForget({ kind: "enqueueGather", nodeId }),
+      commandCreateStockpile: (input: StockpileCreateInput) =>
+        this.fireAndForget({ kind: "createStockpile", zone: input }),
+      commandDeleteStockpile: (zoneId) => this.fireAndForget({ kind: "deleteStockpile", zoneId }),
+      commandSetStockpileFlags: (zoneId, acceptFlags) =>
+        this.fireAndForget({ kind: "setStockpileFlags", zoneId, acceptFlags: [...acceptFlags] }),
       commandGoto: (citizenId, target) => {
         void this.applyInput({ kind: "goto", citizenIds: [citizenId], target }).catch((err) => {
           this.status = "error";
@@ -275,6 +303,15 @@ export class SimClient {
     this.statsListeners.clear();
     this.sentAtMs.length = 0;
     this.receivedAtMs.length = 0;
+  }
+
+
+  private fireAndForget(input: SimInput): boolean {
+    void this.applyInput(input).catch((err) => {
+      this.status = "error";
+      this.lastError = errorMessage(err);
+    });
+    return true;
   }
 
   private request<T extends WorkerToMain>(
@@ -357,6 +394,10 @@ export class SimClient {
     };
     this.lastTickReportAtMs = this.now();
     this.citizens = message.citizens;
+    this.resourceNodes = message.resourceNodes;
+    this.looseItems = message.looseItems;
+    this.stockpiles = message.stockpiles;
+    this.jobs = message.jobs;
     this.diagnostics = message.diagnostics;
     this.latestNotification = message.latestNotification;
     this.acceptPositions(message);

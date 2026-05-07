@@ -19,6 +19,7 @@ export function createMainThreadSimRuntime(options: SimRuntimeOptions = {}): Sim
   const sim: Sim = createSim({
     ...(options.seed !== undefined ? { seed: options.seed } : {}),
     ...(options.contentVersion !== undefined ? { contentVersion: options.contentVersion } : {}),
+    ...(options.contentBundle !== undefined ? { contentBundle: options.contentBundle } : {}),
     ...(options.width !== undefined ? { width: options.width } : {}),
     ...(options.height !== undefined ? { height: options.height } : {}),
     ...(options.citizenCount !== undefined ? { citizenCount: options.citizenCount } : {}),
@@ -51,6 +52,19 @@ export function createMainThreadSimRuntime(options: SimRuntimeOptions = {}): Sim
     getCitizens: () => sim.getCitizens(),
     getCitizen: (citizenId) => sim.getCitizen(citizenId),
     getCitizenAtTile: (tileX, tileY) => sim.getCitizenAtTile(tileX, tileY),
+    getResourceNodes: () => sim.getResourceNodes(),
+    getResourceNode: (nodeId) => sim.getResourceNode(nodeId),
+    getResourceNodeAtTile: (tileX, tileY) => sim.getResourceNodeAtTile(tileX, tileY),
+    getLooseItems: () => sim.getLooseItems(),
+    getLooseItemsAtTile: (tileX, tileY) => sim.getLooseItemsAtTile(tileX, tileY),
+    getStockpiles: () => sim.getStockpiles(),
+    getStockpileAtTile: (tileX, tileY) => sim.getStockpileAtTile(tileX, tileY),
+    getJobs: () => sim.getJobs(),
+    commandEnqueueChop: (nodeId) => sim.commandEnqueueChop(nodeId),
+    commandEnqueueGather: (nodeId) => sim.commandEnqueueGather(nodeId),
+    commandCreateStockpile: (input) => sim.commandCreateStockpile(input),
+    commandDeleteStockpile: (zoneId) => sim.commandDeleteStockpile(zoneId),
+    commandSetStockpileFlags: (zoneId, acceptFlags) => sim.commandSetStockpileFlags(zoneId, acceptFlags),
     commandGoto: (citizenId, target) => sim.commandGoto(citizenId, target),
     commandGotoMany: (citizenIds, target) => sim.commandGotoMany(citizenIds, target),
     getPathfindingDiagnostics: () => sim.getPathfindingDiagnostics(),
@@ -75,9 +89,7 @@ export function createMainThreadSimRuntime(options: SimRuntimeOptions = {}): Sim
 
   function applyInputNow(input: SimInput): { assignedTick: number } {
     const assignedTick = (sim.getTick() + 1) >>> 0;
-    if (input.kind === "goto") {
-      sim.commandGotoMany(input.citizenIds, input.target);
-    }
+    sim.applyCommand(input);
     return { assignedTick };
   }
 

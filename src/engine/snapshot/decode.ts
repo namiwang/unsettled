@@ -1,8 +1,10 @@
 import {
+  EMPTY_RUNTIME_STATE,
   SNAPSHOT_MAGIC,
   SNAPSHOT_MAGIC_BYTES,
   SNAPSHOT_VERSION,
   type SnapshotCitizen,
+  type SnapshotRuntimeState,
   type SnapshotState,
 } from "./format";
 
@@ -70,13 +72,25 @@ export function decodeSnapshot(bytes: Uint8Array): SnapshotState {
     offset = read.offset;
   }
 
+  if (offset + 4 > bytes.byteLength) {
+    throw new SnapshotDecodeError("snapshot truncated before runtime block");
+  }
+  const runtimeLength = view.getUint32(offset, true);
+  offset += 4;
+  if (offset + runtimeLength > bytes.byteLength) {
+    throw new SnapshotDecodeError("snapshot truncated in runtime block");
+  }
+  const runtimeBytes = bytes.subarray(offset, offset + runtimeLength);
+  offset += runtimeLength;
+  const runtime = parseRuntimeState(runtimeBytes);
+
   if (offset !== bytes.byteLength) {
     throw new SnapshotDecodeError(
-      "decode bug: " + (bytes.byteLength - offset) + " trailing bytes after entity table",
+      "decode bug: " + (bytes.byteLength - offset) + " trailing bytes after runtime block",
     );
   }
 
-  return { tick, seed, contentVersion, width, height, terrain, entityCount, citizens };
+  return { tick, seed, contentVersion, width, height, terrain, entityCount, citizens, runtime };
 }
 
 function readCitizen(
@@ -135,5 +149,18 @@ function readCitizen(
       path,
     },
     offset,
+  };
+}
+
+function parseRuntimeState(bytes: Uint8Array): SnapshotRuntimeState {
+  if (bytes.byteLength === 0) return EMPTY_RUNTIME_STATE;
+  const decoded = TEXT_DECODER.decode(bytes);
+  const parsed = JSON.parse(decoded) as SnapshotRuntimeState;
+  return {
+    resourceNodes: parsed.resourceNodes ?? [],
+    looseItems: parsed.looseItems ?? [],
+    stockpiles: parsed.stockpiles ?? [],
+    jobs: parsed.jobs ?? [],
+    reservations: parsed.reservations ?? [],
   };
 }

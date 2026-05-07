@@ -1,8 +1,21 @@
+export { Carry } from "./components";
 export { Identity, LIFE_STAGES, type LifeStage } from "./identity";
 export { Movement, MOVEMENT_STATES, type MovementState } from "./movement";
 export { MovementSystem, type MovementSystemOptions } from "./movement-system";
-export { Needs } from "./needs";
-export { type CitizenNotification, NotificationCenter } from "./notifications";
+export {
+  HUNGER_DECAY_TICKS,
+  HUNGER_MAX,
+  HUNGRY_THRESHOLD,
+  Needs,
+  NeedsSystem,
+  type NeedsSystemOptions,
+  STARVING_THRESHOLD,
+} from "./needs";
+export {
+  type CitizenNotification,
+  type CitizenNotificationKind,
+  NotificationCenter,
+} from "./notifications";
 export { Position } from "./position";
 export { CitizenRegistry, createCitizenRegistry } from "./registry";
 export {

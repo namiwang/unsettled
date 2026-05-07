@@ -43,6 +43,10 @@ describe("worker protocol", () => {
         nodesSearchedLastTick: 0,
       },
       latestNotification: null,
+      resourceNodes: [],
+      looseItems: [],
+      stockpiles: [],
+      jobs: [],
     });
     expect(report.type).toBe("tickReport");
     expect(estimatePayloadBytes(report)).toBeGreaterThanOrEqual(positions.byteLength);
@@ -59,6 +63,30 @@ describe("worker protocol", () => {
       expect(parsed.msgId).toBe(9);
       expect(parsed.error).toContain("multiplier");
     }
+  });
+
+  it("parses Phase 2.1 stockpile commands and rejects invalid flags", () => {
+    const parsed = parseMainToWorkerMessage({
+      type: "applyInput",
+      msgId: 10,
+      input: {
+        kind: "createStockpile",
+        zone: { x: 1, y: 2, w: 3, h: 4, acceptFlags: ["Wood", "Edible"] },
+      },
+    });
+    expect(parsed.type).toBe("applyInput");
+
+    const invalid = tryParseMainToWorkerMessage({
+      type: "applyInput",
+      msgId: 11,
+      input: {
+        kind: "setStockpileFlags",
+        zoneId: 1,
+        acceptFlags: ["Bogus"],
+      },
+    });
+    expect(invalid.ok).toBe(false);
+    if (!invalid.ok) expect(invalid.error).toContain("acceptFlags");
   });
 
   it("hashes snapshot bytes deterministically", () => {

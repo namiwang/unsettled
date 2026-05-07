@@ -1,4 +1,4 @@
-import { TILE_GRASS, TILE_WATER } from "../runtime/world";
+import { TILE_FOREST, TILE_GRASS, TILE_WATER } from "../runtime/world";
 
 export interface TerrainStyle {
   id: number;
@@ -15,6 +15,7 @@ const UNKNOWN_TERRAIN: TerrainStyle = {
 export const TERRAIN_STYLES: readonly TerrainStyle[] = [
   { id: TILE_GRASS, name: "grass", color: "#5f8d4e" },
   { id: TILE_WATER, name: "water", color: "#3d6f8e" },
+  { id: TILE_FOREST, name: "forest", color: "#456f3f" },
 ] as const;
 
 const STYLE_BY_ID = new Map<number, TerrainStyle>(TERRAIN_STYLES.map((style) => [style.id, style]));

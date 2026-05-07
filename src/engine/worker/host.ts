@@ -132,6 +132,7 @@ export function createSimWorkerHost(options: SimWorkerHostOptions): SimWorkerHos
     sim = createSim({
       seed: message.seed,
       contentVersion,
+      contentBundle: message.contentBundle,
       ...(message.width !== undefined ? { width: message.width } : {}),
       ...(message.height !== undefined ? { height: message.height } : {}),
       ...(message.citizenCount !== undefined ? { citizenCount: message.citizenCount } : {}),
@@ -265,6 +266,10 @@ export function createSimWorkerHost(options: SimWorkerHostOptions): SimWorkerHos
       positions,
       count: citizens.length,
       citizens,
+      resourceNodes: sim.getResourceNodes(),
+      looseItems: sim.getLooseItems(),
+      stockpiles: sim.getStockpiles(),
+      jobs: sim.getJobs(),
       diagnostics: sim.getPathfindingDiagnostics(),
       latestNotification: sim.getLatestNotification(),
     });
@@ -327,9 +332,7 @@ export function createSimWorkerHost(options: SimWorkerHostOptions): SimWorkerHos
 }
 
 function applyInput(sim: Sim, input: SimInput): void {
-  if (input.kind === "goto") {
-    sim.commandGotoMany(input.citizenIds, input.target);
-  }
+  sim.applyCommand(input);
 }
 
 function writePositions(buffer: Float32Array, citizens: readonly CitizenRenderSnapshot[]): void {

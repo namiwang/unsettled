@@ -1,6 +1,8 @@
 import type { Entity, Scene } from "@esengine/ecs-framework";
 
+import { Work } from "../jobs/work";
 import type { World } from "../world";
+import { Carry } from "./components";
 import { Identity } from "./identity";
 import { Movement } from "./movement";
 import { Needs } from "./needs";
@@ -20,6 +22,8 @@ export interface SpawnedCitizen {
   readonly position: Position;
   readonly movement: Movement;
   readonly needs: Needs;
+  readonly carry: Carry;
+  readonly work: Work;
 }
 
 const CITIZEN_NAMES = ["Ada", "Bran", "Cora", "Dain", "Elin", "Fenn", "Gale", "Hale"] as const;
@@ -37,7 +41,9 @@ export function spawnCitizen(
   const position = entity.addComponent(new Position(options.tileX, options.tileY));
   const movement = entity.addComponent(new Movement(options.tileX, options.tileY));
   const needs = entity.addComponent(new Needs());
-  return { entity, identity, position, movement, needs };
+  const carry = entity.addComponent(new Carry());
+  const work = entity.addComponent(new Work());
+  return { entity, identity, position, movement, needs, carry, work };
 }
 
 export function respawnCitizen(

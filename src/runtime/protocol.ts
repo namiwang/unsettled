@@ -1,3 +1,6 @@
+import type { RawMaterialFlag } from "../engine/content/schema";
+import type { StockpileCreateInput } from "./zones";
+
 export interface TileCoord {
   readonly x: number;
   readonly y: number;
@@ -5,8 +8,40 @@ export interface TileCoord {
 
 export interface GotoCommand {
   readonly kind: "goto";
-  readonly citizenId: number;
+  readonly citizenIds: readonly number[];
   readonly target: TileCoord;
 }
 
-export type SimCommand = GotoCommand;
+export interface EnqueueChopCommand {
+  readonly kind: "enqueueChop";
+  readonly nodeId: number;
+}
+
+export interface EnqueueGatherCommand {
+  readonly kind: "enqueueGather";
+  readonly nodeId: number;
+}
+
+export interface CreateStockpileCommand {
+  readonly kind: "createStockpile";
+  readonly zone: StockpileCreateInput;
+}
+
+export interface DeleteStockpileCommand {
+  readonly kind: "deleteStockpile";
+  readonly zoneId: number;
+}
+
+export interface SetStockpileFlagsCommand {
+  readonly kind: "setStockpileFlags";
+  readonly zoneId: number;
+  readonly acceptFlags: readonly RawMaterialFlag[];
+}
+
+export type SimCommand =
+  | GotoCommand
+  | EnqueueChopCommand
+  | EnqueueGatherCommand
+  | CreateStockpileCommand
+  | DeleteStockpileCommand
+  | SetStockpileFlagsCommand;

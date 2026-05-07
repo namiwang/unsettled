@@ -1,6 +1,7 @@
 import { createSimplexNoise } from "@esengine/procgen";
 
 import type { Rng } from "../../engine/rng";
+import { TILE_FOREST } from "./costGrid";
 import { Terrain } from "./terrain";
 
 /**
@@ -18,10 +19,13 @@ export interface GeneratorOptions {
   noiseScale?: number;
   /** noise threshold: > waterLevel ⇒ TILE_WATER */
   waterLevel?: number;
+  /** forest noise threshold on non-water tiles */
+  forestLevel?: number;
 }
 
 const DEFAULT_NOISE_SCALE = 0.08;
 const DEFAULT_WATER_LEVEL = 0.35;
+const DEFAULT_FOREST_LEVEL = 0.18;
 
 /**
  * Deterministic terrain generator: pulls one u32 from the seeded RNG for
@@ -29,15 +33,23 @@ const DEFAULT_WATER_LEVEL = 0.35;
  * a stable function of (seed, dims, scale, threshold).
  */
 export function generateTerrain(rng: Rng, opts: GeneratorOptions): Terrain {
-  const noiseSeed = rng.nextU32();
-  const noise = createSimplexNoise(noiseSeed);
+  const waterNoiseSeed = rng.nextU32();
+  const forestNoiseSeed = rng.nextU32();
+  const waterNoise = createSimplexNoise(waterNoiseSeed);
+  const forestNoise = createSimplexNoise(forestNoiseSeed);
   const scale = opts.noiseScale ?? DEFAULT_NOISE_SCALE;
   const water = opts.waterLevel ?? DEFAULT_WATER_LEVEL;
+  const forest = opts.forestLevel ?? DEFAULT_FOREST_LEVEL;
   const terrain = new Terrain({ width: opts.width, height: opts.height });
-  for (let y = 0; y < opts.height; y++) {
-    for (let x = 0; x < opts.width; x++) {
-      const sample = noise.noise2D(x * scale, y * scale); // [-1, 1]
-      terrain.set(x, y, sample > water ? TILE_WATER : TILE_GRASS);
+  for (let tileY = 0; tileY < opts.height; tileY++) {
+    for (let tileX = 0; tileX < opts.width; tileX++) {
+      const waterSample = waterNoise.noise2D(tileX * scale, tileY * scale); // [-1, 1]
+      if (waterSample > water) {
+        terrain.set(tileX, tileY, TILE_WATER);
+        continue;
+      }
+      const forestSample = forestNoise.noise2D((tileX + 19) * scale, (tileY - 23) * scale);
+      terrain.set(tileX, tileY, forestSample > forest ? TILE_FOREST : TILE_GRASS);
     }
   }
   return terrain;

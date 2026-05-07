@@ -201,3 +201,17 @@ body {
   background: var(--fg);
   color: var(--bg);
 }
+
+.dev-panel__flag-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  border: 1px solid var(--fg-mute);
+  border-radius: 3px;
+  padding: 2px 5px;
+  color: var(--fg);
+}
+
+.dev-panel__flag-toggle input {
+  margin: 0;
+}

@@ -8,6 +8,7 @@ import {
 } from "react";
 
 import type { AppStatus, BootResult } from "../../engine/content/loader";
+import { RAW_MATERIAL_FLAGS, type RawMaterialFlag } from "../../engine/content/schema";
 import type { PickedTile } from "../../render/picking";
 import type { RenderStatsSnapshot } from "../../render/stats";
 import type { CitizenNotification } from "../../runtime/citizens";
@@ -117,6 +118,28 @@ export function DevPanel({
   const latestNotification = readLatestNotification(runtime);
   const selectedText =
     selectedCitizenIds.length > 0 ? selectedCitizenIds.map((id) => "#" + id).join(" · ") : "—";
+  const pickedNode = pickedTile && runtime ? runtime.sim.getResourceNodeAtTile(pickedTile.x, pickedTile.y) : null;
+  const pickedLooseItems = pickedTile && runtime ? runtime.sim.getLooseItemsAtTile(pickedTile.x, pickedTile.y) : [];
+  const pickedStockpile = pickedTile && runtime ? runtime.sim.getStockpileAtTile(pickedTile.x, pickedTile.y) : null;
+  const firstSelectedCitizen =
+    selectedCitizenIds.length > 0 && runtime ? runtime.sim.getCitizen(selectedCitizenIds[0] ?? 0) : null;
+  const jobSummary = summarizeJobs(runtime);
+
+  const onToggleStockpileFlag = useCallback(
+    (flag: RawMaterialFlag) => () => {
+      if (!runtime || !pickedStockpile) return;
+      const flags = new Set(pickedStockpile.acceptFlags);
+      if (flags.has(flag)) flags.delete(flag);
+      else flags.add(flag);
+      runtime.sim.commandSetStockpileFlags(pickedStockpile.id, Array.from(flags).sort() as RawMaterialFlag[]);
+    },
+    [pickedStockpile, runtime],
+  );
+
+  const onDeleteStockpile = useCallback(() => {
+    if (!runtime || !pickedStockpile) return;
+    runtime.sim.commandDeleteStockpile(pickedStockpile.id);
+  }, [pickedStockpile, runtime]);
 
   return (
     <aside
@@ -235,6 +258,51 @@ export function DevPanel({
           {latestNotification ? latestNotification.message : "—"}
         </span>
 
+        <span className="dev-panel__label">citizen</span>
+        <span
+          className={`dev-panel__value ${firstSelectedCitizen ? "" : "dev-panel__value--placeholder"}`}
+          data-testid="dev-panel-citizen-state"
+        >
+          {firstSelectedCitizen
+            ? `h ${firstSelectedCitizen.hunger}/25 · carry ${firstSelectedCitizen.carryResourceId ?? "—"} × ${firstSelectedCitizen.carryCount} · job ${firstSelectedCitizen.currentJobId ?? "—"}`
+            : "—"}
+        </span>
+
+        <span className="dev-panel__label">resource</span>
+        <span
+          className={`dev-panel__value ${pickedNode ? "" : "dev-panel__value--placeholder"}`}
+          data-testid="dev-panel-resource-node"
+        >
+          {pickedNode
+            ? `${pickedNode.kind} #${pickedNode.id} · ${pickedNode.hits}/${pickedNode.maxHits}`
+            : "—"}
+        </span>
+
+        <span className="dev-panel__label">loose</span>
+        <span
+          className={`dev-panel__value ${pickedLooseItems.length > 0 ? "" : "dev-panel__value--placeholder"}`}
+          data-testid="dev-panel-loose-items"
+        >
+          {pickedLooseItems.length > 0
+            ? pickedLooseItems.map((item) => `${item.resourceId} × ${item.count}`).join(" · ")
+            : "—"}
+        </span>
+
+        <span className="dev-panel__label">stockpile</span>
+        <span
+          className={`dev-panel__value ${pickedStockpile ? "" : "dev-panel__value--placeholder"}`}
+          data-testid="dev-panel-stockpile"
+        >
+          {pickedStockpile
+            ? `#${pickedStockpile.id} ${pickedStockpile.w}×${pickedStockpile.h} · ${pickedStockpile.occupancy}/${pickedStockpile.slots.length} slots · r ${pickedStockpile.reservedCount}`
+            : "—"}
+        </span>
+
+        <span className="dev-panel__label">jobs</span>
+        <span className="dev-panel__value" data-testid="dev-panel-jobs">
+          {jobSummary}
+        </span>
+
         <span className="dev-panel__label">overlays</span>
         <span
           className={`dev-panel__value ${overlayMask === EMPTY_OVERLAYS ? "dev-panel__value--placeholder" : ""}`}
@@ -341,6 +409,23 @@ export function DevPanel({
           >
             stuck
           </button>
+          {pickedStockpile && (
+            <>
+              <button type="button" onClick={onDeleteStockpile} data-testid="dev-panel-delete-stockpile">
+                delete zone
+              </button>
+              {RAW_MATERIAL_FLAGS.map((flag) => (
+                <label key={flag} className="dev-panel__flag-toggle">
+                  <input
+                    type="checkbox"
+                    checked={pickedStockpile.acceptFlags.includes(flag)}
+                    onChange={onToggleStockpileFlag(flag)}
+                  />
+                  {flag}
+                </label>
+              ))}
+            </>
+          )}
         </div>
       )}
     </aside>
@@ -378,4 +463,16 @@ function readLatestNotification(runtime: SimRuntime | null): CitizenNotification
     getLatestNotification?: () => CitizenNotification | null;
   };
   return sim.getLatestNotification?.() ?? null;
+}
+
+function summarizeJobs(runtime: SimRuntime | null): string {
+  if (!runtime) return "—";
+  const jobs = runtime.sim.getJobs();
+  if (jobs.length === 0) return "—";
+  const active = jobs.filter((job) => job.status === "pending" || job.status === "claimed");
+  const pending = active.filter((job) => job.status === "pending").length;
+  const claimed = active.filter((job) => job.status === "claimed").length;
+  const done = jobs.filter((job) => job.status === "done").length;
+  const failed = jobs.filter((job) => job.status === "failed").length;
+  return `p ${pending} · c ${claimed} · d ${done} · f ${failed}`;
 }

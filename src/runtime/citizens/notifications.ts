@@ -1,5 +1,7 @@
+export type CitizenNotificationKind = "agent-stuck" | "path-failed" | "hungry" | "starving";
+
 export interface CitizenNotification {
-  readonly kind: "agent-stuck" | "path-failed";
+  readonly kind: CitizenNotificationKind;
   readonly citizenId: number;
   readonly tick: number;
   readonly message: string;
