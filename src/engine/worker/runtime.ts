@@ -1,4 +1,8 @@
-import type { BuildingPlacementInput, BuildingPlacementValidation, BuildingSnapshot } from "../../runtime/buildings";
+import type {
+  BuildingPlacementInput,
+  BuildingPlacementValidation,
+  BuildingSnapshot,
+} from "../../runtime/buildings";
 import type { CalendarSnapshot } from "../../runtime/calendar";
 import type { CitizenNotification, CitizenRenderSnapshot } from "../../runtime/citizens";
 import type { LooseItemSnapshot } from "../../runtime/items";
@@ -9,7 +13,7 @@ import type { CostGrid, Terrain } from "../../runtime/world";
 import type { StockpileCreateInput, StockpileZoneSnapshot } from "../../runtime/zones";
 import { type Speed, SPEEDS } from "../clock";
 import type { ContentBundle, RawMaterialFlag } from "../content/schema";
-import type { SimSnapshot } from "../snapshot";
+import type { SimSnapshot, SnapshotState } from "../snapshot";
 import type { SimInput } from "./protocol";
 
 export { SPEEDS };
@@ -124,6 +128,7 @@ export interface SimRuntimeOptions {
   width?: number;
   height?: number;
   citizenCount?: number;
+  snapshot?: SnapshotState;
   useWorker?: boolean;
   workerFactory?: WorkerFactory;
   /**

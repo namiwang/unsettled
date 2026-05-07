@@ -2,7 +2,7 @@ import { createRng, type Rng } from "../../engine/rng";
 import { type CostGrid, createCostGrid } from "./costGrid";
 import { generateTerrain } from "./generator";
 import { createSpatial, type Spatial } from "./spatial";
-import type { Terrain } from "./terrain";
+import { Terrain } from "./terrain";
 
 export {
   COST_FOREST,
@@ -49,6 +49,7 @@ export interface WorldOptions {
   /** square map dimensions (terrain is `width × height`) */
   width?: number;
   height?: number;
+  terrainCells?: Uint8Array;
 }
 
 export interface World {
@@ -65,7 +66,9 @@ export function createWorld(opts: WorldOptions): World {
   const width = opts.width ?? DEFAULT_DIM;
   const height = opts.height ?? DEFAULT_DIM;
   const rng = createRng(opts.seed);
-  const terrain = generateTerrain(rng, { width, height });
+  const terrain = opts.terrainCells
+    ? new Terrain({ width, height }, new Uint8Array(opts.terrainCells))
+    : generateTerrain(rng, { width, height });
   const costGrid = createCostGrid(terrain);
   const spatial = createSpatial<unknown>();
   return { seed: opts.seed, rng, terrain, costGrid, spatial };

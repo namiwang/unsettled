@@ -43,7 +43,18 @@ export class ReservationLedger {
   all(): ReservationSnapshot[] {
     return Array.from(this.ownerByKey.entries())
       .map(([key, ownerJobId]) => ({ key, ownerJobId }))
-      .sort((leftReservation, rightReservation) => leftReservation.key.localeCompare(rightReservation.key));
+      .sort((leftReservation, rightReservation) =>
+        leftReservation.key.localeCompare(rightReservation.key),
+      );
+  }
+
+  restore(reservations: readonly ReservationSnapshot[]): void {
+    this.clear();
+    for (const reservation of [...reservations].sort((left, right) =>
+      left.key.localeCompare(right.key),
+    )) {
+      this.ownerByKey.set(reservation.key, reservation.ownerJobId);
+    }
   }
 
   clear(): void {

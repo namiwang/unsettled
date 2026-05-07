@@ -8,6 +8,7 @@ import {
   type TpsCounter,
 } from "../clock";
 import { createSim, type Sim } from "../ecs";
+import { loadSnapshot } from "../snapshot";
 import {
   type MainToWorker,
   MAX_AGENTS,
@@ -136,6 +137,9 @@ export function createSimWorkerHost(options: SimWorkerHostOptions): SimWorkerHos
       ...(message.width !== undefined ? { width: message.width } : {}),
       ...(message.height !== undefined ? { height: message.height } : {}),
       ...(message.citizenCount !== undefined ? { citizenCount: message.citizenCount } : {}),
+      ...(message.snapshotBytes !== undefined
+        ? { snapshot: loadSnapshot(message.snapshotBytes) }
+        : {}),
     });
     tps = createTpsCounter();
     speed = 1;

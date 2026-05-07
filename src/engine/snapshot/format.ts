@@ -89,11 +89,31 @@ export interface SnapshotRuntimeState {
     readonly citizenId: number;
     readonly homeId: number | null;
     readonly atHome: boolean;
+    readonly homelessWarningDay?: number;
   }[];
   readonly citizenNeeds: readonly {
     readonly citizenId: number;
     readonly hunger: number;
     readonly cold: number;
+  }[];
+  readonly citizenIdentities: readonly {
+    readonly citizenId: number;
+    readonly name: string;
+    readonly ageYears: number;
+  }[];
+  readonly citizenCarry: readonly {
+    readonly citizenId: number;
+    readonly resourceId: string | null;
+    readonly count: number;
+  }[];
+  readonly citizenWork: readonly {
+    readonly citizenId: number;
+    readonly currentJobId: number | null;
+    readonly stage: string;
+    readonly workTicksRemaining: number;
+    readonly pathTargetX: number;
+    readonly pathTargetY: number;
+    readonly pathRequestedTick: number;
   }[];
   readonly jobs: readonly Record<string, unknown>[];
   readonly reservations: readonly { readonly key: string; readonly ownerJobId: number }[];
@@ -108,6 +128,9 @@ export const EMPTY_RUNTIME_STATE: SnapshotRuntimeState = {
   buildings: [],
   citizenHomes: [],
   citizenNeeds: [],
+  citizenIdentities: [],
+  citizenCarry: [],
+  citizenWork: [],
   jobs: [],
   reservations: [],
 };

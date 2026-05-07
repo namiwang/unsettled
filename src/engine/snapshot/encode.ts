@@ -31,14 +31,15 @@ export function encodeSnapshot(state: SnapshotState): Uint8Array {
 
   const contentBytes = TEXT_ENCODER.encode(state.contentVersion);
   const sortedCitizens = [...state.citizens].sort((left, right) => left.id - right.id);
-  const runtimeBytes = TEXT_ENCODER.encode(JSON.stringify(state.runtime ?? EMPTY_RUNTIME_STATE));
+  const runtimeBytes = TEXT_ENCODER.encode(stableStringify(state.runtime ?? EMPTY_RUNTIME_STATE));
   const citizenBytes = sortedCitizens.reduce(
     (total, citizen) => total + CITIZEN_FIXED_BYTES + citizen.path.length,
     0,
   );
 
   const headerBytes = 4 + 2 + 4 + 4 + 4 + 2 + contentBytes.length;
-  const total = headerBytes + 4 + 4 + state.terrain.length + 4 + citizenBytes + 4 + runtimeBytes.length;
+  const total =
+    headerBytes + 4 + 4 + state.terrain.length + 4 + citizenBytes + 4 + runtimeBytes.length;
   const buf = new Uint8Array(total);
   const view = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
 
@@ -143,4 +144,21 @@ function validateCitizen(citizen: SnapshotCitizen): void {
     }
   }
   if (citizen.path.length > 0xffff) throw new RangeError("citizen path too long");
+}
+
+function stableStringify(value: unknown): string {
+  return JSON.stringify(sortValue(value));
+}
+
+function sortValue(value: unknown): unknown {
+  if (value instanceof Uint8Array) return Array.from(value);
+  if (Array.isArray(value)) return value.map(sortValue);
+  if (!value || typeof value !== "object") return value;
+  const sorted: Record<string, unknown> = {};
+  const input = value as Record<string, unknown>;
+  for (const key of Object.keys(input).sort()) {
+    const child = input[key];
+    if (child !== undefined) sorted[key] = sortValue(child);
+  }
+  return sorted;
 }

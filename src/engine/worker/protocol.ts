@@ -7,11 +7,7 @@ import type { JobSnapshot } from "../../runtime/jobs";
 import type { PathfindingDiagnostics } from "../../runtime/pathfinding";
 import type { EnvironmentSnapshot, ResourceNodeSnapshot } from "../../runtime/world";
 import type { StockpileZoneSnapshot } from "../../runtime/zones";
-import {
-  type ContentBundle,
-  ContentBundleSchema,
-  RawMaterialFlagSchema,
-} from "../content/schema";
+import { type ContentBundle, ContentBundleSchema, RawMaterialFlagSchema } from "../content/schema";
 
 export const MAX_AGENTS = 1024;
 export const MAX_WORKER_POSITION_BUFFERS = 4;
@@ -119,6 +115,7 @@ const InitMessageSchema = Schema.Struct({
   width: Schema.optional(U32Schema),
   height: Schema.optional(U32Schema),
   citizenCount: Schema.optional(U32Schema),
+  snapshotBytes: Schema.optional(Schema.Uint8ArrayFromSelf),
 });
 
 const PauseMessageSchema = Schema.Struct({ ...BaseMessageSchema, type: Schema.Literal("pause") });
@@ -215,7 +212,6 @@ const CitizenSnapshotSchema = Schema.Struct({
   homeId: Schema.NullOr(U32Schema),
   atHome: Schema.Boolean,
 });
-
 
 const ResourceNodeSnapshotSchema = Schema.Struct({
   id: U32Schema,
@@ -520,12 +516,17 @@ export function estimatePayloadBytes(message: MainToWorker | WorkerToMain): numb
       return message.world.terrain.byteLength + message.world.cost.byteLength;
     case "returnBuffer":
       return message.buffer.byteLength;
+    case "init":
+      return message.snapshotBytes?.byteLength ?? 128;
     default:
       return 128;
   }
 }
 
 export function transferForMainToWorker(message: MainToWorker): Transferable[] {
+  if (message.type === "init" && message.snapshotBytes) {
+    return [message.snapshotBytes.buffer as ArrayBuffer];
+  }
   if (message.type === "returnBuffer") return [message.buffer.buffer as ArrayBuffer];
   return [];
 }

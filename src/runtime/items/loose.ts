@@ -54,7 +54,19 @@ export class LooseItemRegistry {
   }
 
   all(): LooseItemSnapshot[] {
-    return Array.from(this.itemsById.values()).sort((leftItem, rightItem) => leftItem.id - rightItem.id);
+    return Array.from(this.itemsById.values()).sort(
+      (leftItem, rightItem) => leftItem.id - rightItem.id,
+    );
+  }
+
+  restore(items: readonly LooseItemSnapshot[]): void {
+    this.clear();
+    let maxItemId = 0;
+    for (const item of [...items].sort((left, right) => left.id - right.id)) {
+      this.itemsById.set(item.id, { ...item });
+      maxItemId = Math.max(maxItemId, item.id);
+    }
+    this.nextLooseItemId = maxItemId + 1;
   }
 
   countResource(resourceId: string): number {

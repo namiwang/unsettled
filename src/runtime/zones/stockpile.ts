@@ -77,9 +77,18 @@ export class StockpileRegistry {
     return slot ? { resourceId: slot.resourceId, count: slot.count } : null;
   }
 
-  atTile(tileX: number, tileY: number, reservedCountForZone?: (zoneId: number) => number): StockpileZoneSnapshot | null {
+  atTile(
+    tileX: number,
+    tileY: number,
+    reservedCountForZone?: (zoneId: number) => number,
+  ): StockpileZoneSnapshot | null {
     for (const zone of this.sortedMutableZones()) {
-      if (tileX >= zone.x && tileY >= zone.y && tileX < zone.x + zone.w && tileY < zone.y + zone.h) {
+      if (
+        tileX >= zone.x &&
+        tileY >= zone.y &&
+        tileX < zone.x + zone.w &&
+        tileY < zone.y + zone.h
+      ) {
         return snapshotZone(zone, reservedCountForZone?.(zone.id) ?? 0);
       }
     }
@@ -87,7 +96,28 @@ export class StockpileRegistry {
   }
 
   all(reservedCountForZone?: (zoneId: number) => number): StockpileZoneSnapshot[] {
-    return this.sortedMutableZones().map((zone) => snapshotZone(zone, reservedCountForZone?.(zone.id) ?? 0));
+    return this.sortedMutableZones().map((zone) =>
+      snapshotZone(zone, reservedCountForZone?.(zone.id) ?? 0),
+    );
+  }
+
+  restore(zones: readonly StockpileZoneSnapshot[]): void {
+    this.clear();
+    let maxZoneId = 0;
+    for (const zone of [...zones].sort((left, right) => left.id - right.id)) {
+      this.zonesById.set(zone.id, {
+        id: zone.id,
+        kind: "stockpile",
+        x: zone.x,
+        y: zone.y,
+        w: zone.w,
+        h: zone.h,
+        acceptFlags: [...zone.acceptFlags].sort(),
+        slots: zone.slots.map((slot) => ({ resourceId: slot.resourceId, count: slot.count })),
+      });
+      maxZoneId = Math.max(maxZoneId, zone.id);
+    }
+    this.nextZoneId = maxZoneId + 1;
   }
 
   canPlace(x: number, y: number, w: number, h: number): boolean {
@@ -105,7 +135,13 @@ export class StockpileRegistry {
     isSlotReserved: (zoneId: number, slotIndex: number) => boolean,
     origin: { readonly x: number; readonly y: number },
   ): { zoneId: number; slotIndex: number; tileX: number; tileY: number } | null {
-    let best: { zoneId: number; slotIndex: number; tileX: number; tileY: number; distance: number } | null = null;
+    let best: {
+      zoneId: number;
+      slotIndex: number;
+      tileX: number;
+      tileY: number;
+      distance: number;
+    } | null = null;
     for (const zone of this.sortedMutableZones()) {
       if (!catalog.hasAnyFlag(resourceId, zone.acceptFlags)) continue;
       for (let slotIndex = 0; slotIndex < zone.slots.length; slotIndex++) {
@@ -118,21 +154,37 @@ export class StockpileRegistry {
         if (
           !best ||
           distance < best.distance ||
-          (distance === best.distance && (zone.id < best.zoneId || (zone.id === best.zoneId && slotIndex < best.slotIndex)))
+          (distance === best.distance &&
+            (zone.id < best.zoneId || (zone.id === best.zoneId && slotIndex < best.slotIndex)))
         ) {
           best = { zoneId: zone.id, slotIndex, tileX: tile.x, tileY: tile.y, distance };
         }
       }
     }
-    return best ? { zoneId: best.zoneId, slotIndex: best.slotIndex, tileX: best.tileX, tileY: best.tileY } : null;
+    return best
+      ? { zoneId: best.zoneId, slotIndex: best.slotIndex, tileX: best.tileX, tileY: best.tileY }
+      : null;
   }
 
   findEdibleSlot(
     catalog: ResourceCatalog,
     isSlotReserved: (zoneId: number, slotIndex: number) => boolean,
     origin: { readonly x: number; readonly y: number },
-  ): { zoneId: number; slotIndex: number; tileX: number; tileY: number; resourceId: string } | null {
-    let best: { zoneId: number; slotIndex: number; tileX: number; tileY: number; resourceId: string; distance: number } | null = null;
+  ): {
+    zoneId: number;
+    slotIndex: number;
+    tileX: number;
+    tileY: number;
+    resourceId: string;
+  } | null {
+    let best: {
+      zoneId: number;
+      slotIndex: number;
+      tileX: number;
+      tileY: number;
+      resourceId: string;
+      distance: number;
+    } | null = null;
     for (const zone of this.sortedMutableZones()) {
       for (let slotIndex = 0; slotIndex < zone.slots.length; slotIndex++) {
         const slot = zone.slots[slotIndex];
@@ -143,9 +195,17 @@ export class StockpileRegistry {
         if (
           !best ||
           distance < best.distance ||
-          (distance === best.distance && (zone.id < best.zoneId || (zone.id === best.zoneId && slotIndex < best.slotIndex)))
+          (distance === best.distance &&
+            (zone.id < best.zoneId || (zone.id === best.zoneId && slotIndex < best.slotIndex)))
         ) {
-          best = { zoneId: zone.id, slotIndex, tileX: tile.x, tileY: tile.y, resourceId: slot.resourceId, distance };
+          best = {
+            zoneId: zone.id,
+            slotIndex,
+            tileX: tile.x,
+            tileY: tile.y,
+            resourceId: slot.resourceId,
+            distance,
+          };
         }
       }
     }
@@ -160,7 +220,13 @@ export class StockpileRegistry {
       : null;
   }
 
-  store(zoneId: number, slotIndex: number, resourceId: string, count: number, catalog: ResourceCatalog): boolean {
+  store(
+    zoneId: number,
+    slotIndex: number,
+    resourceId: string,
+    count: number,
+    catalog: ResourceCatalog,
+  ): boolean {
     const zone = this.zonesById.get(zoneId);
     const slot = zone?.slots[slotIndex];
     if (!zone || !slot || count <= 0) return false;
@@ -173,7 +239,11 @@ export class StockpileRegistry {
     return true;
   }
 
-  take(zoneId: number, slotIndex: number, count: number): { resourceId: string; count: number } | null {
+  take(
+    zoneId: number,
+    slotIndex: number,
+    count: number,
+  ): { resourceId: string; count: number } | null {
     const zone = this.zonesById.get(zoneId);
     const slot = zone?.slots[slotIndex];
     if (!slot?.resourceId || slot.count <= 0 || count <= 0) return null;
@@ -213,7 +283,9 @@ export class StockpileRegistry {
   }
 
   private sortedMutableZones(): MutableStockpileZone[] {
-    return Array.from(this.zonesById.values()).sort((leftZone, rightZone) => leftZone.id - rightZone.id);
+    return Array.from(this.zonesById.values()).sort(
+      (leftZone, rightZone) => leftZone.id - rightZone.id,
+    );
   }
 }
 
@@ -246,7 +318,12 @@ export function slotTile(
   return { x: zone.x + (slotIndex % zone.w), y: zone.y + Math.trunc(slotIndex / zone.w) };
 }
 
-function normalizeRect(input: StockpileCreateInput): { x: number; y: number; w: number; h: number } {
+function normalizeRect(input: StockpileCreateInput): {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+} {
   const x = Math.trunc(input.x);
   const y = Math.trunc(input.y);
   const w = Math.trunc(input.w);

@@ -59,6 +59,7 @@ export interface SimClientInitOptions {
   width?: number;
   height?: number;
   citizenCount?: number;
+  snapshotBytes?: Uint8Array;
 }
 
 export interface SimClientOptions {
@@ -143,6 +144,7 @@ export class SimClient {
         ...(options.width !== undefined ? { width: options.width } : {}),
         ...(options.height !== undefined ? { height: options.height } : {}),
         ...(options.citizenCount !== undefined ? { citizenCount: options.citizenCount } : {}),
+        ...(options.snapshotBytes !== undefined ? { snapshotBytes: options.snapshotBytes } : {}),
       },
       ["ready"],
     );
@@ -241,7 +243,11 @@ export class SimClient {
       getStockpiles: () => this.stockpiles,
       getStockpileAtTile: (tileX, tileY) =>
         this.stockpiles.find(
-          (zone) => tileX >= zone.x && tileY >= zone.y && tileX < zone.x + zone.w && tileY < zone.y + zone.h,
+          (zone) =>
+            tileX >= zone.x &&
+            tileY >= zone.y &&
+            tileX < zone.x + zone.w &&
+            tileY < zone.y + zone.h,
         ) ?? null,
       getBuildings: () => this.buildings,
       getBuilding: (buildingId) =>
@@ -342,7 +348,6 @@ export class SimClient {
     this.sentAtMs.length = 0;
     this.receivedAtMs.length = 0;
   }
-
 
   private fireAndForget(input: SimInput): boolean {
     void this.applyInput(input).catch((err) => {

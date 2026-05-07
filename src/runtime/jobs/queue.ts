@@ -23,6 +23,16 @@ export class JobQueue {
     return Array.from(this.jobsById.values()).sort((leftJob, rightJob) => leftJob.id - rightJob.id);
   }
 
+  restore(jobs: readonly JobSnapshot[]): void {
+    this.clear();
+    let maxJobId = 0;
+    for (const job of [...jobs].sort((left, right) => left.id - right.id)) {
+      this.jobsById.set(job.id, { ...job } as JobSnapshot);
+      maxJobId = Math.max(maxJobId, job.id);
+    }
+    this.nextJobId = maxJobId + 1;
+  }
+
   active(): JobSnapshot[] {
     return this.all().filter((job) => job.status === "pending" || job.status === "claimed");
   }
@@ -30,7 +40,9 @@ export class JobQueue {
   pending(): JobSnapshot[] {
     return this.all()
       .filter((job) => job.status === "pending")
-      .sort((leftJob, rightJob) => rightJob.priority - leftJob.priority || leftJob.id - rightJob.id);
+      .sort(
+        (leftJob, rightJob) => rightJob.priority - leftJob.priority || leftJob.id - rightJob.id,
+      );
   }
 
   claim(jobId: number, citizenId: number): JobSnapshot | null {

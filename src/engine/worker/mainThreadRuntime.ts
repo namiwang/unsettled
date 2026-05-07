@@ -23,6 +23,7 @@ export function createMainThreadSimRuntime(options: SimRuntimeOptions = {}): Sim
     ...(options.width !== undefined ? { width: options.width } : {}),
     ...(options.height !== undefined ? { height: options.height } : {}),
     ...(options.citizenCount !== undefined ? { citizenCount: options.citizenCount } : {}),
+    ...(options.snapshot !== undefined ? { snapshot: options.snapshot } : {}),
   });
   const tps: TpsCounter = createTpsCounter();
   const listeners = new Set<SimRuntimeStatsListener>();
@@ -71,7 +72,8 @@ export function createMainThreadSimRuntime(options: SimRuntimeOptions = {}): Sim
     commandEnqueueGather: (nodeId) => sim.commandEnqueueGather(nodeId),
     commandCreateStockpile: (input) => sim.commandCreateStockpile(input),
     commandDeleteStockpile: (zoneId) => sim.commandDeleteStockpile(zoneId),
-    commandSetStockpileFlags: (zoneId, acceptFlags) => sim.commandSetStockpileFlags(zoneId, acceptFlags),
+    commandSetStockpileFlags: (zoneId, acceptFlags) =>
+      sim.commandSetStockpileFlags(zoneId, acceptFlags),
     commandPlaceBuilding: (input) => sim.commandPlaceBuilding(input),
     commandDemolishBuilding: (buildingId) => sim.commandDemolishBuilding(buildingId),
     commandGoto: (citizenId, target) => sim.commandGoto(citizenId, target),

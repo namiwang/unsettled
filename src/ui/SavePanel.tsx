@@ -1,0 +1,335 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+
+import {
+  AUTOSAVE_INTERVAL_TICKS,
+  type AutosaveRecord,
+  createIndexedDbPersistenceAdapter,
+  CURRENT_CODEC_VERSION,
+  CURRENT_SAVE_SCHEMA_VERSION,
+  loadAutosavedSnapshot,
+  loadSavedSnapshot,
+  type PersistenceAdapter,
+  type SaveMeta,
+  serializeSnapshot,
+  shouldAutosaveTick,
+  type Thumbnail,
+  unframeSave,
+  writeAutosave,
+} from "../engine/persistence";
+import type { SnapshotState } from "../engine/snapshot";
+import type { SimRuntime } from "../runtime/sim";
+import { Modal } from "./Modal";
+
+interface SavePanelProps {
+  readonly runtime: SimRuntime | null;
+  readonly onLoadSnapshot: (snapshot: SnapshotState) => void;
+  readonly adapter?: PersistenceAdapter;
+  readonly now?: () => number;
+}
+
+type ConfirmState =
+  | { readonly kind: "load"; readonly item: SaveListItem }
+  | { readonly kind: "delete"; readonly save: SaveMeta }
+  | { readonly kind: "rename"; readonly save: SaveMeta; readonly title: string }
+  | null;
+
+type SaveListItem =
+  | { readonly kind: "manual"; readonly save: SaveMeta }
+  | { readonly kind: "autosave"; readonly autosave: AutosaveRecord };
+
+const defaultAdapter = createIndexedDbPersistenceAdapter();
+
+export function SavePanel({
+  runtime,
+  onLoadSnapshot,
+  adapter = defaultAdapter,
+  now = Date.now,
+}: SavePanelProps) {
+  const [open, setOpen] = useState(false);
+  const [title, setTitle] = useState(() => defaultSaveTitle(now()));
+  const [items, setItems] = useState<SaveListItem[]>([]);
+  const [thumbnails, setThumbnails] = useState<ReadonlyMap<string, Thumbnail>>(new Map());
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [confirm, setConfirm] = useState<ConfirmState>(null);
+  const lastAutosaveMonth = useRef(0);
+  const autosaveBusy = useRef(false);
+
+  const refresh = useCallback(async () => {
+    const [listed, autosaves] = await Promise.all([adapter.listSaves(), adapter.listAutosaves()]);
+    const nextItems: SaveListItem[] = [
+      ...listed.map((save) => ({ kind: "manual" as const, save })),
+      ...autosaves.map((autosave) => ({ kind: "autosave" as const, autosave })),
+    ].sort((left, right) => updatedAtForItem(right) - updatedAtForItem(left));
+    const thumbEntries = await Promise.all(
+      listed.map(async (save) => [save.saveId, await adapter.getThumbnail(save.saveId)] as const),
+    );
+    const nextThumbnails = new Map<string, Thumbnail>();
+    for (const [saveId, thumbnail] of thumbEntries) {
+      if (thumbnail) nextThumbnails.set(saveId, thumbnail);
+    }
+    setItems(nextItems);
+    setThumbnails(nextThumbnails);
+  }, [adapter]);
+
+  useEffect(() => {
+    if (!open) return;
+    void refresh().catch((err: unknown) => setError(errorMessage(err)));
+  }, [open, refresh]);
+
+  useEffect(() => {
+    if (!runtime) return undefined;
+    lastAutosaveMonth.current = Math.floor(runtime.getTick() / AUTOSAVE_INTERVAL_TICKS);
+    const unsubscribe = runtime.onStats((stats) => {
+      if (!shouldAutosaveTick(lastAutosaveMonth.current, stats.tick) || autosaveBusy.current)
+        return;
+      lastAutosaveMonth.current = Math.floor(stats.tick / AUTOSAVE_INTERVAL_TICKS);
+      autosaveBusy.current = true;
+      void runtime
+        .requestSnapshot()
+        .then((snapshot) => writeAutosave(adapter, snapshot, stats.tick, now()))
+        .catch((err: unknown) => setError(errorMessage(err)))
+        .finally(() => {
+          autosaveBusy.current = false;
+        });
+    });
+    return unsubscribe;
+  }, [adapter, now, runtime]);
+
+  const save = useCallback(async () => {
+    if (!runtime || busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const snapshot = await runtime.requestSnapshot();
+      const payload = serializeSnapshot(snapshot.state);
+      const header = unframeSave(payload).header;
+      const timestamp = now();
+      const saveId = `save-${timestamp}-${snapshot.state.tick}`;
+      const snapshotId = `snapshot-${snapshot.state.tick}`;
+      const meta: SaveMeta = {
+        saveId,
+        title: title.trim() || defaultSaveTitle(timestamp),
+        createdAt: timestamp,
+        updatedAt: timestamp,
+        saveSchemaVersion: CURRENT_SAVE_SCHEMA_VERSION,
+        contentVersion: snapshot.state.contentVersion,
+        engineVersion: header.engineVersion,
+        activeSnapshotId: snapshotId,
+        byteLength: payload.byteLength,
+        thumbnailId: saveId,
+      };
+      await adapter.saveSnapshot(
+        meta,
+        {
+          saveId,
+          snapshotId,
+          createdAt: timestamp,
+          codecVersion: CURRENT_CODEC_VERSION,
+          checksum: header.checksum,
+          byteLength: payload.byteLength,
+          payload,
+        },
+        {
+          saveId,
+          dataUrl: thumbnailForSnapshot(snapshot.state),
+          updatedAt: timestamp,
+        },
+      );
+      setTitle(defaultSaveTitle(timestamp));
+      await refresh();
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  }, [adapter, busy, now, refresh, runtime, title]);
+
+  const startRename = useCallback((saveMeta: SaveMeta) => {
+    setConfirm({ kind: "rename", save: saveMeta, title: saveMeta.title });
+  }, []);
+
+  const confirmAction = useCallback(async () => {
+    if (!confirm || busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      if (confirm.kind === "load") {
+        const decoded =
+          confirm.item.kind === "manual"
+            ? await loadSavedSnapshot(adapter, { saveId: confirm.item.save.saveId, now })
+            : await loadAutosavedSnapshot(adapter, {
+                saveId: confirm.item.autosave.saveId,
+                sequence: confirm.item.autosave.sequence,
+                now,
+              });
+        onLoadSnapshot(decoded.snapshot);
+        setOpen(false);
+      } else if (confirm.kind === "delete") {
+        await adapter.deleteSave(confirm.save.saveId);
+        await refresh();
+      } else {
+        await adapter.putSaveMeta({
+          ...confirm.save,
+          title: confirm.title.trim() || confirm.save.title,
+          updatedAt: now(),
+        });
+        await refresh();
+      }
+      setConfirm(null);
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  }, [adapter, busy, confirm, now, onLoadSnapshot, refresh]);
+
+  return (
+    <section className="save-panel" aria-label="save and load">
+      <button
+        type="button"
+        className="save-panel__trigger"
+        onClick={() => setOpen((current) => !current)}
+        aria-expanded={open}
+      >
+        Save / Load
+      </button>
+      {open && (
+        <div className="save-panel__popover">
+          <label className="save-panel__field">
+            <span>Name</span>
+            <input value={title} onChange={(event) => setTitle(event.target.value)} />
+          </label>
+          <button type="button" onClick={save} disabled={!runtime || busy}>
+            Save
+          </button>
+          {error && <p className="save-panel__error">{error}</p>}
+          <div className="save-panel__list" role="list" aria-label="saved games">
+            {items.length === 0 && <p className="save-panel__empty">No saves</p>}
+            {items.map((item) => {
+              const thumbnail =
+                item.kind === "manual" ? thumbnails.get(item.save.saveId) : undefined;
+              return (
+                <article key={keyForItem(item)} className="save-panel__item" role="listitem">
+                  {thumbnail ? <img src={thumbnail.dataUrl} alt="" aria-hidden="true" /> : <span />}
+                  <div>
+                    <h3>{titleForItem(item)}</h3>
+                    <p>{subtitleForItem(item)}</p>
+                  </div>
+                  <div className="save-panel__actions">
+                    <button
+                      type="button"
+                      onClick={() => setConfirm({ kind: "load", item })}
+                    >
+                      Load
+                    </button>
+                    {item.kind === "manual" && (
+                      <>
+                        <button type="button" onClick={() => startRename(item.save)}>
+                          Rename
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirm({ kind: "delete", save: item.save })}
+                        >
+                          Delete
+                        </button>
+                      </>
+                    )}
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        </div>
+      )}
+      {confirm && (
+        <Modal title={modalTitle(confirm.kind)} onClose={() => setConfirm(null)}>
+          {confirm.kind === "rename" ? (
+            <label className="modal__field">
+              <span>Name</span>
+              <input
+                value={confirm.title}
+                onChange={(event) =>
+                  setConfirm((current) =>
+                    current?.kind === "rename"
+                      ? { ...current, title: event.target.value }
+                      : current,
+                  )
+                }
+              />
+            </label>
+          ) : (
+            <p>
+              {confirm.kind === "load"
+                ? `Load ${titleForItem(confirm.item)}? Current progress will be replaced.`
+                : `Delete ${confirm.save.title}?`}
+            </p>
+          )}
+          <div className="modal__actions">
+            <button type="button" onClick={() => setConfirm(null)}>
+              Cancel
+            </button>
+            <button type="button" onClick={confirmAction} disabled={busy}>
+              {modalActionLabel(confirm.kind)}
+            </button>
+          </div>
+        </Modal>
+      )}
+    </section>
+  );
+}
+
+function modalTitle(kind: NonNullable<ConfirmState>["kind"]): string {
+  if (kind === "load") return "Load Save";
+  if (kind === "rename") return "Rename Save";
+  return "Delete Save";
+}
+
+function modalActionLabel(kind: NonNullable<ConfirmState>["kind"]): string {
+  if (kind === "load") return "Load";
+  if (kind === "rename") return "Rename";
+  return "Delete";
+}
+
+function defaultSaveTitle(timestamp: number): string {
+  return "Save " + new Date(timestamp).toISOString().slice(0, 16).replace("T", " ");
+}
+
+function formatSavedAt(timestamp: number): string {
+  return new Date(timestamp).toLocaleString(undefined, {
+    month: "short",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+function keyForItem(item: SaveListItem): string {
+  return item.kind === "manual"
+    ? `manual:${item.save.saveId}`
+    : `autosave:${item.autosave.saveId}:${item.autosave.sequence}`;
+}
+
+function titleForItem(item: SaveListItem): string {
+  return item.kind === "manual" ? item.save.title : item.autosave.title;
+}
+
+function subtitleForItem(item: SaveListItem): string {
+  const savedAt = formatSavedAt(updatedAtForItem(item));
+  return item.kind === "manual" ? savedAt : `Autosave · ${savedAt}`;
+}
+
+function updatedAtForItem(item: SaveListItem): number {
+  return item.kind === "manual" ? item.save.updatedAt : item.autosave.createdAt;
+}
+
+function thumbnailForSnapshot(snapshot: SnapshotState): string {
+  const hue = Number(BigInt.asUintN(32, snapshot.seed) % 360n);
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 128"><rect width="256" height="128" fill="hsl(${hue} 28% 18%)"/><rect y="84" width="256" height="44" fill="hsl(${(hue + 80) % 360} 24% 28%)"/><text x="14" y="30" fill="#d6dde4" font-family="monospace" font-size="16">tick ${snapshot.tick}</text><text x="14" y="56" fill="#8a93a0" font-family="monospace" font-size="12">seed ${snapshot.seed.toString()}</text></svg>`;
+  return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+}
+
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}

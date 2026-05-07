@@ -39,7 +39,20 @@ export class ResourceNodeRegistry {
   }
 
   all(): ResourceNodeSnapshot[] {
-    return Array.from(this.nodesById.values()).sort((leftNode, rightNode) => leftNode.id - rightNode.id);
+    return Array.from(this.nodesById.values()).sort(
+      (leftNode, rightNode) => leftNode.id - rightNode.id,
+    );
+  }
+
+  restore(nodes: readonly ResourceNodeSnapshot[]): void {
+    this.clear();
+    let maxNodeId = 0;
+    for (const node of [...nodes].sort((left, right) => left.id - right.id)) {
+      this.nodesById.set(node.id, { ...node });
+      this.nodeIdByTile.set(tileKey(node.tileX, node.tileY), node.id);
+      maxNodeId = Math.max(maxNodeId, node.id);
+    }
+    this.nextNodeId = maxNodeId + 1;
   }
 
   byKind(kind: ResourceNodeKind): ResourceNodeSnapshot[] {

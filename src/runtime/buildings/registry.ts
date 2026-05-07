@@ -5,7 +5,7 @@ import type { CostGrid } from "../world";
 import type { StockpileRegistry, StockpileZoneSnapshot } from "../zones";
 import { slotTile } from "../zones";
 import type { BuildingCatalog, BuildingCostLine, BuildingRotation } from "./catalog";
-import { type BuildingState,constructionStateForProgress } from "./lifecycle";
+import { type BuildingState, constructionStateForProgress } from "./lifecycle";
 import type { BuildingPlacementInput } from "./validation";
 import { findDeliveryTile, placementFootprintTiles } from "./validation";
 
@@ -75,7 +75,12 @@ export interface BuildingDemolishResult {
   readonly building: BuildingSnapshot;
   readonly footprintTiles: readonly BuildingFootprintTile[];
   readonly occupantIds: readonly number[];
-  readonly refunds: readonly { readonly resourceId: string; readonly count: number; readonly tileX: number; readonly tileY: number }[];
+  readonly refunds: readonly {
+    readonly resourceId: string;
+    readonly count: number;
+    readonly tileX: number;
+    readonly tileY: number;
+  }[];
 }
 
 interface MutableBuildingCost {
@@ -173,6 +178,46 @@ export class BuildingRegistry {
     return this.sortedMutableBuildings().map(snapshotBuilding);
   }
 
+  restore(buildings: readonly BuildingSnapshot[]): void {
+    this.clear();
+    let maxBuildingId = 0;
+    for (const snapshot of [...buildings].sort((left, right) => left.id - right.id)) {
+      const definition = this.catalog.get(snapshot.defId);
+      if (!definition)
+        throw new Error("building definition missing for saved building " + snapshot.defId);
+      const reservations = snapshot.reservations.map((reservation) => ({ ...reservation }));
+      const building: MutableBuilding = {
+        id: snapshot.id,
+        definition,
+        x: snapshot.x,
+        y: snapshot.y,
+        rotation: snapshot.rotation,
+        w: snapshot.w,
+        h: snapshot.h,
+        state: snapshot.state,
+        progress: snapshot.progress,
+        laborDone: snapshot.laborDone,
+        laborRequired: snapshot.laborRequired,
+        capacity: snapshot.capacity,
+        occupantIds: [...snapshot.occupantIds].sort((left, right) => left - right),
+        deliveryTileX: snapshot.deliveryTileX,
+        deliveryTileY: snapshot.deliveryTileY,
+        footprintTiles: snapshot.footprintTiles.map((tile) => ({ ...tile })),
+        buildCost: snapshot.buildCost.map((line) => ({
+          resourceId: line.resourceId,
+          required: line.required,
+          delivered: line.delivered,
+        })),
+        reservations,
+        nextReservationId:
+          reservations.reduce((maxId, reservation) => Math.max(maxId, reservation.id), 0) + 1,
+      };
+      this.buildingsById.set(building.id, building);
+      maxBuildingId = Math.max(maxBuildingId, building.id);
+    }
+    this.nextBuildingId = maxBuildingId + 1;
+  }
+
   reserveAvailableMaterials(stockpiles: StockpileRegistry): void {
     for (const building of this.sortedMutableBuildings()) {
       if (building.state === "built") continue;
@@ -217,7 +262,8 @@ export class BuildingRegistry {
       }
     }
     return reservations.sort(
-      (left, right) => left.buildingId - right.buildingId || left.reservationId - right.reservationId,
+      (left, right) =>
+        left.buildingId - right.buildingId || left.reservationId - right.reservationId,
     );
   }
 
@@ -235,7 +281,9 @@ export class BuildingRegistry {
   cancelReservation(buildingId: number, reservationId: number): void {
     const building = this.buildingsById.get(buildingId);
     if (!building) return;
-    building.reservations = building.reservations.filter((reservation) => reservation.id !== reservationId);
+    building.reservations = building.reservations.filter(
+      (reservation) => reservation.id !== reservationId,
+    );
   }
 
   deliverReservation(buildingId: number, reservationId: number): boolean {
@@ -266,7 +314,10 @@ export class BuildingRegistry {
       building.state = "built";
       return snapshotBuilding(building);
     }
-    building.laborDone = Math.min(maxLaborDone, building.laborDone + Math.max(0, Math.trunc(ticks)));
+    building.laborDone = Math.min(
+      maxLaborDone,
+      building.laborDone + Math.max(0, Math.trunc(ticks)),
+    );
     updateConstructionState(building);
     return snapshotBuilding(building);
   }
@@ -332,13 +383,19 @@ export class BuildingRegistry {
     const building = this.buildingsById.get(buildingId);
     if (!building) return null;
     const snapshot = snapshotBuilding(building);
-    const refundTiles = building.footprintTiles.length > 0 ? building.footprintTiles : [{ x: building.x, y: building.y }];
+    const refundTiles =
+      building.footprintTiles.length > 0
+        ? building.footprintTiles
+        : [{ x: building.x, y: building.y }];
     const refunds: { resourceId: string; count: number; tileX: number; tileY: number }[] = [];
     let tileIndex = 0;
     for (const costLine of building.buildCost) {
       const refundCount = Math.floor(costLine.delivered / 2);
       for (let itemIndex = 0; itemIndex < refundCount; itemIndex++) {
-        const tile = refundTiles[tileIndex % refundTiles.length] ?? { x: building.x, y: building.y };
+        const tile = refundTiles[tileIndex % refundTiles.length] ?? {
+          x: building.x,
+          y: building.y,
+        };
         refunds.push({ resourceId: costLine.resourceId, count: 1, tileX: tile.x, tileY: tile.y });
         tileIndex += 1;
       }
@@ -353,7 +410,8 @@ export class BuildingRegistry {
   }
 
   createRefunds(items: LooseItemRegistry, refunds: BuildingDemolishResult["refunds"]): void {
-    for (const refund of refunds) items.create(refund.resourceId, refund.count, refund.tileX, refund.tileY);
+    for (const refund of refunds)
+      items.create(refund.resourceId, refund.count, refund.tileX, refund.tileY);
   }
 
   clear(): void {
@@ -366,7 +424,13 @@ export class BuildingRegistry {
     resourceId: string,
     stockpiles: StockpileRegistry,
   ): { zoneId: number; slotIndex: number; tileX: number; tileY: number; distance: number } | null {
-    let best: { zoneId: number; slotIndex: number; tileX: number; tileY: number; distance: number } | null = null;
+    let best: {
+      zoneId: number;
+      slotIndex: number;
+      tileX: number;
+      tileY: number;
+      distance: number;
+    } | null = null;
     for (const zone of stockpiles.all()) {
       for (let slotIndex = 0; slotIndex < zone.slots.length; slotIndex++) {
         const slot = zone.slots[slotIndex];
@@ -374,7 +438,8 @@ export class BuildingRegistry {
         const reserved = this.countSourceReservationsForSlot(zone.id, slotIndex, resourceId);
         if (slot.count - reserved <= 0) continue;
         const tile = slotTile(zone, slotIndex);
-        const distance = Math.abs(tile.x - building.deliveryTileX) + Math.abs(tile.y - building.deliveryTileY);
+        const distance =
+          Math.abs(tile.x - building.deliveryTileX) + Math.abs(tile.y - building.deliveryTileY);
         if (
           !best ||
           distance < best.distance ||
@@ -388,7 +453,10 @@ export class BuildingRegistry {
     return best;
   }
 
-  private findReservation(buildingId: number, reservationId: number): MutableBuildingReservation | null {
+  private findReservation(
+    buildingId: number,
+    reservationId: number,
+  ): MutableBuildingReservation | null {
     const building = this.buildingsById.get(buildingId);
     return building?.reservations.find((reservation) => reservation.id === reservationId) ?? null;
   }
@@ -437,7 +505,9 @@ function updateConstructionState(building: MutableBuilding): void {
     return;
   }
   building.progress =
-    building.laborRequired <= 0 ? 100 : Math.floor((building.laborDone * 100) / building.laborRequired);
+    building.laborRequired <= 0
+      ? 100
+      : Math.floor((building.laborDone * 100) / building.laborRequired);
   building.state = constructionStateForProgress(building.progress);
 }
 
@@ -448,7 +518,8 @@ function snapshotBuilding(building: MutableBuilding): BuildingSnapshot {
   const buildCost = building.buildCost
     .map((costLine) => {
       const reserved = reservations.filter(
-        (reservation) => reservation.resourceId === costLine.resourceId && reservation.status !== "delivered",
+        (reservation) =>
+          reservation.resourceId === costLine.resourceId && reservation.status !== "delivered",
       ).length;
       return {
         resourceId: costLine.resourceId,
@@ -477,7 +548,9 @@ function snapshotBuilding(building: MutableBuilding): BuildingSnapshot {
     occupantIds: [...building.occupantIds],
     deliveryTileX: building.deliveryTileX,
     deliveryTileY: building.deliveryTileY,
-    footprintTiles: [...building.footprintTiles].sort((left, right) => left.y - right.y || left.x - right.x),
+    footprintTiles: [...building.footprintTiles].sort(
+      (left, right) => left.y - right.y || left.x - right.x,
+    ),
     buildCost,
     reservations,
   };
@@ -503,7 +576,12 @@ export function takeOneFromStockpile(
   const slot = stockpiles.peekSlot(zoneId, slotIndex);
   if (!slot || slot.resourceId !== resourceId || slot.count <= 0) return false;
   const taken = stockpiles.take(zoneId, slotIndex, 1);
-  return Boolean(taken && taken.resourceId === resourceId && taken.count === 1 && resourceCatalog.get(resourceId));
+  return Boolean(
+    taken &&
+    taken.resourceId === resourceId &&
+    taken.count === 1 &&
+    resourceCatalog.get(resourceId),
+  );
 }
 
 export type { StockpileZoneSnapshot };

@@ -165,6 +165,9 @@ function parseRuntimeState(bytes: Uint8Array): SnapshotRuntimeState {
     buildings: parsed.buildings ?? [],
     citizenHomes: parsed.citizenHomes ?? [],
     citizenNeeds: parsed.citizenNeeds ?? [],
+    citizenIdentities: parsed.citizenIdentities ?? [],
+    citizenCarry: parsed.citizenCarry ?? [],
+    citizenWork: parsed.citizenWork ?? [],
     jobs: parsed.jobs ?? [],
     reservations: parsed.reservations ?? [],
   };

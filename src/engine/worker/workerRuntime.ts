@@ -1,5 +1,5 @@
 import type { ContentBundle } from "../content/schema";
-import type { SimSnapshot } from "../snapshot";
+import { encodeSnapshot, type SimSnapshot } from "../snapshot";
 import { createWorkerSim } from "./factory";
 import type { SimInput } from "./protocol";
 import type {
@@ -19,6 +19,7 @@ export function createWorkerSimRuntime(options: SimRuntimeOptions = {}): SimRunt
   const projection = client.getProjection();
   const seed = options.seed ?? 0n;
   const contentBundle = options.contentBundle ?? fallbackContentBundle(options.contentVersion);
+  const snapshotBytes = options.snapshot ? encodeSnapshot(options.snapshot) : undefined;
   let started = false;
   let disposed = false;
 
@@ -33,6 +34,7 @@ export function createWorkerSimRuntime(options: SimRuntimeOptions = {}): SimRunt
         ...(options.width !== undefined ? { width: options.width } : {}),
         ...(options.height !== undefined ? { height: options.height } : {}),
         ...(options.citizenCount !== undefined ? { citizenCount: options.citizenCount } : {}),
+        ...(snapshotBytes !== undefined ? { snapshotBytes } : {}),
       })
       .catch(() => undefined);
   }

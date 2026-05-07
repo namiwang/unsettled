@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 
 import { type AppStatus, bootContent, type BootResult } from "../../engine/content/loader";
+import type { SnapshotState } from "../../engine/snapshot";
 import type { PickedTile } from "../../render/picking";
 import { RenderRoot } from "../../render/RenderRoot";
 import type { RenderStatsSnapshot } from "../../render/stats";
@@ -11,6 +12,7 @@ import { DevPanel } from "../debug/DevPanel";
 import { type OverlayMask, readStoredOverlayMask, writeStoredOverlayMask } from "../debug/overlays";
 import { BuildingInspector } from "../Inspector/BuildingInspector";
 import { IDLE_PLACEMENT, openBuildMenu, type PlacementState } from "../placement";
+import { SavePanel } from "../SavePanel";
 
 const DEFAULT_SIM_SEED = 1n;
 
@@ -30,6 +32,7 @@ export function App() {
   const [selectedCitizenIds, setSelectedCitizenIds] = useState<readonly number[]>([]);
   const [selectedBuildingId, setSelectedBuildingId] = useState<number | null>(null);
   const [placement, setPlacement] = useState<PlacementState>(IDLE_PLACEMENT);
+  const [loadedSnapshot, setLoadedSnapshot] = useState<SnapshotState | null>(null);
   const [overlayMask, setOverlayMask] = useState<OverlayMask>(() =>
     import.meta.env.DEV ? readStoredOverlayMask(window.localStorage) : 0,
   );
@@ -60,6 +63,7 @@ export function App() {
       contentVersion: `base@${boot.manifest.contentVersion}`,
       contentBundle: boot.bundle,
       useWorker,
+      ...(loadedSnapshot ? { snapshot: loadedSnapshot } : {}),
     });
     sim.start();
     setRuntime(sim);
@@ -82,7 +86,7 @@ export function App() {
       sim.dispose();
       setRuntime(null);
     };
-  }, [boot, useWorker]);
+  }, [boot, loadedSnapshot, useWorker]);
 
   useEffect(() => {
     if (!import.meta.env.DEV) return;
@@ -96,6 +100,13 @@ export function App() {
   const buildingDefinitions = boot && boot.ok ? boot.bundle.buildings : [];
   const handleBuildMenuOpen = useCallback(() => {
     setPlacement((current) => openBuildMenu(current));
+  }, []);
+
+  const handleLoadSnapshot = useCallback((snapshot: SnapshotState) => {
+    setLoadedSnapshot(snapshot);
+    setSelectedCitizenIds([]);
+    setSelectedBuildingId(null);
+    setPlacement(IDLE_PLACEMENT);
   }, []);
 
   return (
@@ -115,6 +126,7 @@ export function App() {
         onBuildMenuOpen={handleBuildMenuOpen}
       />
       {status === "ready" && <CalendarReadout runtime={runtime} />}
+      {status === "ready" && <SavePanel runtime={runtime} onLoadSnapshot={handleLoadSnapshot} />}
       {status === "ready" && (
         <BuildMenu
           definitions={buildingDefinitions}
