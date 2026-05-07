@@ -1,0 +1,307 @@
+import { Either, ParseResult, Schema } from "effect";
+
+import type { CitizenNotification, CitizenRenderSnapshot } from "../../runtime/citizens";
+import type { PathfindingDiagnostics } from "../../runtime/pathfinding";
+import { type ContentBundle, ContentBundleSchema } from "../content/schema";
+
+export const MAX_AGENTS = 1024;
+export const MAX_WORKER_POSITION_BUFFERS = 4;
+
+const PARSE_OPTIONS = {
+  errors: "all",
+  onExcessProperty: "error",
+} as const;
+
+const U32Schema = Schema.Number.pipe(
+  Schema.int(),
+  Schema.nonNegative(),
+  Schema.lessThanOrEqualTo(0xffffffff),
+);
+const U16Schema = Schema.Number.pipe(
+  Schema.int(),
+  Schema.nonNegative(),
+  Schema.lessThanOrEqualTo(0xffff),
+);
+const U8Schema = Schema.Number.pipe(
+  Schema.int(),
+  Schema.nonNegative(),
+  Schema.lessThanOrEqualTo(0xff),
+);
+const NonNegativeNumberSchema = Schema.Number.pipe(Schema.nonNegative());
+const SpeedSchema = Schema.Literal(1, 2, 4, 8);
+const Float32ArraySchema = Schema.declare(
+  (value): value is Float32Array<ArrayBufferLike> => value instanceof Float32Array,
+);
+
+export const TileCoordSchema = Schema.Struct({
+  x: U32Schema,
+  y: U32Schema,
+});
+
+const GotoInputSchema = Schema.Struct({
+  kind: Schema.Literal("goto"),
+  citizenIds: Schema.Array(U32Schema),
+  target: TileCoordSchema,
+});
+
+const PlaceholderInputSchema = Schema.Struct({
+  kind: Schema.Literal("placeBlueprint", "cancelJob", "pauseGame"),
+  payload: Schema.optional(Schema.Unknown),
+});
+
+export const SimInputSchema = Schema.Union(GotoInputSchema, PlaceholderInputSchema);
+export type SimInput = typeof SimInputSchema.Type;
+
+const BaseMessageSchema = {
+  msgId: U32Schema,
+} as const;
+
+const InitMessageSchema = Schema.Struct({
+  ...BaseMessageSchema,
+  type: Schema.Literal("init"),
+  seed: Schema.BigIntFromSelf.pipe(Schema.nonNegativeBigInt()),
+  contentBundle: ContentBundleSchema,
+  contentVersion: Schema.optional(Schema.String),
+  fixtureName: Schema.optional(Schema.String),
+  width: Schema.optional(U32Schema),
+  height: Schema.optional(U32Schema),
+  citizenCount: Schema.optional(U32Schema),
+});
+
+const PauseMessageSchema = Schema.Struct({ ...BaseMessageSchema, type: Schema.Literal("pause") });
+const ResumeMessageSchema = Schema.Struct({ ...BaseMessageSchema, type: Schema.Literal("resume") });
+const StepOneMessageSchema = Schema.Struct({
+  ...BaseMessageSchema,
+  type: Schema.Literal("stepOne"),
+});
+const SetSpeedMessageSchema = Schema.Struct({
+  ...BaseMessageSchema,
+  type: Schema.Literal("setSpeed"),
+  multiplier: SpeedSchema,
+});
+const ApplyInputMessageSchema = Schema.Struct({
+  ...BaseMessageSchema,
+  type: Schema.Literal("applyInput"),
+  input: SimInputSchema,
+});
+const RequestSnapshotMessageSchema = Schema.Struct({
+  ...BaseMessageSchema,
+  type: Schema.Literal("requestSnapshot"),
+});
+const ReturnBufferMessageSchema = Schema.Struct({
+  ...BaseMessageSchema,
+  type: Schema.Literal("returnBuffer"),
+  buffer: Float32ArraySchema,
+});
+const TerminateMessageSchema = Schema.Struct({
+  ...BaseMessageSchema,
+  type: Schema.Literal("terminate"),
+});
+
+export const MainToWorkerSchema = Schema.Union(
+  InitMessageSchema,
+  PauseMessageSchema,
+  ResumeMessageSchema,
+  StepOneMessageSchema,
+  SetSpeedMessageSchema,
+  ApplyInputMessageSchema,
+  RequestSnapshotMessageSchema,
+  ReturnBufferMessageSchema,
+  TerminateMessageSchema,
+);
+export type MainToWorker = typeof MainToWorkerSchema.Type;
+
+const WorkerWorldSchema = Schema.Struct({
+  seed: Schema.BigIntFromSelf.pipe(Schema.nonNegativeBigInt()),
+  width: U32Schema,
+  height: U32Schema,
+  terrain: Schema.Uint8ArrayFromSelf,
+  cost: Schema.Uint8ArrayFromSelf,
+});
+
+const CitizenSnapshotSchema = Schema.Struct({
+  id: U32Schema,
+  name: Schema.String,
+  ageYears: NonNegativeNumberSchema,
+  tileX: U16Schema,
+  tileY: U16Schema,
+  prevTileX: U16Schema,
+  prevTileY: U16Schema,
+  state: U8Schema,
+  facing: U8Schema,
+  pathStep: U16Schema,
+  targetTileX: U16Schema,
+  targetTileY: U16Schema,
+  stuckCount: U8Schema,
+  ticksAtLastTile: U8Schema,
+  path: Schema.Uint8ArrayFromSelf,
+});
+
+const PathfindingDiagnosticsSchema = Schema.Struct({
+  pathRequests: U32Schema,
+  servicedThisTick: U32Schema,
+  cacheHits: U32Schema,
+  cacheMisses: U32Schema,
+  cacheHitRate: NonNegativeNumberSchema,
+  queueDepth: U32Schema,
+  abandonedOverNodes: U32Schema,
+  nodesSearchedLastTick: U32Schema,
+});
+
+const NotificationSchema = Schema.Struct({
+  tick: U32Schema,
+  citizenId: U32Schema,
+  kind: Schema.Literal("agent-stuck", "path-failed"),
+  message: Schema.String,
+});
+
+const ReadyMessageSchema = Schema.Struct({
+  ...BaseMessageSchema,
+  type: Schema.Literal("ready"),
+  engineVersion: Schema.String,
+  contentVersion: Schema.String,
+  tick: U32Schema,
+  world: WorkerWorldSchema,
+});
+
+const TickReportMessageSchema = Schema.Struct({
+  ...BaseMessageSchema,
+  type: Schema.Literal("tickReport"),
+  tick: U32Schema,
+  tps: NonNegativeNumberSchema,
+  paused: Schema.Boolean,
+  speed: SpeedSchema,
+  simMs: NonNegativeNumberSchema,
+  positions: Float32ArraySchema,
+  count: U32Schema,
+  citizens: Schema.Array(CitizenSnapshotSchema),
+  diagnostics: PathfindingDiagnosticsSchema,
+  latestNotification: Schema.NullOr(NotificationSchema),
+});
+
+const SnapshotReadyMessageSchema = Schema.Struct({
+  ...BaseMessageSchema,
+  type: Schema.Literal("snapshotReady"),
+  bytes: Schema.Uint8ArrayFromSelf,
+  hash: U32Schema,
+});
+
+const ErrorMessageSchema = Schema.Struct({
+  ...BaseMessageSchema,
+  type: Schema.Literal("error"),
+  code: Schema.String,
+  message: Schema.String,
+  where: Schema.String,
+});
+
+const AckMessageSchema = Schema.Struct({
+  ...BaseMessageSchema,
+  type: Schema.Literal("ack"),
+  assignedTick: Schema.optional(U32Schema),
+});
+
+export const WorkerToMainSchema = Schema.Union(
+  ReadyMessageSchema,
+  TickReportMessageSchema,
+  SnapshotReadyMessageSchema,
+  ErrorMessageSchema,
+  AckMessageSchema,
+);
+export type WorkerToMain = typeof WorkerToMainSchema.Type;
+
+export type WorkerReadyMessage = Extract<WorkerToMain, { type: "ready" }>;
+export type WorkerTickReport = Extract<WorkerToMain, { type: "tickReport" }>;
+export type WorkerSnapshotReady = Extract<WorkerToMain, { type: "snapshotReady" }>;
+export type WorkerAck = Extract<WorkerToMain, { type: "ack" }>;
+export type WorkerErrorMessage = Extract<WorkerToMain, { type: "error" }>;
+export type WorkerWorldMessage = WorkerReadyMessage["world"];
+
+export interface ApplyInputAck {
+  readonly assignedTick: number;
+}
+
+export function parseMainToWorkerMessage(value: unknown): MainToWorker {
+  return decodeOrThrow(MainToWorkerSchema, value, "MainToWorker");
+}
+
+export function parseWorkerToMainMessage(value: unknown): WorkerToMain {
+  return decodeOrThrow(WorkerToMainSchema, value, "WorkerToMain");
+}
+
+export function protocolErrorMessage(error: ParseResult.ParseError): string {
+  return ParseResult.ArrayFormatter.formatErrorSync(error)
+    .map((issue) => {
+      const path = issue.path.length > 0 ? issue.path.map(String).join(".") : "message";
+      return `${path}: ${issue.message}`;
+    })
+    .join("; ");
+}
+
+export function tryParseMainToWorkerMessage(
+  value: unknown,
+): { ok: true; message: MainToWorker } | { ok: false; msgId: number; error: string } {
+  const decoded = Schema.decodeUnknownEither(MainToWorkerSchema, PARSE_OPTIONS)(value);
+  if (Either.isRight(decoded)) return { ok: true, message: decoded.right };
+  return { ok: false, msgId: readMsgId(value), error: protocolErrorMessage(decoded.left) };
+}
+
+export function tryParseWorkerToMainMessage(
+  value: unknown,
+): { ok: true; message: WorkerToMain } | { ok: false; msgId: number; error: string } {
+  const decoded = Schema.decodeUnknownEither(WorkerToMainSchema, PARSE_OPTIONS)(value);
+  if (Either.isRight(decoded)) return { ok: true, message: decoded.right };
+  return { ok: false, msgId: readMsgId(value), error: protocolErrorMessage(decoded.left) };
+}
+
+export function snapshotHash(bytes: Uint8Array): number {
+  let hash = 0x811c9dc5;
+  for (const byte of bytes) {
+    hash ^= byte;
+    hash = Math.imul(hash, 0x01000193) >>> 0;
+  }
+  return hash >>> 0;
+}
+
+export function estimatePayloadBytes(message: MainToWorker | WorkerToMain): number {
+  switch (message.type) {
+    case "tickReport":
+      return message.positions.byteLength + message.count * 8;
+    case "snapshotReady":
+      return message.bytes.byteLength;
+    case "ready":
+      return message.world.terrain.byteLength + message.world.cost.byteLength;
+    case "returnBuffer":
+      return message.buffer.byteLength;
+    default:
+      return 128;
+  }
+}
+
+export function transferForMainToWorker(message: MainToWorker): Transferable[] {
+  if (message.type === "returnBuffer") return [message.buffer.buffer as ArrayBuffer];
+  return [];
+}
+
+export function transferForWorkerToMain(message: WorkerToMain): Transferable[] {
+  if (message.type === "tickReport") return [message.positions.buffer as ArrayBuffer];
+
+  return [];
+}
+
+function decodeOrThrow<A, I>(schema: Schema.Schema<A, I, never>, value: unknown, label: string): A {
+  const decoded = Schema.decodeUnknownEither(schema, PARSE_OPTIONS)(value);
+  if (Either.isRight(decoded)) return decoded.right;
+  throw new TypeError(`${label} protocol decode failed: ${protocolErrorMessage(decoded.left)}`);
+}
+
+function readMsgId(value: unknown): number {
+  if (!value || typeof value !== "object") return 0;
+  const msgId = (value as { msgId?: unknown }).msgId;
+  if (typeof msgId !== "number" || !Number.isInteger(msgId) || msgId < 0) return 0;
+  return msgId >>> 0;
+}
+
+export type ProtocolContentBundle = ContentBundle;
+export type ProtocolCitizenSnapshot = CitizenRenderSnapshot;
+export type ProtocolPathfindingDiagnostics = PathfindingDiagnostics;
+export type ProtocolCitizenNotification = CitizenNotification;

@@ -1,3 +1,4 @@
+import type { InterpolatedPositionBuffer } from "../../runtime/sim";
 import { TILE_SIZE } from "../constants";
 import type { RendererFrameInput } from "../types";
 
@@ -9,16 +10,11 @@ export function drawAgents(ctx: CanvasRenderingContext2D, input: RendererFrameIn
   if (citizens.length === 0) return;
   const selected = new Set(input.selectedCitizenIds);
   const alpha = input.runtime?.paused() ? 1 : input.tickAlpha;
+  const workerPositions = input.runtime?.getInterpolatedPositions?.(alpha) ?? null;
 
   ctx.save();
   for (const citizen of citizens) {
-    const center = citizenCenter(
-      citizen.prevTileX,
-      citizen.prevTileY,
-      citizen.tileX,
-      citizen.tileY,
-      alpha,
-    );
+    const center = citizenCenter(citizen, alpha, workerPositions);
     const screenX = (center.x - input.camera.x) * input.camera.zoom;
     const screenY = (center.y - input.camera.y) * input.camera.zoom;
     const radius = TILE_SIZE * 0.35 * input.camera.zoom;
@@ -40,15 +36,24 @@ export function drawAgents(ctx: CanvasRenderingContext2D, input: RendererFrameIn
 }
 
 function citizenCenter(
-  prevTileX: number,
-  prevTileY: number,
-  tileX: number,
-  tileY: number,
+  citizen: RenderCitizen,
   alpha: number,
+  workerPositions: InterpolatedPositionBuffer | null,
 ): { x: number; y: number } {
+  const workerIndex = workerPositions?.indexByCitizenId.get(citizen.id);
+  if (workerPositions && workerIndex !== undefined && workerIndex < workerPositions.count) {
+    return {
+      x: (workerPositions.positions[workerIndex * 2] ?? citizen.tileX) * TILE_SIZE + TILE_SIZE / 2,
+      y:
+        (workerPositions.positions[workerIndex * 2 + 1] ?? citizen.tileY) * TILE_SIZE +
+        TILE_SIZE / 2,
+    };
+  }
   const clamped = Math.min(1, Math.max(0, alpha));
-  const worldX = (prevTileX * (1 - clamped) + tileX * clamped) * TILE_SIZE + TILE_SIZE / 2;
-  const worldY = (prevTileY * (1 - clamped) + tileY * clamped) * TILE_SIZE + TILE_SIZE / 2;
+  const worldX =
+    (citizen.prevTileX * (1 - clamped) + citizen.tileX * clamped) * TILE_SIZE + TILE_SIZE / 2;
+  const worldY =
+    (citizen.prevTileY * (1 - clamped) + citizen.tileY * clamped) * TILE_SIZE + TILE_SIZE / 2;
   return { x: worldX, y: worldY };
 }
 

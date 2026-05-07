@@ -20,6 +20,7 @@ export function App() {
   const [status, setStatus] = useState<AppStatus>("booting");
   const [boot, setBoot] = useState<BootResult | null>(null);
   const [runtime, setRuntime] = useState<SimRuntime | null>(null);
+  const [useWorker, setUseWorker] = useState(true);
   const [renderStats, setRenderStats] = useState<RenderStatsSnapshot | null>(null);
   const [pickedTile, setPickedTile] = useState<PickedTile | null>(null);
   const [selectedCitizenIds, setSelectedCitizenIds] = useState<readonly number[]>([]);
@@ -51,6 +52,8 @@ export function App() {
     const sim = createSimRuntime({
       seed: DEFAULT_SIM_SEED,
       contentVersion: `base@${boot.manifest.contentVersion}`,
+      contentBundle: boot.bundle,
+      useWorker,
     });
     sim.start();
     setRuntime(sim);
@@ -73,7 +76,7 @@ export function App() {
       sim.dispose();
       setRuntime(null);
     };
-  }, [boot]);
+  }, [boot, useWorker]);
 
   useEffect(() => {
     if (!import.meta.env.DEV) return;
@@ -110,6 +113,8 @@ export function App() {
           overlayMask={overlayMask}
           selectedCitizenIds={selectedCitizenIds}
           onOverlayMaskChange={setOverlayMask}
+          useWorker={useWorker}
+          onUseWorkerChange={setUseWorker}
         />
       )}
     </div>

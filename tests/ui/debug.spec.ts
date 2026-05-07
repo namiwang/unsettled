@@ -133,7 +133,7 @@ describe("DevPanel", () => {
     expect(container.querySelector('[data-testid="dev-panel-tick"]')?.textContent).toBe("—");
     expect(container.querySelector('[data-testid="dev-panel-tps"]')?.textContent).toBe("—");
     expect(container.querySelector('[data-testid="dev-panel-speed"]')?.textContent).toBe("—");
-    expect(container.textContent ?? "").toContain("(phase 1.5)");
+    expect(container.querySelector('[data-testid="worker-debug-status"]')).not.toBeNull();
     expect(container.querySelector('[data-testid="dev-panel-controls"]')).toBeNull();
   });
 

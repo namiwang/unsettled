@@ -7,13 +7,13 @@ import {
   useState,
 } from "react";
 
-import { type Speed, SPEEDS } from "../../engine/clock";
 import type { AppStatus, BootResult } from "../../engine/content/loader";
 import type { PickedTile } from "../../render/picking";
 import type { RenderStatsSnapshot } from "../../render/stats";
 import type { CitizenNotification } from "../../runtime/citizens";
 import type { PathfindingDiagnostics } from "../../runtime/pathfinding";
 import type { SimRuntime, SimRuntimeStats } from "../../runtime/sim";
+import { type Speed, SPEEDS } from "../../runtime/sim";
 import {
   DEBUG_OVERLAYS,
   EMPTY_OVERLAYS,
@@ -21,6 +21,7 @@ import {
   type OverlayMask,
   overlayMaskFromDigit,
 } from "./overlays";
+import { WorkerDebug } from "./WorkerDebug";
 
 interface Props {
   status: AppStatus;
@@ -31,6 +32,8 @@ interface Props {
   overlayMask?: OverlayMask;
   selectedCitizenIds?: readonly number[];
   onOverlayMaskChange?: Dispatch<SetStateAction<OverlayMask>>;
+  useWorker?: boolean;
+  onUseWorkerChange?: (useWorker: boolean) => void;
 }
 
 const ECS_FRAMEWORK_VERSION =
@@ -56,6 +59,8 @@ export function DevPanel({
   overlayMask = EMPTY_OVERLAYS,
   selectedCitizenIds = [],
   onOverlayMaskChange,
+  useWorker = false,
+  onUseWorkerChange,
 }: Props) {
   const [collapsed, setCollapsed] = useState(false);
   const [stats, setStats] = useState<SimRuntimeStats | null>(runtime ? runtime.getStats() : null);
@@ -88,6 +93,10 @@ export function DevPanel({
   }, [runtime]);
 
   const onStep = useCallback(() => runtime?.stepOne(), [runtime]);
+  const onWorkerToggle = useCallback(
+    () => onUseWorkerChange?.(!useWorker),
+    [onUseWorkerChange, useWorker],
+  );
   const onSpeed = useCallback((speed: Speed) => () => runtime?.setSpeed(speed), [runtime]);
   const onOverlay = useCallback(
     (digit: number) => () => onOverlayMaskChange?.((mask) => overlayMaskFromDigit(mask, digit)),
@@ -234,8 +243,7 @@ export function DevPanel({
           {overlayText}
         </span>
 
-        <span className="dev-panel__label">worker</span>
-        <span className="dev-panel__value dev-panel__value--placeholder">— (phase 1.5)</span>
+        <WorkerDebug runtime={runtime} />
 
         <span className="dev-panel__label">last error</span>
         <span
@@ -247,6 +255,15 @@ export function DevPanel({
       </div>
       {simReady && (
         <div className="dev-panel__controls" data-testid="dev-panel-controls">
+          <button
+            type="button"
+            onClick={onWorkerToggle}
+            data-testid="dev-panel-use-worker"
+            aria-pressed={useWorker}
+            className={useWorker ? "is-active" : undefined}
+          >
+            {useWorker ? "worker on" : "worker off"}
+          </button>
           <button
             type="button"
             onClick={onPause}
