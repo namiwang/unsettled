@@ -30,6 +30,8 @@
  */
 
 import type { CalendarSnapshot } from "../../runtime/calendar";
+import type { DeathCause } from "../../runtime/citizens";
+import type { PopulationStatsSnapshot } from "../../runtime/stats";
 import type { EnvironmentSnapshot } from "../../runtime/world";
 
 export const SNAPSHOT_MAGIC = new Uint8Array([0x55, 0x53, 0x49, 0x4d]); // "USIM"
@@ -94,6 +96,7 @@ export interface SnapshotRuntimeState {
     readonly memberIds: readonly number[];
     readonly inventory: readonly { readonly resourceId: string; readonly count: number }[];
     readonly happiness: number;
+    readonly grief?: readonly { readonly citizenId: number; readonly startedAt: number; readonly remaining: number }[];
   }[];
   readonly citizenHomes: readonly {
     readonly citizenId: number;
@@ -107,6 +110,8 @@ export interface SnapshotRuntimeState {
     readonly hunger: number;
     readonly cold: number;
     readonly hungerAccumulator?: number;
+    readonly starvationQuarters?: number;
+    readonly coldQuarters?: number;
   }[];
   readonly citizenIdentities: readonly {
     readonly citizenId: number;
@@ -117,6 +122,10 @@ export interface SnapshotRuntimeState {
     readonly householdId?: number | null;
     readonly parentIds?: readonly number[] | null;
     readonly bornAt?: number | null;
+    readonly lifespanYears?: number | null;
+    readonly deceasedAt?: number | null;
+    readonly deathCause?: DeathCause | null;
+    readonly corpseUntil?: number | null;
     readonly pregnant?: boolean;
     readonly gestationStart?: number | null;
     readonly lastBirth?: number | null;
@@ -140,6 +149,7 @@ export interface SnapshotRuntimeState {
   readonly reservations: readonly { readonly key: string; readonly ownerJobId: number }[];
   readonly notifications: readonly Record<string, unknown>[];
   readonly notificationSnoozes: readonly { readonly warningKind: string; readonly untilDay: number }[];
+  readonly populationStats: PopulationStatsSnapshot | null;
 }
 
 export const EMPTY_RUNTIME_STATE: SnapshotRuntimeState = {
@@ -160,6 +170,7 @@ export const EMPTY_RUNTIME_STATE: SnapshotRuntimeState = {
   reservations: [],
   notifications: [],
   notificationSnoozes: [],
+  populationStats: null,
 };
 
 export interface SnapshotState {

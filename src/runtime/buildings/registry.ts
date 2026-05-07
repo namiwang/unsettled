@@ -616,10 +616,10 @@ export class BuildingRegistry {
     return best;
   }
 
-  completeWoodcutterRecipe(buildingId: number, catalog: ResourceCatalog): boolean {
+  completeWoodcutterRecipe(buildingId: number, catalog: ResourceCatalog, outputCount = 4): boolean {
     const input = this.takeInternal(buildingId, "resource.log", 1);
     if (!input || input.count !== 1) return false;
-    if (!this.storeInternal(buildingId, "resource.firewood", 4, catalog)) {
+    if (!this.storeInternal(buildingId, "resource.firewood", Math.max(1, Math.trunc(outputCount)), catalog)) {
       this.storeInternal(buildingId, input.resourceId, input.count, catalog);
       return false;
     }

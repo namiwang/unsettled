@@ -2,7 +2,7 @@ import type { SnapshotState } from "../snapshot";
 
 export const PERSISTENCE_DB_NAME = "unsettled";
 export const PERSISTENCE_DB_VERSION = 1;
-export const CURRENT_SAVE_SCHEMA_VERSION = 5;
+export const CURRENT_SAVE_SCHEMA_VERSION = 6;
 export const CURRENT_CODEC_VERSION = 1;
 export const AUTOSAVE_SLOT_COUNT = 3;
 

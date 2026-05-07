@@ -11,12 +11,19 @@ export interface HouseholdInventoryStack {
   readonly count: number;
 }
 
+export interface HouseholdGriefSnapshot {
+  readonly citizenId: number;
+  readonly startedAt: number;
+  readonly remaining: number;
+}
+
 export interface HouseholdSnapshot {
   readonly id: number;
   readonly address: HouseholdAddress;
   readonly memberIds: readonly number[];
   readonly inventory: readonly HouseholdInventoryStack[];
   readonly happiness: number;
+  readonly grief: readonly HouseholdGriefSnapshot[];
 }
 
 interface MutableHousehold {
@@ -25,7 +32,11 @@ interface MutableHousehold {
   memberIds: number[];
   inventory: HouseholdInventoryStack[];
   happiness: number;
+  grief: HouseholdGriefSnapshot[];
 }
+
+export const HOUSEHOLD_BASE_HAPPINESS = 10;
+export const GRIEF_LOSS_POINTS = 4;
 
 export class HouseholdRegistry {
   private nextHouseholdId = 1;
@@ -46,7 +57,8 @@ export class HouseholdRegistry {
       address: { buildingId: buildingId >>> 0 },
       memberIds: [],
       inventory: [],
-      happiness: 10,
+      happiness: HOUSEHOLD_BASE_HAPPINESS,
+      grief: [],
     };
     this.householdsById.set(household.id, household);
     this.householdIdByBuildingId.set(buildingId, household.id);
@@ -90,6 +102,34 @@ export class HouseholdRegistry {
     }
   }
 
+  addGrief(householdId: number, citizenId: number, tick: number): void {
+    const household = this.householdsById.get(householdId);
+    if (!household) return;
+    household.grief.push({
+      citizenId: citizenId >>> 0,
+      startedAt: Math.max(0, Math.trunc(tick)),
+      remaining: GRIEF_LOSS_POINTS,
+    });
+    household.grief.sort((left, right) => left.startedAt - right.startedAt || left.citizenId - right.citizenId);
+    recomputeHappiness(household);
+  }
+
+  recoverGrief(tick: number | null = null): void {
+    for (const household of this.householdsById.values()) {
+      if (household.grief.length === 0) {
+        if (household.happiness < HOUSEHOLD_BASE_HAPPINESS) household.happiness += 1;
+        continue;
+      }
+      household.grief = household.grief
+        .map((grief) => ({
+          ...grief,
+          remaining: tick !== null && grief.startedAt >= tick ? grief.remaining : Math.max(0, grief.remaining - 1),
+        }))
+        .filter((grief) => grief.remaining > 0);
+      recomputeHappiness(household);
+    }
+  }
+
   removeByBuildingId(buildingId: number): void {
     const householdId = this.householdIdByBuildingId.get(buildingId);
     if (householdId === undefined) return;
@@ -107,7 +147,9 @@ export class HouseholdRegistry {
         memberIds: normalizeMemberIds(snapshot.memberIds),
         inventory: normalizeInventory(snapshot.inventory),
         happiness: clampHappiness(snapshot.happiness),
+        grief: normalizeGrief(snapshot.grief ?? []),
       };
+      recomputeHappiness(household);
       this.householdsById.set(household.id, household);
       this.householdIdByBuildingId.set(household.address.buildingId, household.id);
       maxHouseholdId = Math.max(maxHouseholdId, household.id);
@@ -137,6 +179,7 @@ function snapshotHousehold(household: MutableHousehold): HouseholdSnapshot {
     memberIds: normalizeMemberIds(household.memberIds),
     inventory: normalizeInventory(household.inventory),
     happiness: clampHappiness(household.happiness),
+    grief: normalizeGrief(household.grief),
   };
 }
 
@@ -159,6 +202,22 @@ function normalizeInventory(inventory: readonly HouseholdInventoryStack[]): Hous
 }
 
 function clampHappiness(value: number): number {
-  if (!Number.isFinite(value)) return 10;
-  return Math.min(10, Math.max(0, Math.trunc(value)));
+  if (!Number.isFinite(value)) return HOUSEHOLD_BASE_HAPPINESS;
+  return Math.min(HOUSEHOLD_BASE_HAPPINESS, Math.max(0, Math.trunc(value)));
+}
+
+function normalizeGrief(grief: readonly HouseholdGriefSnapshot[]): HouseholdGriefSnapshot[] {
+  return grief
+    .map((entry) => ({
+      citizenId: entry.citizenId >>> 0,
+      startedAt: Math.max(0, Math.trunc(entry.startedAt)),
+      remaining: Math.max(0, Math.trunc(entry.remaining)),
+    }))
+    .filter((entry) => entry.citizenId > 0 && entry.remaining > 0)
+    .sort((left, right) => left.startedAt - right.startedAt || left.citizenId - right.citizenId);
+}
+
+function recomputeHappiness(household: MutableHousehold): void {
+  const griefPenalty = household.grief.reduce((sum, grief) => sum + grief.remaining, 0);
+  household.happiness = clampHappiness(HOUSEHOLD_BASE_HAPPINESS - griefPenalty);
 }

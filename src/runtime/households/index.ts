@@ -7,8 +7,11 @@ export {
 } from "./gestation";
 export {
   createHouseholdRegistry,
+  GRIEF_LOSS_POINTS,
+  HOUSEHOLD_BASE_HAPPINESS,
   HOUSEHOLD_INVENTORY_SLOTS,
   type HouseholdAddress,
+  type HouseholdGriefSnapshot,
   type HouseholdInventoryStack,
   HouseholdRegistry,
   type HouseholdSnapshot,

@@ -57,13 +57,14 @@ describe("save migrations", () => {
         now: () => 100,
       });
 
-      expect(decoded.migrationSteps).toHaveLength(4);
+      expect(decoded.migrationSteps).toHaveLength(5);
       expect(decoded.snapshot.runtime.calendar).not.toBeNull();
       expect((await adapter.listMigrationLogs("old-save")).map((log) => log.message)).toEqual([
         "v1 -> v2 no-op save schema exercise",
         "v2 -> v3 calendar and cold defaults",
         "v3 -> v4 survival state defaults",
         "v4 -> v5 household records",
+        "v5 -> v6 lifecycle and population stats",
       ]);
     } finally {
       sim.dispose();

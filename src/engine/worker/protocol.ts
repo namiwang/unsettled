@@ -6,6 +6,7 @@ import type { HouseholdSnapshot } from "../../runtime/households";
 import type { LooseItemSnapshot } from "../../runtime/items";
 import type { JobSnapshot } from "../../runtime/jobs";
 import type { PathfindingDiagnostics } from "../../runtime/pathfinding";
+import type { PopulationStatsSnapshot } from "../../runtime/stats";
 import type { EnvironmentSnapshot, ResourceNodeSnapshot } from "../../runtime/world";
 import type { StockpileZoneSnapshot } from "../../runtime/zones";
 import { type ContentBundle, ContentBundleSchema, RawMaterialFlagSchema } from "../content/schema";
@@ -34,6 +35,7 @@ const U8Schema = Schema.Number.pipe(
   Schema.nonNegative(),
   Schema.lessThanOrEqualTo(0xff),
 );
+const SignedTickSchema = Schema.Number.pipe(Schema.int());
 const NonNegativeNumberSchema = Schema.Number.pipe(Schema.nonNegative());
 const WarningKindSchema = Schema.Literal("low-food", "low-fuel", "homeless", "idle-workers", "blocked-storage", "no-fuel", "housing-full");
 const SpeedSchema = Schema.Literal(1, 2, 4, 8);
@@ -184,6 +186,7 @@ const WorkerWorldSchema = Schema.Struct({
 
 const SeasonSchema = Schema.Literal("Spring", "Summer", "Autumn", "Winter");
 const LifeStageSchema = Schema.Literal("child", "adult", "elder", "dead");
+const DeathCauseSchema = Schema.Literal("oldAge", "cold", "starvation", "sickness", "accident");
 
 const CalendarSnapshotSchema = Schema.Struct({
   year: U32Schema,
@@ -210,7 +213,11 @@ const CitizenSnapshotSchema = Schema.Struct({
   partnerId: Schema.NullOr(U32Schema),
   householdId: Schema.NullOr(U32Schema),
   parentIds: Schema.NullOr(Schema.Tuple(U32Schema, U32Schema)),
-  bornAt: Schema.NullOr(U32Schema),
+  bornAt: Schema.NullOr(SignedTickSchema),
+  lifespanYears: Schema.NullOr(U8Schema),
+  deceasedAt: Schema.NullOr(U32Schema),
+  deathCause: Schema.NullOr(DeathCauseSchema),
+  corpseUntil: Schema.NullOr(U32Schema),
   pregnant: Schema.Boolean,
   gestationStart: Schema.NullOr(U32Schema),
   lastBirth: Schema.NullOr(U32Schema),
@@ -230,6 +237,8 @@ const CitizenSnapshotSchema = Schema.Struct({
   hunger: U8Schema,
   cold: U8Schema,
   hungerAccumulator: U8Schema,
+  starvationQuarters: U8Schema,
+  coldQuarters: U8Schema,
   carryResourceId: Schema.NullOr(Schema.String),
   carryCount: U8Schema,
   currentJobId: Schema.NullOr(U32Schema),
@@ -480,12 +489,45 @@ const HouseholdInventoryStackSchema = Schema.Struct({
   resourceId: Schema.String,
   count: U16Schema,
 });
+const HouseholdGriefSchema = Schema.Struct({
+  citizenId: U32Schema,
+  startedAt: U32Schema,
+  remaining: U8Schema,
+});
 const HouseholdSnapshotSchema = Schema.Struct({
   id: U32Schema,
   address: Schema.Struct({ buildingId: U32Schema }),
   memberIds: Schema.Array(U32Schema),
   inventory: Schema.Array(HouseholdInventoryStackSchema),
   happiness: U8Schema,
+  grief: Schema.Array(HouseholdGriefSchema),
+});
+
+const PopulationSampleSchema = Schema.Struct({
+  monthIndex: U32Schema,
+  tick: U32Schema,
+  births: U32Schema,
+  deaths: U32Schema,
+  total: U32Schema,
+  children: U32Schema,
+  adults: U32Schema,
+  elders: U32Schema,
+});
+const DeathsByCauseSchema = Schema.Struct({
+  oldAge: U32Schema,
+  cold: U32Schema,
+  starvation: U32Schema,
+  sickness: U32Schema,
+  accident: U32Schema,
+});
+const PopulationStatsSchema = Schema.Struct({
+  samples: Schema.Array(PopulationSampleSchema),
+  currentMonthBirths: U32Schema,
+  currentMonthDeaths: U32Schema,
+  totalBirths: U32Schema,
+  totalDeaths: U32Schema,
+  deathsByCause: DeathsByCauseSchema,
+  lastSampleMonth: SignedTickSchema,
 });
 
 const PathfindingDiagnosticsSchema = Schema.Struct({
@@ -574,6 +616,7 @@ const TickReportMessageSchema = Schema.Struct({
   stockpiles: Schema.Array(StockpileZoneSnapshotSchema),
   buildings: Schema.Array(BuildingSnapshotSchema),
   households: Schema.Array(HouseholdSnapshotSchema),
+  populationStats: PopulationStatsSchema,
   jobs: Schema.Array(JobSnapshotSchema),
   diagnostics: PathfindingDiagnosticsSchema,
   latestNotification: Schema.NullOr(NotificationSchema),
@@ -719,3 +762,4 @@ export type ProtocolLooseItemSnapshot = LooseItemSnapshot;
 export type ProtocolStockpileZoneSnapshot = StockpileZoneSnapshot;
 export type ProtocolJobSnapshot = JobSnapshot;
 export type ProtocolHouseholdSnapshot = HouseholdSnapshot;
+export type ProtocolPopulationStatsSnapshot = PopulationStatsSnapshot;

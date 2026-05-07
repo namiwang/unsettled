@@ -1,9 +1,12 @@
 import type { Entity, Scene } from "@esengine/ecs-framework";
 import { EntitySystem, Matcher } from "@esengine/ecs-framework";
 
+import type { Rng } from "../../engine/rng";
 import type { BuildingRegistry } from "../buildings";
 import type { HouseholdRegistry } from "../households";
 import { GESTATION_TICKS } from "../households";
+import type { PopulationStatsRegistry } from "../stats";
+import { rollLifespanYears } from "./aging";
 import { Home } from "./components";
 import { Identity } from "./identity";
 import { Movement } from "./movement";
@@ -18,6 +21,8 @@ export interface BirthSystemOptions {
   readonly buildings: BuildingRegistry;
   readonly households: HouseholdRegistry;
   readonly notifications: NotificationCenter;
+  readonly populationStats: PopulationStatsRegistry;
+  readonly rng: Rng;
   readonly getTick: () => number;
 }
 
@@ -27,6 +32,8 @@ export class BirthSystem extends EntitySystem {
   private readonly buildings: BuildingRegistry;
   private readonly households: HouseholdRegistry;
   private readonly notifications: NotificationCenter;
+  private readonly populationStats: PopulationStatsRegistry;
+  private readonly rng: Rng;
   private readonly getTick: () => number;
 
   constructor(options: BirthSystemOptions) {
@@ -36,6 +43,8 @@ export class BirthSystem extends EntitySystem {
     this.buildings = options.buildings;
     this.households = options.households;
     this.notifications = options.notifications;
+    this.populationStats = options.populationStats;
+    this.rng = options.rng;
     this.getTick = options.getTick;
   }
 
@@ -78,11 +87,12 @@ export class BirthSystem extends EntitySystem {
       tileX: mother.position.tileX,
       tileY: mother.position.tileY,
       name: "Child " + (this.citizens.ids().length + 1),
+      ageYears: 0,
+      lifeStage: "child",
+      bornAt: tick,
+      lifespanYears: rollLifespanYears(this.rng),
     });
-    child.identity.ageYears = 0;
-    child.identity.lifeStage = "child";
     child.identity.parentIds = [mother.identity.citizenId, partnerId];
-    child.identity.bornAt = tick;
     child.identity.followCitizenId = mother.identity.citizenId;
     child.needs.hunger = 17;
     child.needs.cold = 0;
@@ -101,6 +111,7 @@ export class BirthSystem extends EntitySystem {
     mother.identity.lastBirth = tick;
     const partner = byCitizenId.get(partnerId)?.getComponent(Identity);
     if (partner) partner.lastBirth = tick;
+    this.populationStats.recordBirth();
 
     this.notifications.emit({
       kind: "birth",

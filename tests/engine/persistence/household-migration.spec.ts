@@ -15,6 +15,7 @@ describe("household save migration", () => {
         memberIds: [1, 2],
         inventory: [],
         happiness: 10,
+        grief: [],
       },
     ]);
     expect(building.householdId).toBe(1);

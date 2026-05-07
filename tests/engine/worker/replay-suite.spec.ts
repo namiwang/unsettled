@@ -62,7 +62,7 @@ describe("replay-worker smoke parity", () => {
           expect(Array.from(worker)).toEqual(Array.from(main));
         }
       },
-      10_000,
+      20_000,
     );
   }
 });

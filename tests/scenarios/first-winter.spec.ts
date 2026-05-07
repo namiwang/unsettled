@@ -31,7 +31,7 @@ describe("first winter scenario", () => {
       (PHASE_CHECKPOINT_TICK - loaded.snapshot.tick) / TICKS_PER_DAY,
     );
     expect(loaded.manifest.success?.minimumLivingCitizens).toBe(5);
-    expect(loaded.decoded.migrationSteps.map((step) => `${step.fromVersion}->${step.toVersion}`)).toEqual(["3->4", "4->5"]);
+    expect(loaded.decoded.migrationSteps.map((step) => `${step.fromVersion}->${step.toVersion}`)).toEqual(["3->4", "4->5", "5->6"]);
     expect(stockpileCount(loaded.snapshot.runtime.stockpiles, "resource.firewood")).toBeGreaterThan(0);
     expect(loaded.manifest.requiredBuildings).toEqual(
       expect.arrayContaining([
@@ -48,14 +48,14 @@ describe("first winter scenario", () => {
     expect(loaded.manifest.requiredBuildings?.every((buildingId) => buildingIds.has(buildingId))).toBe(true);
   });
 
-  it("keeps the intentional lose replay stable from the loaded snapshot", () => {
+  it("keeps the no-extra-housing replay stable through the lifecycle grace period", () => {
     const loaded = loadScenarioSnapshot(FIRST_WINTER, BASE_CONTENT);
     const first = runScenarioReplay(loaded.snapshot, undefined, PHASE_CHECKPOINT_TICK);
     const second = runScenarioReplay(loaded.snapshot, undefined, PHASE_CHECKPOINT_TICK);
 
     expect(second.snapshotBytes).toEqual(first.snapshotBytes);
-    expect(first.yearTwoDayOneLivingCitizens).toBeLessThanOrEqual(1);
-    expect(first.livingCitizens).toBeLessThanOrEqual(1);
+    expect(first.yearTwoDayOneLivingCitizens).toBeGreaterThanOrEqual(5);
+    expect(first.livingCitizens).toBeGreaterThanOrEqual(5);
     expect(first.endCalendar).toMatchObject({ year: 2, month: 4, dayOfMonth: 1 });
   });
 
@@ -69,6 +69,17 @@ describe("first winter scenario", () => {
     expect(first.livingCitizens).toBeGreaterThanOrEqual(FIRST_WINTER.success?.minimumLivingCitizens ?? 5);
     expect(first.endCalendar).toMatchObject({ year: 2, month: 4, dayOfMonth: 1 });
   }, 10_000);
+
+  it("keeps the five-year population smoke stable and repeatable", () => {
+    const loaded = loadScenarioSnapshot(FIRST_WINTER, BASE_CONTENT);
+    const first = runScenarioReplay(loaded.snapshot, placeTwoCottages, 5 * TICKS_PER_YEAR);
+    const second = runScenarioReplay(loaded.snapshot, placeTwoCottages, 5 * TICKS_PER_YEAR);
+
+    expect(second.snapshotBytes).toEqual(first.snapshotBytes);
+    expect(first.yearTwoDayOneLivingCitizens).toBeGreaterThanOrEqual(FIRST_WINTER.success?.minimumLivingCitizens ?? 5);
+    expect(first.livingCitizens).toBeGreaterThanOrEqual(FIRST_WINTER.success?.minimumLivingCitizens ?? 5);
+    expect(first.endCalendar).toMatchObject({ year: 6, month: 1, dayOfMonth: 1 });
+  }, 30_000);
 });
 
 function runScenarioReplay(

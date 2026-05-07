@@ -23,6 +23,7 @@ export function CitizenInspector({ runtime, citizenId, onClose }: CitizenInspect
 
   if (citizenId === null || !citizen) return null;
   const partner = citizen.partnerId === null ? null : runtime?.sim.getCitizen(citizen.partnerId) ?? null;
+  const household = citizen.householdId === null ? null : runtime?.sim.getHousehold(citizen.householdId) ?? null;
   const parents = citizen.parentIds
     ? citizen.parentIds
         .map((parentId) => runtime?.sim.getCitizen(parentId))
@@ -40,6 +41,14 @@ export function CitizenInspector({ runtime, citizenId, onClose }: CitizenInspect
       <dl className="building-inspector__body">
         <dt>State</dt>
         <dd>{citizen.lifeStage}</dd>
+        <dt>Age</dt>
+        <dd>{formatAge(citizen.ageYears)} years</dd>
+        {citizen.lifeStage === "dead" && (
+          <>
+            <dt>Died</dt>
+            <dd>{deathText(citizen.deathCause, citizen.deceasedAt)}</dd>
+          </>
+        )}
         <dt>Tile</dt>
         <dd>
           {citizen.tileX}, {citizen.tileY}
@@ -52,6 +61,14 @@ export function CitizenInspector({ runtime, citizenId, onClose }: CitizenInspect
         <dd>{citizen.homeId === null ? "none" : "#" + citizen.homeId}</dd>
         <dt>Household</dt>
         <dd>{citizen.householdId === null ? "none" : "#" + citizen.householdId}</dd>
+        {household && (
+          <>
+            <dt>Happiness</dt>
+            <dd title={griefTitle(household)}>
+              {household.happiness}/10{griefPenalty(household) > 0 ? " · -" + griefPenalty(household) + " grief" : ""}
+            </dd>
+          </>
+        )}
         {partner && (
           <>
             <dt>Partner</dt>
@@ -77,6 +94,27 @@ export function CitizenInspector({ runtime, citizenId, onClose }: CitizenInspect
       </dl>
     </aside>
   );
+}
+
+function formatAge(ageYears: number): string {
+  if (!Number.isFinite(ageYears)) return "0.0";
+  return ageYears.toFixed(1);
+}
+
+function deathText(cause: string | null, tick: number | null): string {
+  const causeText = cause === null ? "unknown" : cause.replace(/([A-Z])/g, " $1").toLowerCase();
+  return tick === null ? causeText : causeText + " at tick " + tick;
+}
+
+type HouseholdDetails = NonNullable<ReturnType<SimRuntime["sim"]["getHousehold"]>>;
+
+function griefPenalty(household: HouseholdDetails): number {
+  return household.grief.reduce((sum, grief) => sum + grief.remaining, 0);
+}
+
+function griefTitle(household: HouseholdDetails): string {
+  const penalty = griefPenalty(household);
+  return "Base 10" + (penalty > 0 ? ", -" + penalty + " grief" : "") + ", total " + household.happiness;
 }
 
 function readCitizen(runtime: SimRuntime | null, citizenId: number | null): CitizenDetails {

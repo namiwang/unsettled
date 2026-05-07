@@ -118,6 +118,7 @@ export function saveBodyToSnapshot(
     notificationSnoozes: [...body.notificationSnoozes].sort((left, right) =>
       left.warningKind.localeCompare(right.warningKind),
     ),
+    populationStats: body.populationStats ?? null,
   };
   return {
     tick: header.tick,
@@ -155,6 +156,7 @@ function normalizeBody(body: SerializedSaveBody): SerializedSaveBody {
     citizenWork: body.citizenWork ?? [],
     notifications: body.notifications ?? [],
     notificationSnoozes: body.notificationSnoozes ?? [],
+    populationStats: body.populationStats ?? null,
   };
 }
 

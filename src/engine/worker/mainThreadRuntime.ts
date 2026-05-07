@@ -68,6 +68,7 @@ export function createMainThreadSimRuntime(options: SimRuntimeOptions = {}): Sim
     getBuildingAtTile: (tileX, tileY) => sim.getBuildingAtTile(tileX, tileY),
     getHouseholds: () => sim.getHouseholds(),
     getHousehold: (householdId) => sim.getHousehold(householdId),
+    getPopulationStats: () => sim.getPopulationStats(),
     validateBuildingPlacement: (input) => sim.validateBuildingPlacement(input),
     getJobs: () => sim.getJobs(),
     commandEnqueueChop: (nodeId) => sim.commandEnqueueChop(nodeId),

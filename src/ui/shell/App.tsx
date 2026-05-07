@@ -16,6 +16,7 @@ import { BuildingInspector } from "../Inspector/BuildingInspector";
 import { CitizenInspector } from "../Inspector/CitizenInspector";
 import { TileInspector } from "../Inspector/TileInspector";
 import { IDLE_PLACEMENT, openBuildMenu, type PlacementState } from "../placement";
+import { PopulationPanel } from "../PopulationPanel";
 import { SavePanel } from "../SavePanel";
 import { WarningsPanel } from "../WarningsPanel";
 
@@ -192,6 +193,7 @@ export function App() {
         />
       )}
       {status === "ready" && <EventLog runtime={runtime} />}
+      {status === "ready" && <PopulationPanel runtime={runtime} />}
       <BuildingInspector
         runtime={runtime}
         buildingId={selectedBuildingId}

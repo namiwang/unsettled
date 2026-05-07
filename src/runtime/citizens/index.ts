@@ -1,7 +1,19 @@
+export {
+  ageYearsAtTick,
+  BASE_LIFESPAN_YEARS,
+  bornAtForAge,
+  CHILD_AGE_YEARS,
+  ELDER_AGE_YEARS,
+  ensureLifecycleMetadata,
+  LIFESPAN_VARIANCE_YEARS,
+  lifeStageAtTick,
+  recomputeAge,
+  rollLifespanYears,
+} from "./aging";
 export { BirthSystem, type BirthSystemOptions } from "./birth";
 export { Carry, Home } from "./components";
 export { HomeSystem, isNightTick, NIGHT_CYCLE_TICKS, NIGHT_TICKS } from "./home";
-export { Identity, LIFE_STAGES, type LifeStage } from "./identity";
+export { DEATH_CAUSES, type DeathCause, Identity, LIFE_STAGES, type LifeStage } from "./identity";
 export { Movement, MOVEMENT_STATES, type MovementState } from "./movement";
 export { MovementSystem, type MovementSystemOptions } from "./movement-system";
 export {

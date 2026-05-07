@@ -6,7 +6,12 @@ import {
   createBuildingRegistry,
   validateBuildingPlacement,
 } from "../../runtime/buildings";
-import { calendarFromTick, type CalendarSnapshot, TICKS_PER_DAY } from "../../runtime/calendar";
+import {
+  calendarFromTick,
+  type CalendarSnapshot,
+  TICKS_PER_DAY,
+  TICKS_PER_MONTH,
+} from "../../runtime/calendar";
 import {
   BirthSystem,
   Carry,
@@ -46,6 +51,7 @@ import {
   type ReservationSnapshot,
   WorkSystem,
 } from "../../runtime/jobs";
+import { LifecycleSystem } from "../../runtime/lifecycle";
 import {
   createPathfindingService,
   type PathfindingDiagnostics,
@@ -54,6 +60,10 @@ import {
 } from "../../runtime/pathfinding";
 import type { SimCommand, TileCoord } from "../../runtime/protocol";
 import { createResourceCatalog, RESOURCE_FIREWOOD } from "../../runtime/resources";
+import {
+  createPopulationStatsRegistry,
+  type PopulationStatsSnapshot,
+} from "../../runtime/stats";
 import { BUILDING_CROP_FIELD, BUILDING_FORAGER, BUILDING_GRANARY, type WarningKind } from "../../runtime/survival";
 import {
   COST_IMPASSABLE,
@@ -123,6 +133,7 @@ export interface Sim {
   getBuildingAtTile(tileX: number, tileY: number): BuildingSnapshot | null;
   getHouseholds(): HouseholdSnapshot[];
   getHousehold(householdId: number): HouseholdSnapshot | null;
+  getPopulationStats(): PopulationStatsSnapshot;
   validateBuildingPlacement(input: BuildingPlacementInput): BuildingPlacementValidation;
   getJobs(): JobSnapshot[];
   getReservations(): ReservationSnapshot[];
@@ -192,6 +203,7 @@ export function createSim(options: SimOptions = {}): Sim {
   const buildingCatalog = createBuildingCatalog(options.contentBundle);
   const buildings = createBuildingRegistry(buildingCatalog);
   const households = createHouseholdRegistry();
+  const populationStats = createPopulationStatsRegistry();
   const resourceNodes = createResourceNodeRegistry(world);
   const looseItems = createLooseItemRegistry();
   const stockpiles = createStockpileRegistry(world.terrain.width, world.terrain.height);
@@ -222,6 +234,7 @@ export function createSim(options: SimOptions = {}): Sim {
       buildingCatalog,
       pathfinding,
       notifications,
+      populationStats,
     });
     trace.ticks = tick;
   } else {
@@ -243,6 +256,19 @@ export function createSim(options: SimOptions = {}): Sim {
     getTemperatureC: temperatureAtTick,
   });
   needsSystem.updateOrder = PHASE_SECOND - 10;
+  const lifecycleSystem = new LifecycleSystem({
+    rng: world.rng,
+    citizens,
+    households,
+    buildings,
+    jobs,
+    reservations,
+    looseItems,
+    notifications,
+    populationStats,
+    getTick: () => tick,
+  });
+  lifecycleSystem.updateOrder = PHASE_SECOND - 9;
   const homeSystem = new HomeSystem({
     buildings,
     households,
@@ -271,6 +297,8 @@ export function createSim(options: SimOptions = {}): Sim {
     buildings,
     households,
     notifications,
+    populationStats,
+    rng: world.rng,
     getTick: () => tick,
   });
   birthSystem.updateOrder = PHASE_SECOND - 4;
@@ -306,6 +334,7 @@ export function createSim(options: SimOptions = {}): Sim {
   installed.scene.addSystem(pathfindingSystem);
   installed.scene.addSystem(new FirstPhaseSystem(trace));
   installed.scene.addSystem(needsSystem);
+  installed.scene.addSystem(lifecycleSystem);
   installed.scene.addSystem(homeSystem);
   installed.scene.addSystem(marriageSystem);
   installed.scene.addSystem(gestationSystem);
@@ -357,6 +386,10 @@ export function createSim(options: SimOptions = {}): Sim {
       updateCropFields(nextCalendar.month);
       regrowForage(nextTick);
       emitDailyWarnings(nextTick, absoluteDayFromTick(nextTick), temperatureC);
+    }
+    if (nextTick !== 0 && nextTick % TICKS_PER_MONTH === 0) {
+      households.recoverGrief(nextTick);
+      populationStats.sample(nextTick, readCitizens());
     }
   };
 
@@ -636,6 +669,9 @@ export function createSim(options: SimOptions = {}): Sim {
     getHousehold(householdId: number): HouseholdSnapshot | null {
       return households.get(householdId);
     },
+    getPopulationStats(): PopulationStatsSnapshot {
+      return populationStats.snapshot();
+    },
     validateBuildingPlacement(input: BuildingPlacementInput): BuildingPlacementValidation {
       return validateBuildingPlacement(input, {
         catalog: buildingCatalog,
@@ -742,6 +778,7 @@ export function createSim(options: SimOptions = {}): Sim {
           tick,
           coldWarningEmitted,
           notifications,
+          populationStats,
         ),
       });
     },
@@ -799,6 +836,7 @@ function restoreSimState(options: {
   readonly buildingCatalog: ReturnType<typeof createBuildingCatalog>;
   readonly pathfinding: PathfindingService;
   readonly notifications: NotificationCenter;
+  readonly populationStats: ReturnType<typeof createPopulationStatsRegistry>;
 }): void {
   const runtime = options.snapshot.runtime;
   options.resourceNodes.restore(runtime.resourceNodes as readonly ResourceNodeSnapshot[]);
@@ -814,6 +852,7 @@ function restoreSimState(options: {
     runtime.notifications as unknown as readonly CitizenNotification[],
     runtime.notificationSnoozes as never,
   );
+  options.populationStats.restore(runtime.populationStats);
 
   const identityByCitizen = new Map(
     runtime.citizenIdentities.map((entry) => [entry.citizenId, entry]),
@@ -837,6 +876,10 @@ function restoreSimState(options: {
     spawned.identity.householdId = identity?.householdId ?? null;
     spawned.identity.parentIds = restoreParentIds(identity?.parentIds);
     spawned.identity.bornAt = identity?.bornAt ?? null;
+    spawned.identity.lifespanYears = identity?.lifespanYears ?? null;
+    spawned.identity.deceasedAt = identity?.deceasedAt ?? null;
+    spawned.identity.deathCause = restoreDeathCause(identity?.deathCause);
+    spawned.identity.corpseUntil = identity?.corpseUntil ?? null;
     spawned.identity.pregnant = identity?.pregnant ?? false;
     spawned.identity.gestationStart = identity?.gestationStart ?? null;
     spawned.identity.lastBirth = identity?.lastBirth ?? null;
@@ -861,6 +904,8 @@ function restoreSimState(options: {
       spawned.needs.hunger = needs.hunger;
       spawned.needs.cold = needs.cold;
       spawned.needs.hungerAccumulator = needs.hungerAccumulator ?? 0;
+      spawned.needs.starvationQuarters = needs.starvationQuarters ?? 0;
+      spawned.needs.coldQuarters = needs.coldQuarters ?? 0;
     }
 
     const carry = carryByCitizen.get(citizen.id);
@@ -944,6 +989,13 @@ function restoreParentIds(value: readonly number[] | null | undefined): [number,
   const right = value[1] ?? 0;
   if (left <= 0 || right <= 0) return null;
   return [left >>> 0, right >>> 0];
+}
+
+function restoreDeathCause(value: unknown): Identity["deathCause"] {
+  if (value === "oldAge" || value === "cold" || value === "starvation" || value === "sickness" || value === "accident") {
+    return value;
+  }
+  return null;
 }
 
 function ensureBuildingHousehold(
@@ -1117,6 +1169,7 @@ function runtimeSnapshot(
   tick: number,
   coldWarningEmitted: boolean,
   notifications: NotificationCenter,
+  populationStats: ReturnType<typeof createPopulationStatsRegistry>,
 ): SnapshotRuntimeState {
   const citizenIds = citizenRegistry.ids();
   return {
@@ -1146,6 +1199,8 @@ function runtimeSnapshot(
         hunger: citizen.hunger,
         cold: citizen.cold,
         hungerAccumulator: citizen.hungerAccumulator,
+        starvationQuarters: citizen.starvationQuarters,
+        coldQuarters: citizen.coldQuarters,
       }))
       .sort((left, right) => left.citizenId - right.citizenId),
     citizenIdentities: citizenIds
@@ -1161,6 +1216,10 @@ function runtimeSnapshot(
               householdId: identity.householdId,
               parentIds: identity.parentIds,
               bornAt: identity.bornAt,
+              lifespanYears: identity.lifespanYears,
+              deceasedAt: identity.deceasedAt,
+              deathCause: identity.deathCause,
+              corpseUntil: identity.corpseUntil,
               pregnant: identity.pregnant,
               gestationStart: identity.gestationStart,
               lastBirth: identity.lastBirth,
@@ -1175,6 +1234,10 @@ function runtimeSnapshot(
               householdId: null,
               parentIds: null,
               bornAt: null,
+              lifespanYears: null,
+              deceasedAt: null,
+              deathCause: null,
+              corpseUntil: null,
               pregnant: false,
               gestationStart: null,
               lastBirth: null,
@@ -1210,6 +1273,7 @@ function runtimeSnapshot(
     reservations: reservations.all(),
     notifications: notifications.all().map((notification) => ({ ...notification })),
     notificationSnoozes: notifications.snoozes().map((snooze) => ({ ...snooze })),
+    populationStats: populationStats.snapshot(),
   };
 }
 

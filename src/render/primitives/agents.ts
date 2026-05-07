@@ -4,6 +4,7 @@ import type { RendererFrameInput } from "../types";
 
 export const CITIZEN_COLOR = "#6f6f6f";
 export const CITIZEN_SELECTED = "#f1d48a";
+const CITIZEN_ELDER = "#8b9091";
 const HUNGRY_RING = "#e0b35a";
 const STARVING_RING = "#d65a5a";
 const COLD_RING = "#9fc9dc";
@@ -22,10 +23,10 @@ export function drawAgents(ctx: CanvasRenderingContext2D, input: RendererFrameIn
     const center = citizenCenter(citizen, alpha, workerPositions);
     const screenX = (center.x - input.camera.x) * input.camera.zoom;
     const screenY = (center.y - input.camera.y) * input.camera.zoom;
-    const radius = TILE_SIZE * 0.35 * input.camera.zoom;
+    const radius = TILE_SIZE * radiusForCitizen(citizen) * input.camera.zoom;
 
     ctx.beginPath();
-    ctx.fillStyle = CITIZEN_COLOR;
+    ctx.fillStyle = citizen.lifeStage === "elder" ? CITIZEN_ELDER : CITIZEN_COLOR;
     ctx.arc(screenX, screenY, Math.max(2, radius), 0, Math.PI * 2);
     ctx.fill();
 
@@ -89,9 +90,15 @@ interface RenderCitizen {
   readonly hunger: number;
   readonly cold?: number;
   readonly atHome?: boolean;
+  readonly lifeStage?: "child" | "adult" | "elder" | "dead";
 }
 
 function readCitizens(input: RendererFrameInput): readonly RenderCitizen[] {
   const sim = input.runtime?.sim as unknown as { getCitizens?: () => readonly RenderCitizen[] };
   return sim.getCitizens?.() ?? [];
+}
+
+function radiusForCitizen(citizen: RenderCitizen): number {
+  if (citizen.lifeStage === "child") return 0.25;
+  return 0.35;
 }

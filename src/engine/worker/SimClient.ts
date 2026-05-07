@@ -9,6 +9,7 @@ import type { HouseholdSnapshot } from "../../runtime/households";
 import type { LooseItemSnapshot } from "../../runtime/items";
 import type { JobSnapshot } from "../../runtime/jobs";
 import type { PathfindingDiagnostics } from "../../runtime/pathfinding";
+import type { PopulationStatsSnapshot } from "../../runtime/stats";
 import {
   CostGrid,
   environmentFromTick,
@@ -101,6 +102,7 @@ export class SimClient {
   private buildingCatalog = createBuildingCatalog();
   private buildings: readonly BuildingSnapshot[] = [];
   private households: readonly HouseholdSnapshot[] = [];
+  private populationStats: PopulationStatsSnapshot = emptyPopulationStats();
   private resourceNodes: readonly ResourceNodeSnapshot[] = [];
   private looseItems: readonly LooseItemSnapshot[] = [];
   private stockpiles: readonly StockpileZoneSnapshot[] = [];
@@ -263,6 +265,7 @@ export class SimClient {
       getHouseholds: () => this.households,
       getHousehold: (householdId) =>
         this.households.find((household) => household.id === householdId) ?? null,
+      getPopulationStats: () => this.populationStats,
       validateBuildingPlacement: (input) =>
         validateBuildingPlacement(input, {
           catalog: this.buildingCatalog,
@@ -457,6 +460,7 @@ export class SimClient {
     this.stockpiles = message.stockpiles;
     this.buildings = message.buildings;
     this.households = message.households;
+    this.populationStats = message.populationStats;
     this.jobs = message.jobs;
     this.diagnostics = message.diagnostics;
     this.latestNotification = message.latestNotification;
@@ -517,6 +521,18 @@ export class SimClient {
     if (this.nextMsgId === 0) this.nextMsgId = 1;
     return id;
   }
+}
+
+function emptyPopulationStats(): PopulationStatsSnapshot {
+  return {
+    samples: [],
+    currentMonthBirths: 0,
+    currentMonthDeaths: 0,
+    totalBirths: 0,
+    totalDeaths: 0,
+    deathsByCause: { oldAge: 0, cold: 0, starvation: 0, sickness: 0, accident: 0 },
+    lastSampleMonth: -1,
+  };
 }
 
 function worldFromMessage(world: WorkerWorldMessage): SimWorldProjection {

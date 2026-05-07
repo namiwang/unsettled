@@ -20,6 +20,7 @@ import type { JobQueue } from "./queue";
 import type { ReservationLedger } from "./reservations";
 import type { JobSnapshot } from "./types";
 import { Work } from "./work";
+import { applyWorkYield, workYieldModifier } from "./yield";
 
 export interface WorkSystemOptions {
   readonly jobs: JobQueue;
@@ -84,6 +85,11 @@ export class WorkSystem extends EntitySystem {
       if (job) this.failJob(entity, job);
       return;
     }
+    if (identity.lifeStage === "child") {
+      const job = this.jobs.get(work.currentJobId);
+      if (job) this.failJob(entity, job);
+      return;
+    }
     const job = this.jobs.get(work.currentJobId);
     if (!job || job.status !== "claimed" || job.claimedBy !== identity.citizenId) {
       work.clear();
@@ -144,13 +150,13 @@ export class WorkSystem extends EntitySystem {
     if (!this.ensureAt(entity, job.workTileX, job.workTileY)) return;
 
     work.stage = "working";
-    if (work.workTicksRemaining <= 0) work.workTicksRemaining = ticksPerHit;
+    if (work.workTicksRemaining <= 0) work.workTicksRemaining = workTicksForCitizen(entity, ticksPerHit);
     work.workTicksRemaining -= 1;
     if (work.workTicksRemaining > 0) return;
 
     const damaged = this.nodes.damage(node.id, 1);
     if (!damaged || damaged.hits > 0) {
-      work.workTicksRemaining = ticksPerHit;
+      work.workTicksRemaining = workTicksForCitizen(entity, ticksPerHit);
       return;
     }
 
@@ -361,13 +367,21 @@ export class WorkSystem extends EntitySystem {
     if (work.workTicksRemaining > 0) return;
 
     let completed = false;
-    if (job.recipe === "woodcutter") completed = this.buildings.completeWoodcutterRecipe(job.buildingId, this.resourceCatalog);
+    const identity = entity.getComponent(Identity);
+    const lifeStage = identity?.lifeStage ?? "adult";
+    if (job.recipe === "woodcutter") {
+      completed = this.buildings.completeWoodcutterRecipe(
+        job.buildingId,
+        this.resourceCatalog,
+        applyWorkYield(4, lifeStage),
+      );
+    }
     else if (job.recipe === "foresterPlant") completed = this.completeForesterPlant(job);
     else if (job.outputResourceId !== null) {
       completed = this.buildings.completeOutputRecipe(
         job.buildingId,
         job.outputResourceId,
-        job.outputCount,
+        applyWorkYield(job.outputCount, lifeStage),
         this.resourceCatalog,
         job.recipe === "cropHarvest" ? "crop harvested" : "output ready",
       );
@@ -406,7 +420,9 @@ export class WorkSystem extends EntitySystem {
     }
 
     this.nodes.remove(node.id);
-    if (!this.buildings.storeInternal(job.buildingId, job.outputResourceId, job.outputCount, this.resourceCatalog)) {
+    const identity = entity.getComponent(Identity);
+    const outputCount = applyWorkYield(job.outputCount, identity?.lifeStage ?? "adult");
+    if (!this.buildings.storeInternal(job.buildingId, job.outputResourceId, outputCount, this.resourceCatalog)) {
       this.failJob(entity, job);
       return;
     }
@@ -518,4 +534,11 @@ export class WorkSystem extends EntitySystem {
     this.reservations.releaseOwner(job.id);
     work?.clear();
   }
+}
+
+function workTicksForCitizen(entity: Entity, baseTicks: number): number {
+  const identity = entity.getComponent(Identity);
+  const modifier = workYieldModifier(identity?.lifeStage ?? "adult");
+  if (modifier <= 0) return Math.max(1, Math.trunc(baseTicks));
+  return Math.max(1, Math.ceil(Math.trunc(baseTicks) / modifier));
 }

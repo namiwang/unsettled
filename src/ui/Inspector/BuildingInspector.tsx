@@ -93,6 +93,10 @@ export function BuildingInspector({ runtime, buildingId, onClose }: BuildingInsp
             <dd>{householdMembersText(householdMembers)}</dd>
             <dt>House stash</dt>
             <dd>{householdInventoryText(household)}</dd>
+            <dt>Happiness</dt>
+            <dd title={griefTitle(household)}>
+              {household.happiness}/10{griefPenalty(household) > 0 ? " · -" + griefPenalty(household) + " grief" : ""}
+            </dd>
           </>
         )}
         {building.workerCapacity > 0 && (
@@ -212,6 +216,15 @@ function householdInventoryText(household: HouseholdDetails): string {
   return household.inventory
     .map((line) => line.resourceId.replace("resource.", "") + " " + line.count)
     .join(" · ");
+}
+
+function griefPenalty(household: HouseholdDetails): number {
+  return household.grief.reduce((sum, grief) => sum + grief.remaining, 0);
+}
+
+function griefTitle(household: HouseholdDetails): string {
+  const penalty = griefPenalty(household);
+  return "Base 10" + (penalty > 0 ? ", -" + penalty + " grief" : "") + ", total " + household.happiness;
 }
 
 function inventoryText(building: BuildingSnapshot): string {

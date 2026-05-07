@@ -22,12 +22,16 @@ export class Needs extends Component {
   hunger: number;
   cold: number;
   hungerAccumulator: number;
+  starvationQuarters: number;
+  coldQuarters: number;
 
-  constructor(hunger = 17, cold = 0, hungerAccumulator = 0) {
+  constructor(hunger = 17, cold = 0, hungerAccumulator = 0, starvationQuarters = 0, coldQuarters = 0) {
     super();
     this.hunger = clampHunger(hunger);
     this.cold = clampCold(cold);
     this.hungerAccumulator = Math.max(0, Math.trunc(hungerAccumulator));
+    this.starvationQuarters = Math.max(0, Math.trunc(starvationQuarters));
+    this.coldQuarters = Math.max(0, Math.trunc(coldQuarters));
   }
 
   addHunger(amount: number): void {
@@ -85,10 +89,7 @@ export class NeedsSystem extends EntitySystem {
       const needs = entity.getComponent(Needs);
       if (!identity || !needs || identity.lifeStage === "dead") continue;
       if (shouldUpdateCold) this.updateCold(entity, needs, nextTick);
-      if (!shouldUpdateHunger) {
-        this.killIfTerminal(identity, needs, nextTick);
-        continue;
-      }
+      if (!shouldUpdateHunger) continue;
       const previous = needs.hunger;
       addHungerForLifeStage(identity, needs);
       if (previous < HUNGRY_THRESHOLD && needs.hunger >= HUNGRY_THRESHOLD) {
@@ -107,7 +108,6 @@ export class NeedsSystem extends EntitySystem {
           message: "citizen #" + identity.citizenId + " is starving",
         });
       }
-      this.killIfTerminal(identity, needs, nextTick);
     }
   }
 
@@ -131,24 +131,6 @@ export class NeedsSystem extends EntitySystem {
     }
     if (temperatureC < 0) needs.addCold(1);
   }
-
-  private killIfTerminal(identity: Identity, needs: Needs, tick: number): void {
-    if (identity.lifeStage === "dead") return;
-    if (needs.hunger < HUNGER_MAX && needs.cold < COLD_MAX) return;
-    identity.lifeStage = "dead";
-    this.notifications.emit({
-      kind: "citizen-died",
-      eventKind: "citizen-died",
-      severity: "red",
-      citizenId: identity.citizenId,
-      tick,
-      message:
-        needs.hunger >= HUNGER_MAX
-          ? "citizen #" + identity.citizenId + " died of starvation"
-          : "citizen #" + identity.citizenId + " froze to death",
-    });
-  }
-
   private isIndoors(position: Position, home: Home): boolean {
     if (home.atHome) return true;
     const building = this.buildings.getAtTile(position.tileX, position.tileY);

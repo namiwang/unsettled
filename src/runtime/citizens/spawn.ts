@@ -1,9 +1,11 @@
 import type { Entity, Scene } from "@esengine/ecs-framework";
 
+import { TICKS_PER_YEAR } from "../calendar";
 import { Work } from "../jobs/work";
 import type { World } from "../world";
+import { bornAtForAge, rollLifespanYears } from "./aging";
 import { Carry, Home } from "./components";
-import { Identity } from "./identity";
+import { Identity, type LifeStage } from "./identity";
 import { Movement } from "./movement";
 import { Needs } from "./needs";
 import { Position } from "./position";
@@ -14,6 +16,10 @@ export interface SpawnCitizenOptions {
   readonly tileY: number;
   readonly preferredCitizenId?: number;
   readonly name?: string;
+  readonly ageYears?: number;
+  readonly lifeStage?: LifeStage;
+  readonly bornAt?: number | null;
+  readonly lifespanYears?: number | null;
 }
 
 export interface SpawnedCitizen {
@@ -36,9 +42,12 @@ export function spawnCitizen(
 ): SpawnedCitizen {
   const entity = scene.createEntity("Citizen");
   const citizenId = registry.allocate(entity, options.preferredCitizenId);
+  const ageYears = options.ageYears ?? 2;
   const identity = entity.addComponent(
-    new Identity(citizenId, options.name ?? "Citizen " + citizenId),
+    new Identity(citizenId, options.name ?? "Citizen " + citizenId, ageYears, options.lifeStage ?? "adult"),
   );
+  identity.bornAt = options.bornAt ?? bornAtForAge(ageYears, 0);
+  identity.lifespanYears = options.lifespanYears ?? null;
   const position = entity.addComponent(new Position(options.tileX, options.tileY));
   const movement = entity.addComponent(new Movement(options.tileX, options.tileY));
   const needs = entity.addComponent(new Needs());
@@ -84,6 +93,10 @@ export function spawnInitialCitizens(
         tileX: tile.x,
         tileY: tile.y,
         name: CITIZEN_NAMES[citizenIndex % CITIZEN_NAMES.length] ?? "Citizen " + (citizenIndex + 1),
+        ageYears: 2,
+        lifeStage: "adult",
+        bornAt: -2 * TICKS_PER_YEAR,
+        lifespanYears: rollLifespanYears(world.rng),
       }),
     );
   }

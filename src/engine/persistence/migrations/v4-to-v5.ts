@@ -15,6 +15,7 @@ interface HouseholdRecord {
   readonly memberIds: readonly number[];
   readonly inventory: readonly { readonly resourceId: string; readonly count: number }[];
   readonly happiness: number;
+  readonly grief: readonly { readonly citizenId: number; readonly startedAt: number; readonly remaining: number }[];
 }
 
 export const migrationV4ToV5: Migration = {
@@ -45,6 +46,7 @@ export function applyHouseholdDefaults(body: SerializedSaveBody): SerializedSave
         memberIds: [],
         inventory: [],
         happiness: 10,
+        grief: [],
       };
       households.push(household);
       householdByBuildingId.set(building.id, household);
@@ -106,6 +108,7 @@ function normalizeHouseholds(value: SerializedSaveBody["households"]): Household
         .map((stack) => ({ resourceId: stack.resourceId, count: Math.trunc(stack.count) }))
         .slice(0, 8),
       happiness: clampHappiness(household.happiness),
+      grief: household.grief ?? [],
     }))
     .filter((household) => household.id > 0 && household.address.buildingId > 0)
     .sort((left, right) => left.id - right.id);

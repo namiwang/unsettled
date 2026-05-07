@@ -277,6 +277,7 @@ export function createSimWorkerHost(options: SimWorkerHostOptions): SimWorkerHos
       stockpiles: sim.getStockpiles(),
       buildings: sim.getBuildings(),
       households: sim.getHouseholds(),
+      populationStats: sim.getPopulationStats(),
       jobs: sim.getJobs(),
       diagnostics: sim.getPathfindingDiagnostics(),
       latestNotification: sim.getLatestNotification(),

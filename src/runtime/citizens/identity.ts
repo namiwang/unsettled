@@ -3,6 +3,9 @@ import { Component, ECSComponent } from "@esengine/ecs-framework";
 export const LIFE_STAGES = ["child", "adult", "elder", "dead"] as const;
 export type LifeStage = (typeof LIFE_STAGES)[number];
 
+export const DEATH_CAUSES = ["oldAge", "cold", "starvation", "sickness", "accident"] as const;
+export type DeathCause = (typeof DEATH_CAUSES)[number];
+
 @ECSComponent("Identity")
 export class Identity extends Component {
   citizenId: number;
@@ -13,6 +16,10 @@ export class Identity extends Component {
   householdId: number | null = null;
   parentIds: [number, number] | null = null;
   bornAt: number | null = null;
+  lifespanYears: number | null = null;
+  deceasedAt: number | null = null;
+  deathCause: DeathCause | null = null;
+  corpseUntil: number | null = null;
   pregnant = false;
   gestationStart: number | null = null;
   lastBirth: number | null = null;

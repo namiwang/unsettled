@@ -73,10 +73,92 @@ describe("worker protocol", () => {
       stockpiles: [],
       buildings: [],
       households: [],
+      populationStats: emptyPopulationStats(),
       jobs: [],
     });
     expect(report.type).toBe("tickReport");
     expect(estimatePayloadBytes(report)).toBeGreaterThanOrEqual(positions.byteLength);
+  });
+
+  it("accepts signed bornAt values and lifecycle fields in tick reports", () => {
+    const report = parseWorkerToMainMessage({
+      type: "tickReport",
+      msgId: 0,
+      tick: 1,
+      tps: 4,
+      paused: false,
+      speed: 1,
+      simMs: 0.1,
+      calendar: { year: 1, month: 1, week: 1, day: 1, dayOfMonth: 1, dayOfYear: 1, hour: 0, season: "Spring" },
+      environment: { temperatureC: 8, tileHeatC: 8, coldWarningEmitted: false },
+      positions: new Float32Array(2048),
+      count: 1,
+      citizens: [
+        {
+          id: 1,
+          name: "Ada",
+          ageYears: 2,
+          lifeStage: "adult",
+          partnerId: null,
+          householdId: null,
+          parentIds: null,
+          bornAt: -40320,
+          lifespanYears: 16,
+          deceasedAt: null,
+          deathCause: null,
+          corpseUntil: null,
+          pregnant: false,
+          gestationStart: null,
+          lastBirth: null,
+          followCitizenId: null,
+          tileX: 1,
+          tileY: 1,
+          prevTileX: 1,
+          prevTileY: 1,
+          state: 0,
+          facing: 0,
+          path: new Uint8Array(),
+          pathStep: 0,
+          targetTileX: 1,
+          targetTileY: 1,
+          stuckCount: 0,
+          ticksAtLastTile: 0,
+          homeId: null,
+          atHome: false,
+          hunger: 17,
+          cold: 0,
+          hungerAccumulator: 0,
+          starvationQuarters: 0,
+          coldQuarters: 0,
+          carryResourceId: null,
+          carryCount: 0,
+          currentJobId: null,
+        },
+      ],
+      diagnostics: {
+        pathRequests: 0,
+        servicedThisTick: 0,
+        cacheHits: 0,
+        cacheMisses: 0,
+        cacheHitRate: 0,
+        queueDepth: 0,
+        abandonedOverNodes: 0,
+        nodesSearchedLastTick: 0,
+      },
+      latestNotification: null,
+      notifications: [],
+      warnings: [],
+      resourceNodes: [],
+      looseItems: [],
+      stockpiles: [],
+      buildings: [],
+      households: [{ id: 1, address: { buildingId: 1 }, memberIds: [], inventory: [], happiness: 10, grief: [] }],
+      populationStats: emptyPopulationStats(),
+      jobs: [],
+    });
+
+    expect(report.type).toBe("tickReport");
+    if (report.type === "tickReport") expect(report.citizens[0]?.bornAt).toBe(-40320);
   });
 
   it("rejects malformed messages with field-level protocol errors", () => {
@@ -146,3 +228,15 @@ describe("worker protocol", () => {
     expect(snapshotHash(bytes)).not.toBe(snapshotHash(new Uint8Array([1, 2, 3, 5])));
   });
 });
+
+function emptyPopulationStats() {
+  return {
+    samples: [],
+    currentMonthBirths: 0,
+    currentMonthDeaths: 0,
+    totalBirths: 0,
+    totalDeaths: 0,
+    deathsByCause: { oldAge: 0, cold: 0, starvation: 0, sickness: 0, accident: 0 },
+    lastSampleMonth: -1,
+  };
+}

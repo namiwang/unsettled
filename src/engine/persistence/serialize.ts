@@ -35,6 +35,10 @@ export interface SerializedCitizen {
   readonly partnerId?: number | null;
   readonly parentIds?: readonly number[] | null;
   readonly bornAt?: number | null;
+  readonly lifespanYears?: number | null;
+  readonly deceasedAt?: number | null;
+  readonly deathCause?: string | null;
+  readonly corpseUntil?: number | null;
   readonly pregnant?: boolean;
   readonly gestationStart?: number | null;
   readonly lastBirth?: number | null;
@@ -67,6 +71,7 @@ export interface SerializedSaveBody {
   readonly citizenWork: SnapshotRuntimeState["citizenWork"];
   readonly notifications: SnapshotRuntimeState["notifications"];
   readonly notificationSnoozes: SnapshotRuntimeState["notificationSnoozes"];
+  readonly populationStats?: SnapshotRuntimeState["populationStats"];
 }
 
 export interface SerializeOptions {
@@ -168,6 +173,7 @@ export function snapshotToSaveBody(state: SnapshotState): SerializedSaveBody {
     notificationSnoozes: [...runtime.notificationSnoozes].sort((left, right) =>
       left.warningKind.localeCompare(right.warningKind),
     ),
+    populationStats: runtime.populationStats ?? null,
   };
 }
 
@@ -207,6 +213,10 @@ function serializeCitizen(
           partnerId: extra.identity.partnerId ?? null,
           parentIds: extra.identity.parentIds ?? null,
           bornAt: extra.identity.bornAt ?? null,
+          lifespanYears: extra.identity.lifespanYears ?? null,
+          deceasedAt: extra.identity.deceasedAt ?? null,
+          deathCause: extra.identity.deathCause ?? null,
+          corpseUntil: extra.identity.corpseUntil ?? null,
           pregnant: extra.identity.pregnant ?? false,
           gestationStart: extra.identity.gestationStart ?? null,
           lastBirth: extra.identity.lastBirth ?? null,

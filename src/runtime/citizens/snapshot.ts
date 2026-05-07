@@ -3,7 +3,7 @@ import type { Entity } from "@esengine/ecs-framework";
 import type { SnapshotCitizen } from "../../engine/snapshot";
 import { Work } from "../jobs/work";
 import { Carry, Home } from "./components";
-import { Identity, type LifeStage } from "./identity";
+import { type DeathCause, Identity, type LifeStage } from "./identity";
 import { Movement } from "./movement";
 import { Needs } from "./needs";
 import { Position } from "./position";
@@ -16,6 +16,10 @@ export interface CitizenRenderSnapshot extends SnapshotCitizen {
   readonly householdId: number | null;
   readonly parentIds: readonly [number, number] | null;
   readonly bornAt: number | null;
+  readonly lifespanYears: number | null;
+  readonly deceasedAt: number | null;
+  readonly deathCause: DeathCause | null;
+  readonly corpseUntil: number | null;
   readonly pregnant: boolean;
   readonly gestationStart: number | null;
   readonly lastBirth: number | null;
@@ -23,6 +27,8 @@ export interface CitizenRenderSnapshot extends SnapshotCitizen {
   readonly hunger: number;
   readonly cold: number;
   readonly hungerAccumulator: number;
+  readonly starvationQuarters: number;
+  readonly coldQuarters: number;
   readonly carryResourceId: string | null;
   readonly carryCount: number;
   readonly currentJobId: number | null;
@@ -48,6 +54,10 @@ export function citizenSnapshotFromEntity(entity: Entity): CitizenRenderSnapshot
     householdId: home.householdId ?? identity.householdId,
     parentIds: identity.parentIds ? ([...identity.parentIds] as [number, number]) : null,
     bornAt: identity.bornAt,
+    lifespanYears: identity.lifespanYears,
+    deceasedAt: identity.deceasedAt,
+    deathCause: identity.deathCause,
+    corpseUntil: identity.corpseUntil,
     pregnant: identity.pregnant,
     gestationStart: identity.gestationStart,
     lastBirth: identity.lastBirth,
@@ -67,6 +77,8 @@ export function citizenSnapshotFromEntity(entity: Entity): CitizenRenderSnapshot
     hunger: needs.hunger,
     cold: needs.cold,
     hungerAccumulator: needs.hungerAccumulator,
+    starvationQuarters: needs.starvationQuarters,
+    coldQuarters: needs.coldQuarters,
     carryResourceId: carry.resourceId,
     carryCount: carry.count,
     currentJobId: work.currentJobId,

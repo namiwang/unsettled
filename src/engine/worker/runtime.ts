@@ -9,6 +9,7 @@ import type { HouseholdSnapshot } from "../../runtime/households";
 import type { LooseItemSnapshot } from "../../runtime/items";
 import type { JobSnapshot } from "../../runtime/jobs";
 import type { PathfindingDiagnostics } from "../../runtime/pathfinding";
+import type { PopulationStatsSnapshot } from "../../runtime/stats";
 import type { WarningKind } from "../../runtime/survival";
 import type { EnvironmentSnapshot, ResourceNodeSnapshot } from "../../runtime/world";
 import type { CostGrid, Terrain } from "../../runtime/world";
@@ -76,6 +77,7 @@ export interface SimRuntimeProjection {
   getBuildingAtTile(tileX: number, tileY: number): BuildingSnapshot | null;
   getHouseholds(): readonly HouseholdSnapshot[];
   getHousehold(householdId: number): HouseholdSnapshot | null;
+  getPopulationStats(): PopulationStatsSnapshot;
   validateBuildingPlacement(input: BuildingPlacementInput): BuildingPlacementValidation;
   getJobs(): readonly JobSnapshot[];
   commandEnqueueChop(nodeId: number): boolean;

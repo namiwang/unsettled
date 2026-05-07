@@ -578,6 +578,159 @@ body {
   bottom: 12px;
 }
 
+.population-panel {
+  position: fixed;
+  top: 104px;
+  left: 12px;
+  z-index: 900;
+  width: min(320px, calc(100vw - 24px));
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--fg);
+}
+
+.population-panel__trigger {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  background: var(--bg-2);
+  color: var(--fg);
+  cursor: pointer;
+  font: inherit;
+}
+
+.population-panel__trigger[aria-expanded="true"],
+.population-panel__trigger:hover {
+  background: var(--bg-3);
+}
+
+.population-panel__body {
+  display: grid;
+  gap: 8px;
+  margin-top: 6px;
+  padding: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg-2);
+  box-shadow: 0 1px 0 rgba(0, 0, 0, 0.4);
+}
+
+.population-panel__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.population-panel__head h2 {
+  margin: 0;
+  font-size: 13px;
+}
+
+.population-panel__head span {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.population-panel__summary {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 4px;
+  margin: 0;
+}
+
+.population-panel__summary dt,
+.population-panel__summary dd {
+  margin: 0;
+}
+
+.population-panel__summary dt {
+  color: var(--fg-mute);
+}
+
+.population-panel__bars {
+  display: grid;
+  gap: 5px;
+}
+
+.population-panel__bar-row {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr) 24px;
+  gap: 6px;
+  align-items: center;
+}
+
+.population-panel__bar-row > span:first-child {
+  color: var(--fg-dim);
+}
+
+.population-panel__bar-track {
+  display: block;
+  height: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+}
+
+.population-panel__bar-track span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+}
+
+.population-panel__chart {
+  width: 100%;
+  height: 96px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+}
+
+.population-panel__chart line,
+.population-panel__chart polyline {
+  fill: none;
+  stroke-width: 2;
+}
+
+.population-panel__chart line {
+  stroke: var(--border);
+}
+
+.population-panel__line--total {
+  stroke: var(--accent);
+}
+
+.population-panel__line--births {
+  stroke: var(--ok);
+}
+
+.population-panel__line--deaths {
+  stroke: var(--error);
+}
+
+.population-panel__table {
+  width: 100%;
+  border-collapse: collapse;
+  color: var(--fg-dim);
+}
+
+.population-panel__table caption {
+  padding-bottom: 4px;
+  color: var(--fg-mute);
+  text-align: left;
+}
+
+.population-panel__table th,
+.population-panel__table td {
+  padding: 3px 4px;
+  border-top: 1px solid var(--border);
+  text-align: right;
+}
+
+.population-panel__table th:first-child,
+.population-panel__table td:first-child {
+  text-align: left;
+}
+
 .warnings-panel__head,
 .event-log__head {
   padding: 6px 8px;
