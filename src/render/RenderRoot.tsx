@@ -19,6 +19,8 @@ interface RenderRootProps {
   onOverlayMaskChange: Dispatch<SetStateAction<number>>;
   onPick: (tile: PickedTile | null) => void;
   onRenderStats: (stats: RenderStatsSnapshot) => void;
+  selectedCitizenIds: readonly number[];
+  onCitizenSelectionChange: (ids: readonly number[]) => void;
 }
 
 const INITIAL_SURFACE: RenderSurface = {
@@ -35,6 +37,8 @@ export function RenderRoot({
   onOverlayMaskChange,
   onPick,
   onRenderStats,
+  selectedCitizenIds,
+  onCitizenSelectionChange,
 }: RenderRootProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const cameraRef = useRef(createCamera());
@@ -43,11 +47,14 @@ export function RenderRoot({
   const pickedRef = useRef<PickedTile | null>(null);
   const runtimeRef = useRef<SimRuntime | null>(runtime);
   const overlayRef = useRef(overlayMask);
+  const selectedCitizenIdsRef = useRef<readonly number[]>(selectedCitizenIds);
+  const pathOverlayHeldRef = useRef(false);
   const centeredRef = useRef(false);
   const renderer = useMemo(() => new TileRenderer(), []);
 
   runtimeRef.current = runtime;
   overlayRef.current = overlayMask;
+  selectedCitizenIdsRef.current = selectedCitizenIds;
 
   const getWorldBounds = useCallback(() => worldBoundsForRuntime(runtimeRef.current), []);
 
@@ -98,6 +105,25 @@ export function RenderRoot({
   }, [onOverlayMaskChange]);
 
   useEffect(() => {
+    if (!import.meta.env.DEV) return undefined;
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (isEditableTarget(event.target)) return;
+      if (event.key.toLowerCase() === "p") pathOverlayHeldRef.current = true;
+    };
+    const onKeyUp = (event: KeyboardEvent) => {
+      if (event.key.toLowerCase() === "p") pathOverlayHeldRef.current = false;
+    };
+    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("keyup", onKeyUp);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("keyup", onKeyUp);
+      pathOverlayHeldRef.current = false;
+    };
+  }, []);
+
+  useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return undefined;
     const ctx = canvas.getContext("2d");
@@ -137,13 +163,16 @@ export function RenderRoot({
 
     const loop = createRenderLoop({
       renderer,
-      getFrameInput: () => ({
+      getFrameInput: (rafNow) => ({
         runtime: runtimeRef.current,
         camera: cameraRef.current,
         surface: surfaceRef.current,
         overlays: import.meta.env.DEV ? overlayRef.current : 0,
         hover: hoverRef.current,
         picked: pickedRef.current,
+        selectedCitizenIds: selectedCitizenIdsRef.current,
+        tickAlpha: runtimeRef.current?.getTickAlpha(rafNow) ?? 1,
+        pathOverlayHeld: pathOverlayHeldRef.current,
       }),
       ...(import.meta.env.DEV
         ? {
@@ -214,6 +243,8 @@ export function RenderRoot({
         hoverRef={hoverRef}
         surfaceRef={surfaceRef}
         runtime={runtime}
+        selectedCitizenIds={selectedCitizenIds}
+        onCitizenSelectionChange={onCitizenSelectionChange}
         onPick={handlePick}
       />
     </>

@@ -36,6 +36,7 @@ export interface SimRuntime {
   getTick(): number;
   getStats(): SimRuntimeStats;
   takeSnapshot(): SimSnapshot;
+  getTickAlpha(nowMs: number): number;
   /** subscribes to per-tick stat updates; cadence-clamped externally if needed */
   onStats(listener: SimRuntimeStatsListener): () => void;
   /** raw sim handle — used by `window.__sim` in dev */
@@ -74,9 +75,11 @@ export function createSimRuntime(options: SimRuntimeOptions = {}): SimRuntime {
   const tps: TpsCounter = createTpsCounter();
   const listeners = new Set<SimRuntimeStatsListener>();
   const simDurations: number[] = [];
+  let lastTickAtMs = 0;
 
   const clock: Clock = createClock({
     onTick: (atMs: number) => {
+      lastTickAtMs = atMs;
       tps.recordTick(atMs);
       sim.tickOnce();
       if (listeners.size > 0) {
@@ -145,6 +148,11 @@ export function createSimRuntime(options: SimRuntimeOptions = {}): SimRuntime {
     },
     takeSnapshot(): SimSnapshot {
       return sim.takeSnapshot();
+    },
+    getTickAlpha(nowMs: number): number {
+      if (clock.paused()) return 1;
+      const elapsed = Math.max(0, nowMs - lastTickAtMs);
+      return Math.min(1, Math.max(0, (elapsed * clock.speed()) / 250));
     },
     onStats(listener: SimRuntimeStatsListener): () => void {
       listeners.add(listener);

@@ -4,6 +4,7 @@ import { terrainColor } from "../colors";
 import { TILE_SIZE } from "../constants";
 import type { Renderer } from "../Renderer";
 import type { RendererFrameInput, RenderSurface } from "../types";
+import { drawAgents } from "./agents";
 import { BackgroundRenderer } from "./BackgroundRenderer";
 import { drawDebugOverlays } from "./OverlayRenderer";
 
@@ -62,6 +63,7 @@ export class TileRenderer implements Renderer {
     ctx.fillStyle = MAP_BACKGROUND;
     ctx.fillRect(0, 0, this.width, this.height);
     drawTerrain(ctx, terrain, input.camera, range);
+    drawAgents(ctx, input);
     if (import.meta.env.DEV) {
       drawDebugOverlays(ctx, input, terrain, range);
     }

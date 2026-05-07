@@ -22,6 +22,7 @@ function emptyState(overrides: Partial<SnapshotState> = {}): SnapshotState {
     height: 4,
     terrain: new Uint8Array(16),
     entityCount: 0,
+    citizens: [],
     ...overrides,
   };
 }
@@ -46,6 +47,7 @@ describe("snapshot codec", () => {
     expect(decoded.height).toBe(state.height);
     expect(Array.from(decoded.terrain)).toEqual(Array.from(state.terrain));
     expect(decoded.entityCount).toBe(0);
+    expect(decoded.citizens).toEqual([]);
   });
 
   it("round-trips a non-zero tick + seed + populated terrain", () => {
@@ -75,9 +77,7 @@ describe("snapshot codec", () => {
   });
 
   it("encode rejects mismatched terrain length", () => {
-    expect(() =>
-      encodeSnapshot(emptyState({ terrain: new Uint8Array(8) })),
-    ).toThrow();
+    expect(() => encodeSnapshot(emptyState({ terrain: new Uint8Array(8) }))).toThrow();
   });
 
   it("encode rejects out-of-range tick", () => {

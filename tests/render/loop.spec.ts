@@ -11,6 +11,9 @@ const frameInput: RendererFrameInput = {
   overlays: 0,
   hover: null,
   picked: null,
+  selectedCitizenIds: [],
+  tickAlpha: 1,
+  pathOverlayHeld: false,
 };
 
 function fakeRenderer(): Renderer {

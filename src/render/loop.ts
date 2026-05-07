@@ -16,7 +16,7 @@ export interface RenderLoop {
 
 export interface RenderLoopOptions {
   renderer: Renderer;
-  getFrameInput: () => RendererFrameInput;
+  getFrameInput: (rafNow: DOMHighResTimeStamp) => RendererFrameInput;
   onFrame?: (sample: RenderFrameSample) => void;
   requestFrame?: (cb: FrameRequestCallback) => number;
   cancelFrame?: (handle: number) => void;
@@ -33,7 +33,7 @@ export function createRenderLoop(options: RenderLoopOptions): RenderLoop {
 
   const tick: FrameRequestCallback = (rafNow) => {
     if (handle === null) return;
-    const input = options.getFrameInput();
+    const input = options.getFrameInput(rafNow);
     const start = readNow();
     options.renderer.frame(rafNow, input);
     const renderMs = Math.max(0, readNow() - start);

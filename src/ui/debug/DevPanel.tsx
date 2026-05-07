@@ -11,6 +11,8 @@ import { type Speed, SPEEDS } from "../../engine/clock";
 import type { AppStatus, BootResult } from "../../engine/content/loader";
 import type { PickedTile } from "../../render/picking";
 import type { RenderStatsSnapshot } from "../../render/stats";
+import type { CitizenNotification } from "../../runtime/citizens";
+import type { PathfindingDiagnostics } from "../../runtime/pathfinding";
 import type { SimRuntime, SimRuntimeStats } from "../../runtime/sim";
 import {
   DEBUG_OVERLAYS,
@@ -27,6 +29,7 @@ interface Props {
   renderStats?: RenderStatsSnapshot | null;
   pickedTile?: PickedTile | null;
   overlayMask?: OverlayMask;
+  selectedCitizenIds?: readonly number[];
   onOverlayMaskChange?: Dispatch<SetStateAction<OverlayMask>>;
 }
 
@@ -51,6 +54,7 @@ export function DevPanel({
   renderStats = null,
   pickedTile = null,
   overlayMask = EMPTY_OVERLAYS,
+  selectedCitizenIds = [],
   onOverlayMaskChange,
 }: Props) {
   const [collapsed, setCollapsed] = useState(false);
@@ -100,6 +104,10 @@ export function DevPanel({
     ? `(${pickedTile.x}, ${pickedTile.y}) -> ${pickedTile.terrainName}`
     : "—";
   const overlayText = overlaySummary(overlayMask);
+  const diagnostics = readPathDiagnostics(runtime);
+  const latestNotification = readLatestNotification(runtime);
+  const selectedText =
+    selectedCitizenIds.length > 0 ? selectedCitizenIds.map((id) => "#" + id).join(" · ") : "—";
 
   return (
     <aside
@@ -188,6 +196,36 @@ export function DevPanel({
           {picked}
         </span>
 
+        <span className="dev-panel__label">selected</span>
+        <span
+          className={`dev-panel__value ${selectedCitizenIds.length === 0 ? "dev-panel__value--placeholder" : ""}`}
+          data-testid="dev-panel-selected"
+        >
+          {selectedText}
+        </span>
+
+        <span className="dev-panel__label">paths</span>
+        <span className="dev-panel__value" data-testid="dev-panel-paths">
+          {diagnostics
+            ? `${diagnostics.servicedThisTick}/tick · ${Math.round(diagnostics.cacheHitRate * 100)}% hit · q ${diagnostics.queueDepth}`
+            : "—"}
+        </span>
+
+        <span className="dev-panel__label">path nodes</span>
+        <span className="dev-panel__value" data-testid="dev-panel-path-nodes">
+          {diagnostics
+            ? `${diagnostics.nodesSearchedLastTick} searched · ${diagnostics.abandonedOverNodes} over`
+            : "—"}
+        </span>
+
+        <span className="dev-panel__label">agent note</span>
+        <span
+          className={`dev-panel__value ${latestNotification ? "dev-panel__value--warn" : "dev-panel__value--placeholder"}`}
+          data-testid="dev-panel-agent-note"
+        >
+          {latestNotification ? latestNotification.message : "—"}
+        </span>
+
         <span className="dev-panel__label">overlays</span>
         <span
           className={`dev-panel__value ${overlayMask === EMPTY_OVERLAYS ? "dev-panel__value--placeholder" : ""}`}
@@ -262,6 +300,30 @@ export function DevPanel({
           >
             buckets
           </button>
+          <button
+            type="button"
+            onClick={onOverlay(4)}
+            data-testid="dev-panel-overlay-paths"
+            aria-pressed={isOverlayEnabled(overlayMask, DEBUG_OVERLAYS.pathLines)}
+          >
+            paths
+          </button>
+          <button
+            type="button"
+            onClick={onOverlay(5)}
+            data-testid="dev-panel-overlay-cost"
+            aria-pressed={isOverlayEnabled(overlayMask, DEBUG_OVERLAYS.costGrid)}
+          >
+            cost
+          </button>
+          <button
+            type="button"
+            onClick={onOverlay(6)}
+            data-testid="dev-panel-overlay-stuck"
+            aria-pressed={isOverlayEnabled(overlayMask, DEBUG_OVERLAYS.stuckIndicators)}
+          >
+            stuck
+          </button>
         </div>
       )}
     </aside>
@@ -279,5 +341,24 @@ function overlaySummary(mask: OverlayMask): string {
   if (isOverlayEnabled(mask, DEBUG_OVERLAYS.grid)) names.push("grid");
   if (isOverlayEnabled(mask, DEBUG_OVERLAYS.hoverLabel)) names.push("hover");
   if (isOverlayEnabled(mask, DEBUG_OVERLAYS.spatialBuckets)) names.push("buckets");
+  if (isOverlayEnabled(mask, DEBUG_OVERLAYS.pathLines)) names.push("paths");
+  if (isOverlayEnabled(mask, DEBUG_OVERLAYS.costGrid)) names.push("cost");
+  if (isOverlayEnabled(mask, DEBUG_OVERLAYS.stuckIndicators)) names.push("stuck");
   return names.length > 0 ? names.join(" · ") : "—";
+}
+
+function readPathDiagnostics(runtime: SimRuntime | null): PathfindingDiagnostics | null {
+  if (!runtime) return null;
+  const sim = runtime.sim as unknown as {
+    getPathfindingDiagnostics?: () => PathfindingDiagnostics;
+  };
+  return sim.getPathfindingDiagnostics?.() ?? null;
+}
+
+function readLatestNotification(runtime: SimRuntime | null): CitizenNotification | null {
+  if (!runtime) return null;
+  const sim = runtime.sim as unknown as {
+    getLatestNotification?: () => CitizenNotification | null;
+  };
+  return sim.getLatestNotification?.() ?? null;
 }

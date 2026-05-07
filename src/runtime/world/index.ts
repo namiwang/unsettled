@@ -1,8 +1,28 @@
 import { createRng, type Rng } from "../../engine/rng";
+import { type CostGrid, createCostGrid } from "./costGrid";
 import { generateTerrain } from "./generator";
 import { createSpatial, type Spatial } from "./spatial";
 import type { Terrain } from "./terrain";
 
+export {
+  COST_FOREST,
+  COST_GRASS,
+  COST_IMPASSABLE,
+  COST_MARSH,
+  COST_PATH,
+  COST_ROAD,
+  COST_SAND,
+  COST_SNOW,
+  CostGrid,
+  createCostGrid,
+  terrainCost,
+  TILE_FOREST,
+  TILE_MARSH,
+  TILE_PATH,
+  TILE_ROAD,
+  TILE_SAND,
+  TILE_SNOW,
+} from "./costGrid";
 export { generateTerrain, TILE_GRASS, TILE_WATER } from "./generator";
 export { createSpatial, DEFAULT_BUCKET_SIZE, type Spatial } from "./spatial";
 export { Terrain, type TerrainDimensions } from "./terrain";
@@ -19,6 +39,7 @@ export interface World {
   seed: bigint;
   rng: Rng;
   terrain: Terrain;
+  costGrid: CostGrid;
   spatial: Spatial<unknown>;
 }
 
@@ -29,6 +50,7 @@ export function createWorld(opts: WorldOptions): World {
   const height = opts.height ?? DEFAULT_DIM;
   const rng = createRng(opts.seed);
   const terrain = generateTerrain(rng, { width, height });
+  const costGrid = createCostGrid(terrain);
   const spatial = createSpatial<unknown>();
-  return { seed: opts.seed, rng, terrain, spatial };
+  return { seed: opts.seed, rng, terrain, costGrid, spatial };
 }

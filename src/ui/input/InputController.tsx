@@ -1,6 +1,7 @@
 import { type MutableRefObject, type RefObject, useEffect } from "react";
 
 import type { Camera } from "../../render/camera";
+import { TILE_SIZE } from "../../render/constants";
 import { type HoverTile, type PickedTile, pickTile } from "../../render/picking";
 import type { RenderSurface } from "../../render/types";
 import type { SimRuntime } from "../../runtime/sim";
@@ -11,6 +12,8 @@ interface InputControllerProps {
   hoverRef: MutableRefObject<HoverTile | null>;
   surfaceRef: MutableRefObject<RenderSurface>;
   runtime: SimRuntime | null;
+  selectedCitizenIds: readonly number[];
+  onCitizenSelectionChange: (ids: readonly number[]) => void;
   onPick: (tile: PickedTile | null) => void;
 }
 
@@ -20,16 +23,20 @@ export function InputController({
   hoverRef,
   surfaceRef,
   runtime,
+  selectedCitizenIds,
+  onCitizenSelectionChange,
   onPick,
 }: InputControllerProps) {
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return undefined;
 
-    const getPick = (event: MouseEvent): PickedTile | null => {
+    let dragStart: { x: number; y: number } | null = null;
+    let dragActive = false;
+
+    const getPick = (point: { x: number; y: number }): PickedTile | null => {
       const terrain = runtime?.sim.getWorld().terrain;
       if (!terrain) return null;
-      const point = eventPoint(canvas, event);
       return pickTile(point.x, point.y, cameraRef.current, surfaceRef.current.dpr, terrain);
     };
 
@@ -48,22 +55,92 @@ export function InputController({
       hoverRef.current = null;
     };
 
-    const onClick = (event: MouseEvent) => {
+    const onPointerDown = (event: PointerEvent) => {
+      if (event.button !== 0) return;
+      dragStart = eventPoint(canvas, event);
+      dragActive = false;
+    };
+
+    const onPointerMove = (event: PointerEvent) => {
+      if (!dragStart || event.buttons !== 1) return;
+      const point = eventPoint(canvas, event);
+      const distance = Math.abs(point.x - dragStart.x) + Math.abs(point.y - dragStart.y);
+      if (distance > 6) dragActive = true;
+    };
+
+    const onPointerUp = (event: PointerEvent) => {
+      if (event.button !== 0 || !dragStart) return;
+      const end = eventPoint(canvas, event);
+      const start = dragStart;
+      dragStart = null;
+
+      if (dragActive) {
+        dragActive = false;
+        onCitizenSelectionChange(citizensInScreenRect(runtime, cameraRef.current, start, end));
+        return;
+      }
+
+      const picked = getPick(end);
+      onPick(picked);
+      if (!picked || !runtime) {
+        onCitizenSelectionChange([]);
+        return;
+      }
+      const citizen = runtime.sim.getCitizenAtTile(picked.x, picked.y);
+      if (!citizen) {
+        onCitizenSelectionChange([]);
+        return;
+      }
+      if (event.shiftKey) {
+        const existing = new Set(selectedCitizenIds);
+        if (existing.has(citizen.id)) existing.delete(citizen.id);
+        else existing.add(citizen.id);
+        onCitizenSelectionChange(Array.from(existing).sort((leftId, rightId) => leftId - rightId));
+      } else {
+        onCitizenSelectionChange([citizen.id]);
+      }
+    };
+
+    const onContextMenu = (event: MouseEvent) => {
       event.preventDefault();
-      event.stopPropagation();
-      onPick(getPick(event));
+      const point = eventPoint(canvas, event);
+      const picked = getPick(point);
+      onPick(picked);
+      if (!runtime || !picked) return;
+      const selected = selectedCitizenIds.length > 0 ? selectedCitizenIds : [];
+      if (selected.length === 0) {
+        const citizen = runtime.sim.getCitizenAtTile(picked.x, picked.y);
+        if (citizen) onCitizenSelectionChange([citizen.id]);
+        return;
+      }
+      runtime.sim.commandGotoMany(selected, { x: picked.x, y: picked.y });
     };
 
     canvas.addEventListener("mousemove", onMouseMove);
     canvas.addEventListener("mouseleave", onMouseLeave);
-    canvas.addEventListener("click", onClick);
+    canvas.addEventListener("pointerdown", onPointerDown);
+    canvas.addEventListener("pointermove", onPointerMove);
+    canvas.addEventListener("pointerup", onPointerUp);
+    canvas.addEventListener("contextmenu", onContextMenu);
 
     return () => {
       canvas.removeEventListener("mousemove", onMouseMove);
       canvas.removeEventListener("mouseleave", onMouseLeave);
-      canvas.removeEventListener("click", onClick);
+      canvas.removeEventListener("pointerdown", onPointerDown);
+      canvas.removeEventListener("pointermove", onPointerMove);
+      canvas.removeEventListener("pointerup", onPointerUp);
+      canvas.removeEventListener("contextmenu", onContextMenu);
     };
-  }, [cameraRef, canvasRef, hoverRef, onPick, runtime, surfaceRef]);
+  }, [
+    cameraRef,
+    canvasRef,
+    hoverRef,
+    onCitizenSelectionChange,
+    onPick,
+    runtime,
+    selectedCitizenIds,
+    surfaceRef,
+  ]);
 
   return null;
 }
@@ -71,4 +148,26 @@ export function InputController({
 function eventPoint(canvas: HTMLCanvasElement, event: MouseEvent): { x: number; y: number } {
   const rect = canvas.getBoundingClientRect();
   return { x: event.clientX - rect.left, y: event.clientY - rect.top };
+}
+
+function citizensInScreenRect(
+  runtime: SimRuntime | null,
+  camera: Camera,
+  start: { x: number; y: number },
+  end: { x: number; y: number },
+): number[] {
+  if (!runtime) return [];
+  const minX = Math.min(start.x, end.x);
+  const maxX = Math.max(start.x, end.x);
+  const minY = Math.min(start.y, end.y);
+  const maxY = Math.max(start.y, end.y);
+  const selected: number[] = [];
+  for (const citizen of runtime.sim.getCitizens()) {
+    const screenX = (citizen.tileX * TILE_SIZE + TILE_SIZE / 2 - camera.x) * camera.zoom;
+    const screenY = (citizen.tileY * TILE_SIZE + TILE_SIZE / 2 - camera.y) * camera.zoom;
+    if (screenX >= minX && screenX <= maxX && screenY >= minY && screenY <= maxY) {
+      selected.push(citizen.id);
+    }
+  }
+  return selected.sort((leftId, rightId) => leftId - rightId);
 }

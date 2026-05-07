@@ -5,6 +5,9 @@ import { terrainName } from "../colors";
 import { TILE_SIZE } from "../constants";
 import type { HoverTile, TileMapSize } from "../picking";
 import type { RendererFrameInput } from "../types";
+import { drawCostGridOverlay } from "./overlays/costGrid";
+import { drawPathOverlay } from "./overlays/paths";
+import { drawStuckOverlay } from "./overlays/stuck";
 import type { VisibleTileRange } from "./TileRenderer";
 
 export function drawDebugOverlays(
@@ -13,6 +16,7 @@ export function drawDebugOverlays(
   map: TileMapSize,
   range: VisibleTileRange,
 ): void {
+  drawCostGridOverlay(ctx, input, range);
   if (isOverlayEnabled(input.overlays, DEBUG_OVERLAYS.grid)) {
     drawGrid(ctx, input.camera, range);
   }
@@ -22,6 +26,8 @@ export function drawDebugOverlays(
   if (isOverlayEnabled(input.overlays, DEBUG_OVERLAYS.hoverLabel)) {
     drawHoverLabel(ctx, input.hover);
   }
+  drawPathOverlay(ctx, input);
+  drawStuckOverlay(ctx, input);
 }
 
 function drawGrid(ctx: CanvasRenderingContext2D, camera: Camera, range: VisibleTileRange): void {

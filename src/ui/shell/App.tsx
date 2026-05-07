@@ -6,7 +6,7 @@ import { RenderRoot } from "../../render/RenderRoot";
 import type { RenderStatsSnapshot } from "../../render/stats";
 import { createSimRuntime, type SimRuntime } from "../../runtime/sim";
 import { DevPanel } from "../debug/DevPanel";
-import type { OverlayMask } from "../debug/overlays";
+import { type OverlayMask, readStoredOverlayMask, writeStoredOverlayMask } from "../debug/overlays";
 
 const DEFAULT_SIM_SEED = 1n;
 
@@ -22,7 +22,10 @@ export function App() {
   const [runtime, setRuntime] = useState<SimRuntime | null>(null);
   const [renderStats, setRenderStats] = useState<RenderStatsSnapshot | null>(null);
   const [pickedTile, setPickedTile] = useState<PickedTile | null>(null);
-  const [overlayMask, setOverlayMask] = useState<OverlayMask>(0);
+  const [selectedCitizenIds, setSelectedCitizenIds] = useState<readonly number[]>([]);
+  const [overlayMask, setOverlayMask] = useState<OverlayMask>(() =>
+    import.meta.env.DEV ? readStoredOverlayMask(window.localStorage) : 0,
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -72,6 +75,11 @@ export function App() {
     };
   }, [boot]);
 
+  useEffect(() => {
+    if (!import.meta.env.DEV) return;
+    writeStoredOverlayMask(window.localStorage, overlayMask);
+  }, [overlayMask]);
+
   const handleRenderStats = useCallback((stats: RenderStatsSnapshot) => {
     setRenderStats(stats);
   }, []);
@@ -84,6 +92,8 @@ export function App() {
         onOverlayMaskChange={setOverlayMask}
         onPick={setPickedTile}
         onRenderStats={handleRenderStats}
+        selectedCitizenIds={selectedCitizenIds}
+        onCitizenSelectionChange={setSelectedCitizenIds}
       />
       {status === "error" && boot && !boot.ok && (
         <pre className="app-shell__error" aria-live="polite">
@@ -98,6 +108,7 @@ export function App() {
           renderStats={renderStats}
           pickedTile={pickedTile}
           overlayMask={overlayMask}
+          selectedCitizenIds={selectedCitizenIds}
           onOverlayMaskChange={setOverlayMask}
         />
       )}

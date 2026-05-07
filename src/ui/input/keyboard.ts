@@ -9,7 +9,7 @@ export function isOverlayChordPrefix(key: string): boolean {
 }
 
 export function digitFromOverlayKey(key: string): number | null {
-  if (/^[0-3]$/.test(key)) return Number(key);
-  if (/^Digit[0-3]$/.test(key)) return Number(key.slice("Digit".length));
+  if (/^[0-6]$/.test(key)) return Number(key);
+  if (/^Digit[0-6]$/.test(key)) return Number(key.slice("Digit".length));
   return null;
 }

@@ -18,6 +18,9 @@ export interface RendererFrameInput {
   overlays: number;
   hover: HoverTile | null;
   picked: PickedTile | null;
+  selectedCitizenIds: readonly number[];
+  tickAlpha: number;
+  pathOverlayHeld: boolean;
 }
 
 export function effectiveDpr(rawDpr: number): number {
