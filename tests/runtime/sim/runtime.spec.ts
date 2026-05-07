@@ -80,7 +80,9 @@ describe("SimRuntime", () => {
     }
     expect(a.getTick()).toBe(25);
     expect(b.getTick()).toBe(25);
-    expect(a.takeSnapshot().hash).toBe(b.takeSnapshot().hash);
+    expect(Array.from(a.takeSnapshot().bytes)).toEqual(
+      Array.from(b.takeSnapshot().bytes),
+    );
     a.dispose();
     b.dispose();
   });

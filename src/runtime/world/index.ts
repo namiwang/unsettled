@@ -1,4 +1,4 @@
-import { createRng, type Streams } from "../../engine/rng";
+import { createRng, type Rng } from "../../engine/rng";
 import { generateTerrain } from "./generator";
 import { createSpatial, type Spatial } from "./spatial";
 import type { Terrain } from "./terrain";
@@ -17,7 +17,7 @@ export interface WorldOptions {
 
 export interface World {
   seed: bigint;
-  rng: Streams;
+  rng: Rng;
   terrain: Terrain;
   spatial: Spatial<unknown>;
 }
@@ -28,7 +28,7 @@ export function createWorld(opts: WorldOptions): World {
   const width = opts.width ?? DEFAULT_DIM;
   const height = opts.height ?? DEFAULT_DIM;
   const rng = createRng(opts.seed);
-  const terrain = generateTerrain(rng.world, { width, height });
+  const terrain = generateTerrain(rng, { width, height });
   const spatial = createSpatial<unknown>();
   return { seed: opts.seed, rng, terrain, spatial };
 }

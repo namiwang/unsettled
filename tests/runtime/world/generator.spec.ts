@@ -9,7 +9,7 @@ import {
 
 function generate(seed: bigint) {
   const rng = createRng(seed);
-  return generateTerrain(rng.world, { width: 64, height: 64 });
+  return generateTerrain(rng, { width: 64, height: 64 });
 }
 
 describe("terrain generator", () => {

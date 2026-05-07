@@ -82,14 +82,13 @@ export default tseslint.config(
     },
   },
   // Determinism guard — no wall-clock or Math.random in sim paths.
-  // See notes/tech/runtime/determinism.md (lint policy).
+  // See notes/tech/runtime/seeded-rng.md (lint policy).
   {
     files: [
       "src/runtime/**/*.{ts,tsx}",
       "src/engine/rng/**/*.ts",
       "src/engine/ecs/**/*.ts",
       "src/engine/snapshot/**/*.ts",
-      "src/engine/replay/**/*.ts",
     ],
     rules: {
       "no-restricted-syntax": [

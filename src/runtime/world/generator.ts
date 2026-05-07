@@ -1,6 +1,6 @@
 import { createSimplexNoise } from "@esengine/procgen";
 
-import type { RngStream } from "../../engine/rng";
+import type { Rng } from "../../engine/rng";
 import { Terrain } from "./terrain";
 
 /**
@@ -24,11 +24,11 @@ const DEFAULT_NOISE_SCALE = 0.08;
 const DEFAULT_WATER_LEVEL = 0.35;
 
 /**
- * Deterministic terrain generator: pulls one u32 from `rng.world` for
+ * Deterministic terrain generator: pulls one u32 from the seeded RNG for
  * the noise seed, then samples Simplex noise per tile. Output bytes are
  * a stable function of (seed, dims, scale, threshold).
  */
-export function generateTerrain(rng: RngStream, opts: GeneratorOptions): Terrain {
+export function generateTerrain(rng: Rng, opts: GeneratorOptions): Terrain {
   const noiseSeed = rng.nextU32();
   const noise = createSimplexNoise(noiseSeed);
   const scale = opts.noiseScale ?? DEFAULT_NOISE_SCALE;

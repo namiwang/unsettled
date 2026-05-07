@@ -24,7 +24,7 @@ export interface Sim {
   getTick(): number;
   /** read execution trace — only meaningful in tests */
   getTrace(): PhaseTrace;
-  /** the world (seed, RNG streams, terrain, spatial) */
+  /** the world (seed, RNG, terrain, spatial) */
   getWorld(): World;
   /** content bundle version this sim was started against */
   getContentVersion(): string;
@@ -72,7 +72,7 @@ export function createSim(options: SimOptions = {}): Sim {
     tickOnce(): void {
       if (disposed) return;
       installed.update(TICK_DURATION_S);
-      // wrap-safe uint32; replay/save guard against overflow in phase 2.4
+      // wrap-safe uint32; save layer (phase 2.4) will guard against overflow
       tick = (tick + 1) >>> 0;
       trace.ticks = tick;
     },

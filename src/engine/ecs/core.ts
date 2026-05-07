@@ -8,8 +8,6 @@ import { Core, LogLevel, Scene, setGlobalLogLevel } from "@esengine/ecs-framewor
  * Audit checklist (notes/tech/runtime/libraries.md → ESEngine integration):
  *  - tick: `Core.update(0.25)` is invoked from `tickOnce` only
  *  - rng: no `Math.random` in our scopes (lint-enforced)
- *  - iteration: empty matchers in 1.2; phase 2.1 sorts by stable id
- *  - ids: stable u32 wrapper deferred until first agent (phase 1.4)
  *  - serialization: custom snapshot, not `Scene.serialize()`
  */
 
@@ -23,7 +21,7 @@ export interface InstalledCore {
 
 export function installCore(): InstalledCore {
   // Quiet the framework's lifecycle logging — we surface our own state via
-  // the dev panel and replay harness. `Warn`/`Error` still come through.
+  // the dev panel. `Warn`/`Error` still come through.
   setGlobalLogLevel(LogLevel.Warn);
 
   if (Core.Instance !== null) {

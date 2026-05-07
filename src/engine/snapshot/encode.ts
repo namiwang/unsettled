@@ -4,8 +4,8 @@ const TEXT_ENCODER = new TextEncoder();
 
 /**
  * Serializes `state` to a new `Uint8Array`. Pure: same input → identical
- * bytes (no allocation order, no hash-map traversal). Hashing happens
- * separately in `hash.ts`.
+ * bytes (no allocation order, no hash-map traversal). Round-trips with
+ * `decodeSnapshot`.
  */
 export function encodeSnapshot(state: SnapshotState): Uint8Array {
   if (state.terrain.length !== state.width * state.height) {

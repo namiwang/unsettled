@@ -2,7 +2,6 @@ import type { World } from "../../runtime/world";
 import { decodeSnapshot } from "./decode";
 import { encodeSnapshot } from "./encode";
 import { type SnapshotState } from "./format";
-import { hashSnapshot } from "./hash";
 
 export { decodeSnapshot, SnapshotDecodeError } from "./decode";
 export { encodeSnapshot } from "./encode";
@@ -12,7 +11,6 @@ export {
   SNAPSHOT_VERSION,
   type SnapshotState,
 } from "./format";
-export { hashSnapshot } from "./hash";
 
 export interface SimSnapshotInput {
   tick: number;
@@ -22,14 +20,15 @@ export interface SimSnapshotInput {
 
 export interface SimSnapshot {
   bytes: Uint8Array;
-  hash: string;
   state: SnapshotState;
 }
 
 /**
- * Encode + hash in one step. Used by the dev panel, save layer (phase
- * 2.4), and the replay harness (phase 1.4). Pure: same input ⇒ identical
- * `bytes` and `hash`.
+ * Encode the current sim state in one step. Used by the dev panel and the
+ * future save layer (phase 2.4). Pure: same input ⇒ identical `bytes`.
+ *
+ * The codec stays sim-pure so save/load can layer on a checksum and
+ * migration runner in phase 2.4 without touching this module.
  */
 export function takeSnapshot(input: SimSnapshotInput): SimSnapshot {
   const state: SnapshotState = {
@@ -42,7 +41,7 @@ export function takeSnapshot(input: SimSnapshotInput): SimSnapshot {
     entityCount: 0,
   };
   const bytes = encodeSnapshot(state);
-  return { bytes, hash: hashSnapshot(bytes), state };
+  return { bytes, state };
 }
 
 /** decode a snapshot byte stream; throws `SnapshotDecodeError` on mismatch */

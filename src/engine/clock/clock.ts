@@ -1,7 +1,7 @@
 /**
  * Fixed-step clock. Drives `Core.update(0.25)` per sim tick on a real-time
  * accumulator. Wall-clock reads are confined to this module so the rest of
- * the runtime stays deterministic (see notes/tech/runtime/determinism.md).
+ * the runtime stays deterministic (see notes/tech/runtime/seeded-rng.md).
  */
 
 /** ticks per real second at 1× speed */

@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest";
 import {
   decodeSnapshot,
   encodeSnapshot,
-  hashSnapshot,
   loadSnapshot,
   SNAPSHOT_MAGIC,
   SNAPSHOT_MAGIC_BYTES,
@@ -92,32 +91,25 @@ describe("snapshot codec", () => {
   });
 });
 
-describe("snapshot determinism + hash", () => {
+describe("snapshot determinism", () => {
   it("same state ⇒ identical bytes byte-by-byte", () => {
     const a = encodeSnapshot(emptyState());
     const b = encodeSnapshot(emptyState());
     expect(Array.from(a)).toEqual(Array.from(b));
   });
 
-  it("hash is stable for identical input", () => {
-    const bytes = encodeSnapshot(emptyState());
-    expect(hashSnapshot(bytes)).toBe(hashSnapshot(bytes));
+  it("byte output differs after one byte of state changes", () => {
+    const baseline = encodeSnapshot(emptyState());
+    const changed = encodeSnapshot(
+      emptyState({ terrain: new Uint8Array([1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]) }),
+    );
+    expect(Array.from(changed)).not.toEqual(Array.from(baseline));
   });
 
-  it("hash differs after one byte of state changes", () => {
-    const baseline = hashSnapshot(encodeSnapshot(emptyState()));
-    const changed = hashSnapshot(
-      encodeSnapshot(
-        emptyState({ terrain: new Uint8Array([1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]) }),
-      ),
-    );
-    expect(changed).not.toBe(baseline);
-  });
-
-  it("hash differs when only the tick changes", () => {
-    expect(hashSnapshot(encodeSnapshot(emptyState({ tick: 1 })))).not.toBe(
-      hashSnapshot(encodeSnapshot(emptyState({ tick: 2 }))),
-    );
+  it("byte output differs when only the tick changes", () => {
+    const a = encodeSnapshot(emptyState({ tick: 1 }));
+    const b = encodeSnapshot(emptyState({ tick: 2 }));
+    expect(Array.from(a)).not.toEqual(Array.from(b));
   });
 
   it("takeSnapshot binds world + tick + content into deterministic bytes", () => {
@@ -125,7 +117,7 @@ describe("snapshot determinism + hash", () => {
     const a = takeSnapshot({ tick: 0, contentVersion: "base@0.0.0", world });
     const b = takeSnapshot({ tick: 0, contentVersion: "base@0.0.0", world });
     expect(Array.from(a.bytes)).toEqual(Array.from(b.bytes));
-    expect(a.hash).toBe(b.hash);
+    expect(a.state.tick).toBe(b.state.tick);
   });
 
   it("takeSnapshot bundle stays under 6 KB at 64×64", () => {
