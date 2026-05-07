@@ -45,7 +45,7 @@ describe("pre-calendar save migration", () => {
       true,
     );
     expect(firstDecoded.migrationSteps.map((step) => `${step.fromVersion}->${step.toVersion}`))
-      .toEqual(["2->3", "3->4"]);
+      .toEqual(["2->3", "3->4", "4->5"]);
 
     const loaded = createSim({ snapshot: firstDecoded.snapshot, autonomousJobs: false });
     try {

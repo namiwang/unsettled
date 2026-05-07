@@ -53,6 +53,7 @@ export interface SnapshotCitizen {
 }
 
 export interface SnapshotRuntimeState {
+  readonly rngDraws: number;
   readonly calendar: CalendarSnapshot | null;
   readonly environment: EnvironmentSnapshot | null;
   readonly resourceNodes: readonly {
@@ -87,9 +88,17 @@ export interface SnapshotRuntimeState {
     readonly slots: readonly { readonly resourceId: string | null; readonly count: number }[];
   }[];
   readonly buildings: readonly unknown[];
+  readonly households: readonly {
+    readonly id: number;
+    readonly address: { readonly buildingId: number };
+    readonly memberIds: readonly number[];
+    readonly inventory: readonly { readonly resourceId: string; readonly count: number }[];
+    readonly happiness: number;
+  }[];
   readonly citizenHomes: readonly {
     readonly citizenId: number;
     readonly homeId: number | null;
+    readonly householdId?: number | null;
     readonly atHome: boolean;
     readonly homelessWarningDay?: number;
   }[];
@@ -97,12 +106,21 @@ export interface SnapshotRuntimeState {
     readonly citizenId: number;
     readonly hunger: number;
     readonly cold: number;
+    readonly hungerAccumulator?: number;
   }[];
   readonly citizenIdentities: readonly {
     readonly citizenId: number;
     readonly name: string;
     readonly ageYears: number;
     readonly lifeStage?: string;
+    readonly partnerId?: number | null;
+    readonly householdId?: number | null;
+    readonly parentIds?: readonly number[] | null;
+    readonly bornAt?: number | null;
+    readonly pregnant?: boolean;
+    readonly gestationStart?: number | null;
+    readonly lastBirth?: number | null;
+    readonly followCitizenId?: number | null;
   }[];
   readonly citizenCarry: readonly {
     readonly citizenId: number;
@@ -125,12 +143,14 @@ export interface SnapshotRuntimeState {
 }
 
 export const EMPTY_RUNTIME_STATE: SnapshotRuntimeState = {
+  rngDraws: 0,
   calendar: null,
   environment: null,
   resourceNodes: [],
   looseItems: [],
   stockpiles: [],
   buildings: [],
+  households: [],
   citizenHomes: [],
   citizenNeeds: [],
   citizenIdentities: [],

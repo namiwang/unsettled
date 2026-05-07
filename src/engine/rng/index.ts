@@ -21,6 +21,10 @@ export interface Rng {
   pick<T>(arr: readonly T[]): T;
   /** boolean with probability `p` of being `true`; `p` is clamped to `[0, 1]` */
   chance(p: number): boolean;
+  /** count of draws consumed from this stream */
+  drawCount(): number;
+  /** consumes `count` draws without using their values */
+  advance(count: number): void;
 }
 
 const U32 = 0x100000000;
@@ -41,24 +45,29 @@ function toU32Seed(seed: number | bigint): number {
 
 export function createRng(seed: number | bigint): Rng {
   const rng = new SeededRandom(toU32Seed(seed));
+  let draws = 0;
+  const next = (): number => {
+    draws += 1;
+    return rng.next();
+  };
   return {
     nextFloat01(): number {
-      return rng.next();
+      return next();
     },
     nextU32(): number {
-      return Math.floor(rng.next() * U32) >>> 0;
+      return Math.floor(next() * U32) >>> 0;
     },
     range(min: number, max: number): number {
       if (max < min) {
         throw new Error(`range: max (${max}) < min (${min})`);
       }
-      return rng.nextInt(min, max);
+      return Math.floor(next() * (max - min + 1)) + min;
     },
     pick<T>(arr: readonly T[]): T {
       if (arr.length === 0) {
         throw new Error("pick: array is empty");
       }
-      const idx = Math.floor(rng.next() * arr.length);
+      const idx = Math.floor(next() * arr.length);
       // procgen's next() is < 1 but pin to a safe index in case of float edges
       const safe = idx >= arr.length ? arr.length - 1 : idx;
       return arr[safe] as T;
@@ -66,7 +75,14 @@ export function createRng(seed: number | bigint): Rng {
     chance(p: number): boolean {
       if (p <= 0) return false;
       if (p >= 1) return true;
-      return rng.next() < p;
+      return next() < p;
+    },
+    drawCount(): number {
+      return draws;
+    },
+    advance(count: number): void {
+      const drawsToSkip = Math.max(0, Math.trunc(count));
+      for (let skipped = 0; skipped < drawsToSkip; skipped += 1) next();
     },
   };
 }

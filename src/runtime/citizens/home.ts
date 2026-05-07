@@ -2,6 +2,7 @@ import type { Entity } from "@esengine/ecs-framework";
 import { EntitySystem, Matcher } from "@esengine/ecs-framework";
 
 import type { BuildingRegistry } from "../buildings";
+import type { HouseholdRegistry } from "../households";
 import { Work } from "../jobs/work";
 import type { PathfindingService } from "../pathfinding";
 import { Home } from "./components";
@@ -15,6 +16,7 @@ export const NIGHT_TICKS = 200;
 
 export interface HomeSystemOptions {
   readonly buildings: BuildingRegistry;
+  readonly households: HouseholdRegistry;
   readonly pathfinding: PathfindingService;
   readonly notifications: NotificationCenter;
   readonly getTick: () => number;
@@ -22,6 +24,7 @@ export interface HomeSystemOptions {
 
 export class HomeSystem extends EntitySystem {
   private readonly buildings: BuildingRegistry;
+  private readonly households: HouseholdRegistry;
   private readonly pathfinding: PathfindingService;
   private readonly notifications: NotificationCenter;
   private readonly getTick: () => number;
@@ -29,6 +32,7 @@ export class HomeSystem extends EntitySystem {
   constructor(options: HomeSystemOptions) {
     super(Matcher.all(Identity, Position, Movement, Work, Home));
     this.buildings = options.buildings;
+    this.households = options.households;
     this.pathfinding = options.pathfinding;
     this.notifications = options.notifications;
     this.getTick = options.getTick;
@@ -51,11 +55,18 @@ export class HomeSystem extends EntitySystem {
     const home = entity.getComponent(Home);
     if (!identity || !position || !movement || !work || !home || identity.lifeStage === "dead") return;
 
-    if (home.homeId !== null && !this.buildings.get(home.homeId)) home.homeId = null;
+    if (home.homeId !== null && !this.buildings.get(home.homeId)) {
+      this.clearHome(identity, home);
+    }
     if (home.homeId === null) {
       const available = this.buildings.firstAvailableHome();
       if (available && this.buildings.assignOccupant(available.id, identity.citizenId)) {
         home.homeId = available.id;
+        const household = this.households.ensureForBuilding(available.id, available.householdId);
+        if (available.householdId !== household.id) this.buildings.setHouseholdId(available.id, household.id);
+        this.households.addMember(household.id, identity.citizenId);
+        home.householdId = household.id;
+        identity.householdId = household.id;
       }
     }
 
@@ -67,7 +78,7 @@ export class HomeSystem extends EntitySystem {
 
     const homeTile = this.buildings.homeTile(home.homeId);
     if (!homeTile) {
-      home.homeId = null;
+      this.clearHome(identity, home);
       home.atHome = false;
       return;
     }
@@ -108,6 +119,14 @@ export class HomeSystem extends EntitySystem {
       tick,
       message: "citizen #" + identity.citizenId + " has no home",
     });
+  }
+
+  private clearHome(identity: Identity, home: Home): void {
+    if (home.homeId !== null) this.buildings.unassignOccupant(home.homeId, identity.citizenId);
+    if (home.householdId !== null) this.households.removeMember(home.householdId, identity.citizenId);
+    home.homeId = null;
+    home.householdId = null;
+    identity.householdId = null;
   }
 }
 

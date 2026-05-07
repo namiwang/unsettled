@@ -9,6 +9,14 @@ export class Identity extends Component {
   name: string;
   ageYears: number;
   lifeStage: LifeStage;
+  partnerId: number | null = null;
+  householdId: number | null = null;
+  parentIds: [number, number] | null = null;
+  bornAt: number | null = null;
+  pregnant = false;
+  gestationStart: number | null = null;
+  lastBirth: number | null = null;
+  followCitizenId: number | null = null;
 
   constructor(id = 0, name = "Citizen", ageYears = 2, lifeStage: LifeStage = "adult") {
     super();

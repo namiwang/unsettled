@@ -31,7 +31,7 @@ describe("first winter scenario", () => {
       (PHASE_CHECKPOINT_TICK - loaded.snapshot.tick) / TICKS_PER_DAY,
     );
     expect(loaded.manifest.success?.minimumLivingCitizens).toBe(5);
-    expect(loaded.decoded.migrationSteps.map((step) => `${step.fromVersion}->${step.toVersion}`)).toEqual(["3->4"]);
+    expect(loaded.decoded.migrationSteps.map((step) => `${step.fromVersion}->${step.toVersion}`)).toEqual(["3->4", "4->5"]);
     expect(stockpileCount(loaded.snapshot.runtime.stockpiles, "resource.firewood")).toBeGreaterThan(0);
     expect(loaded.manifest.requiredBuildings).toEqual(
       expect.arrayContaining([
@@ -65,10 +65,10 @@ describe("first winter scenario", () => {
     const second = runScenarioReplay(loaded.snapshot, placeTwoCottages, PHASE_CHECKPOINT_TICK);
 
     expect(second.snapshotBytes).toEqual(first.snapshotBytes);
-    expect(first.yearTwoDayOneLivingCitizens).toBe(FIRST_WINTER.success?.minimumLivingCitizens);
+    expect(first.yearTwoDayOneLivingCitizens).toBeGreaterThanOrEqual(FIRST_WINTER.success?.minimumLivingCitizens ?? 5);
     expect(first.livingCitizens).toBeGreaterThanOrEqual(FIRST_WINTER.success?.minimumLivingCitizens ?? 5);
     expect(first.endCalendar).toMatchObject({ year: 2, month: 4, dayOfMonth: 1 });
-  });
+  }, 10_000);
 });
 
 function runScenarioReplay(

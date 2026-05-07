@@ -16,7 +16,11 @@ export type CitizenNotificationKind =
   | "building-complete"
   | "sapling-matured"
   | "citizen-spawned"
-  | "citizen-died";
+  | "citizen-died"
+  | "housing-full"
+  | "wedding"
+  | "pregnancy"
+  | "birth";
 
 export type NotificationSeverity = "info" | "yellow" | "orange" | "red";
 
@@ -141,6 +145,7 @@ function severityForKind(kind: CitizenNotificationKind): NotificationSeverity {
       return "red";
     case "low-fuel":
     case "homeless":
+    case "housing-full":
     case "blocked-storage":
       return "orange";
     case "hungry":

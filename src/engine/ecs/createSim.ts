@@ -8,6 +8,7 @@ import {
 } from "../../runtime/buildings";
 import { calendarFromTick, type CalendarSnapshot, TICKS_PER_DAY } from "../../runtime/calendar";
 import {
+  BirthSystem,
   Carry,
   type CitizenNotification,
   type CitizenRenderSnapshot,
@@ -26,6 +27,12 @@ import {
   spawnCitizen,
   spawnInitialCitizens,
 } from "../../runtime/citizens";
+import {
+  createHouseholdRegistry,
+  GestationSystem,
+  type HouseholdSnapshot,
+  MarriageSystem,
+} from "../../runtime/households";
 import { createLooseItemRegistry, type LooseItemSnapshot } from "../../runtime/items";
 import { Work, WORK_STAGES } from "../../runtime/jobs";
 import {
@@ -114,6 +121,8 @@ export interface Sim {
   getBuildings(): BuildingSnapshot[];
   getBuilding(buildingId: number): BuildingSnapshot | null;
   getBuildingAtTile(tileX: number, tileY: number): BuildingSnapshot | null;
+  getHouseholds(): HouseholdSnapshot[];
+  getHousehold(householdId: number): HouseholdSnapshot | null;
   validateBuildingPlacement(input: BuildingPlacementInput): BuildingPlacementValidation;
   getJobs(): JobSnapshot[];
   getReservations(): ReservationSnapshot[];
@@ -170,6 +179,9 @@ export function createSim(options: SimOptions = {}): Sim {
         ? { height: options.height }
         : {}),
     ...(initialSnapshot ? { terrainCells: initialSnapshot.terrain } : {}),
+    ...(initialSnapshot?.runtime.rngDraws !== undefined
+      ? { rngDraws: initialSnapshot.runtime.rngDraws }
+      : {}),
   });
 
   const installed: InstalledCore = installCore();
@@ -179,6 +191,7 @@ export function createSim(options: SimOptions = {}): Sim {
   const resourceCatalog = createResourceCatalog(options.contentBundle);
   const buildingCatalog = createBuildingCatalog(options.contentBundle);
   const buildings = createBuildingRegistry(buildingCatalog);
+  const households = createHouseholdRegistry();
   const resourceNodes = createResourceNodeRegistry(world);
   const looseItems = createLooseItemRegistry();
   const stockpiles = createStockpileRegistry(world.terrain.width, world.terrain.height);
@@ -203,6 +216,7 @@ export function createSim(options: SimOptions = {}): Sim {
       looseItems,
       stockpiles,
       buildings,
+      households,
       jobs,
       reservations,
       buildingCatalog,
@@ -229,6 +243,37 @@ export function createSim(options: SimOptions = {}): Sim {
     getTemperatureC: temperatureAtTick,
   });
   needsSystem.updateOrder = PHASE_SECOND - 10;
+  const homeSystem = new HomeSystem({
+    buildings,
+    households,
+    pathfinding,
+    notifications,
+    getTick: () => tick,
+  });
+  homeSystem.updateOrder = PHASE_SECOND - 8;
+  const marriageSystem = new MarriageSystem({
+    buildings,
+    households,
+    notifications,
+    getTick: () => tick,
+  });
+  marriageSystem.updateOrder = PHASE_SECOND - 7;
+  const gestationSystem = new GestationSystem({
+    households,
+    notifications,
+    rng: world.rng,
+    getTick: () => tick,
+  });
+  gestationSystem.updateOrder = PHASE_SECOND - 5;
+  const birthSystem = new BirthSystem({
+    scene: installed.scene,
+    citizens,
+    buildings,
+    households,
+    notifications,
+    getTick: () => tick,
+  });
+  birthSystem.updateOrder = PHASE_SECOND - 4;
   const jobMarketSystem = new JobMarketSystem({
     jobs,
     reservations,
@@ -257,18 +302,14 @@ export function createSim(options: SimOptions = {}): Sim {
     notifications,
   });
   workSystem.updateOrder = PHASE_FOURTH - 5;
-  const homeSystem = new HomeSystem({
-    buildings,
-    pathfinding,
-    notifications,
-    getTick: () => tick,
-  });
-  homeSystem.updateOrder = PHASE_SECOND - 5;
 
   installed.scene.addSystem(pathfindingSystem);
   installed.scene.addSystem(new FirstPhaseSystem(trace));
   installed.scene.addSystem(needsSystem);
   installed.scene.addSystem(homeSystem);
+  installed.scene.addSystem(marriageSystem);
+  installed.scene.addSystem(gestationSystem);
+  installed.scene.addSystem(birthSystem);
   installed.scene.addSystem(new SecondPhaseSystem(trace));
   installed.scene.addSystem(jobMarketSystem);
   installed.scene.addSystem(new ThirdPhaseSystem(trace));
@@ -589,6 +630,12 @@ export function createSim(options: SimOptions = {}): Sim {
     getBuildingAtTile(tileX: number, tileY: number): BuildingSnapshot | null {
       return buildings.getAtTile(tileX, tileY);
     },
+    getHouseholds(): HouseholdSnapshot[] {
+      return households.all();
+    },
+    getHousehold(householdId: number): HouseholdSnapshot | null {
+      return households.get(householdId);
+    },
     validateBuildingPlacement(input: BuildingPlacementInput): BuildingPlacementValidation {
       return validateBuildingPlacement(input, {
         catalog: buildingCatalog,
@@ -629,6 +676,7 @@ export function createSim(options: SimOptions = {}): Sim {
       if (!validation.ok) return false;
       const building = buildings.create(input, world.costGrid);
       if (!building) return false;
+      if (building.capacity > 0) ensureBuildingHousehold(building, buildings, households);
       const definition = buildingCatalog.get(input.defId);
       const footprintCost =
         definition && buildingCatalog.isRoad(definition) ? COST_ROAD : COST_IMPASSABLE;
@@ -641,6 +689,8 @@ export function createSim(options: SimOptions = {}): Sim {
     commandDemolishBuilding(buildingId: number): boolean {
       const result = buildings.demolish(buildingId);
       if (!result) return false;
+      households.removeByBuildingId(buildingId);
+      clearDemolishedHomeAssignments(result.occupantIds, citizens, households);
       cancelConstructionJobs(buildingId, citizens, jobs, reservations, looseItems);
       for (const tile of result.footprintTiles) {
         world.costGrid.setCostForSyntheticEdit(
@@ -683,10 +733,12 @@ export function createSim(options: SimOptions = {}): Sim {
           looseItems.all(),
           sim.getStockpiles(),
           buildings.all(),
+          households.all(),
           citizenSnapshots,
           citizens,
           jobs.all(),
           reservations,
+          world.rng.drawCount(),
           tick,
           coldWarningEmitted,
           notifications,
@@ -702,6 +754,7 @@ export function createSim(options: SimOptions = {}): Sim {
       looseItems.clear();
       stockpiles.clear();
       buildings.clear();
+      households.clear();
       jobs.clear();
       reservations.clear();
       installed.dispose();
@@ -740,6 +793,7 @@ function restoreSimState(options: {
   readonly looseItems: ReturnType<typeof createLooseItemRegistry>;
   readonly stockpiles: ReturnType<typeof createStockpileRegistry>;
   readonly buildings: ReturnType<typeof createBuildingRegistry>;
+  readonly households: ReturnType<typeof createHouseholdRegistry>;
   readonly jobs: ReturnType<typeof createJobQueue>;
   readonly reservations: ReservationLedger;
   readonly buildingCatalog: ReturnType<typeof createBuildingCatalog>;
@@ -751,6 +805,8 @@ function restoreSimState(options: {
   options.looseItems.restore(runtime.looseItems);
   options.stockpiles.restore(runtime.stockpiles as readonly StockpileZoneSnapshot[]);
   options.buildings.restore(runtime.buildings as BuildingSnapshot[]);
+  options.households.restore(runtime.households as readonly HouseholdSnapshot[]);
+  wrapHomesIntoHouseholds(options.buildings, options.households, runtime.citizenHomes);
   restoreBuildingCosts(options.world, options.buildings.all(), options.buildingCatalog);
   options.jobs.restore(runtime.jobs as unknown as readonly JobSnapshot[]);
   options.reservations.restore(runtime.reservations);
@@ -777,6 +833,14 @@ function restoreSimState(options: {
     });
     spawned.identity.ageYears = identity?.ageYears ?? spawned.identity.ageYears;
     spawned.identity.lifeStage = (identity?.lifeStage ?? spawned.identity.lifeStage) as typeof spawned.identity.lifeStage;
+    spawned.identity.partnerId = identity?.partnerId ?? null;
+    spawned.identity.householdId = identity?.householdId ?? null;
+    spawned.identity.parentIds = restoreParentIds(identity?.parentIds);
+    spawned.identity.bornAt = identity?.bornAt ?? null;
+    spawned.identity.pregnant = identity?.pregnant ?? false;
+    spawned.identity.gestationStart = identity?.gestationStart ?? null;
+    spawned.identity.lastBirth = identity?.lastBirth ?? null;
+    spawned.identity.followCitizenId = identity?.followCitizenId ?? null;
     spawned.position.tileX = citizen.tileX;
     spawned.position.tileY = citizen.tileY;
     spawned.movement.prevTileX = citizen.prevTileX;
@@ -796,6 +860,7 @@ function restoreSimState(options: {
     if (needs) {
       spawned.needs.hunger = needs.hunger;
       spawned.needs.cold = needs.cold;
+      spawned.needs.hungerAccumulator = needs.hungerAccumulator ?? 0;
     }
 
     const carry = carryByCitizen.get(citizen.id);
@@ -818,8 +883,15 @@ function restoreSimState(options: {
     const home = homeByCitizen.get(citizen.id);
     if (home) {
       spawned.home.homeId = home.homeId;
+      spawned.home.householdId =
+        home.householdId ??
+        (home.homeId === null ? null : options.buildings.get(home.homeId)?.householdId ?? null);
       spawned.home.atHome = home.atHome;
       spawned.home.homelessWarningDay = home.homelessWarningDay ?? spawned.home.homelessWarningDay;
+      spawned.identity.householdId = spawned.home.householdId;
+      if (spawned.home.householdId !== null) {
+        options.households.addMember(spawned.home.householdId, spawned.identity.citizenId);
+      }
     }
   }
 }
@@ -864,6 +936,72 @@ function restoreBuildingCosts(
 
 function restoreWorkStage(stage: string): Work["stage"] {
   return WORK_STAGES.includes(stage as Work["stage"]) ? (stage as Work["stage"]) : "idle";
+}
+
+function restoreParentIds(value: readonly number[] | null | undefined): [number, number] | null {
+  if (!value || value.length < 2) return null;
+  const left = value[0] ?? 0;
+  const right = value[1] ?? 0;
+  if (left <= 0 || right <= 0) return null;
+  return [left >>> 0, right >>> 0];
+}
+
+function ensureBuildingHousehold(
+  building: BuildingSnapshot,
+  buildings: ReturnType<typeof createBuildingRegistry>,
+  households: ReturnType<typeof createHouseholdRegistry>,
+): HouseholdSnapshot | null {
+  if (building.capacity <= 0) return null;
+  const household = households.ensureForBuilding(building.id, building.householdId);
+  if (building.householdId !== household.id) buildings.setHouseholdId(building.id, household.id);
+  for (const citizenId of building.occupantIds) households.addMember(household.id, citizenId);
+  const refreshed = households.get(household.id) ?? household;
+  buildings.setOvercrowded(building.id, refreshed.memberIds.length > building.capacity);
+  return refreshed;
+}
+
+function wrapHomesIntoHouseholds(
+  buildings: ReturnType<typeof createBuildingRegistry>,
+  households: ReturnType<typeof createHouseholdRegistry>,
+  citizenHomes: SnapshotRuntimeState["citizenHomes"],
+): void {
+  const homesByBuildingId = new Map<number, number[]>();
+  for (const home of citizenHomes) {
+    if (home.homeId === null) continue;
+    const members = homesByBuildingId.get(home.homeId) ?? [];
+    members.push(home.citizenId);
+    homesByBuildingId.set(home.homeId, members);
+  }
+
+  for (const building of buildings.all()) {
+    if (building.capacity <= 0) continue;
+    const household = ensureBuildingHousehold(building, buildings, households);
+    if (!household) continue;
+    for (const citizenId of homesByBuildingId.get(building.id) ?? []) households.addMember(household.id, citizenId);
+    const refreshed = households.get(household.id);
+    buildings.setOvercrowded(building.id, (refreshed?.memberIds.length ?? 0) > building.capacity);
+  }
+}
+
+function clearDemolishedHomeAssignments(
+  occupantIds: readonly number[],
+  citizens: ReturnType<typeof createCitizenRegistry>,
+  households: ReturnType<typeof createHouseholdRegistry>,
+): void {
+  for (const citizenId of occupantIds) {
+    const entity = citizens.getEntity(citizenId);
+    const home = entity?.getComponent(Home);
+    const identity = entity?.getComponent(Identity);
+    if (home?.householdId !== null && home?.householdId !== undefined) {
+      households.removeMember(home.householdId, citizenId);
+    }
+    if (home) {
+      home.homeId = null;
+      home.householdId = null;
+      home.atHome = false;
+    }
+    if (identity) identity.householdId = null;
+  }
 }
 
 function rectWalkable(world: World, x: number, y: number, w: number, h: number): boolean {
@@ -970,10 +1108,12 @@ function runtimeSnapshot(
   looseItems: readonly LooseItemSnapshot[],
   stockpiles: readonly StockpileZoneSnapshot[],
   buildings: readonly BuildingSnapshot[],
+  households: readonly HouseholdSnapshot[],
   citizens: readonly CitizenRenderSnapshot[],
   citizenRegistry: ReturnType<typeof createCitizenRegistry>,
   jobs: readonly JobSnapshot[],
   reservations: ReservationLedger,
+  rngDraws: number,
   tick: number,
   coldWarningEmitted: boolean,
   notifications: NotificationCenter,
@@ -986,26 +1126,60 @@ function runtimeSnapshot(
     looseItems,
     stockpiles,
     buildings,
+    households,
+    rngDraws,
     citizenHomes: citizenIds
       .map((citizenId) => {
         const home = citizenRegistry.getEntity(citizenId)?.getComponent(Home);
         return {
           citizenId,
           homeId: home?.homeId ?? null,
+          householdId: home?.householdId ?? null,
           atHome: home?.atHome ?? false,
           homelessWarningDay: home?.homelessWarningDay ?? -1,
         };
       })
       .sort((left, right) => left.citizenId - right.citizenId),
     citizenNeeds: citizens
-      .map((citizen) => ({ citizenId: citizen.id, hunger: citizen.hunger, cold: citizen.cold }))
+      .map((citizen) => ({
+        citizenId: citizen.id,
+        hunger: citizen.hunger,
+        cold: citizen.cold,
+        hungerAccumulator: citizen.hungerAccumulator,
+      }))
       .sort((left, right) => left.citizenId - right.citizenId),
     citizenIdentities: citizenIds
       .map((citizenId) => {
         const identity = citizenRegistry.getEntity(citizenId)?.getComponent(Identity);
         return identity
-          ? { citizenId, name: identity.name, ageYears: identity.ageYears, lifeStage: identity.lifeStage }
-          : { citizenId, name: "Citizen " + citizenId, ageYears: 2, lifeStage: "child" };
+          ? {
+              citizenId,
+              name: identity.name,
+              ageYears: identity.ageYears,
+              lifeStage: identity.lifeStage,
+              partnerId: identity.partnerId,
+              householdId: identity.householdId,
+              parentIds: identity.parentIds,
+              bornAt: identity.bornAt,
+              pregnant: identity.pregnant,
+              gestationStart: identity.gestationStart,
+              lastBirth: identity.lastBirth,
+              followCitizenId: identity.followCitizenId,
+            }
+          : {
+              citizenId,
+              name: "Citizen " + citizenId,
+              ageYears: 2,
+              lifeStage: "child",
+              partnerId: null,
+              householdId: null,
+              parentIds: null,
+              bornAt: null,
+              pregnant: false,
+              gestationStart: null,
+              lastBirth: null,
+              followCitizenId: null,
+            };
       })
       .sort((left, right) => left.citizenId - right.citizenId),
     citizenCarry: citizenIds

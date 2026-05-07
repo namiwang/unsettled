@@ -50,6 +50,7 @@ export interface WorldOptions {
   width?: number;
   height?: number;
   terrainCells?: Uint8Array;
+  rngDraws?: number;
 }
 
 export interface World {
@@ -69,6 +70,7 @@ export function createWorld(opts: WorldOptions): World {
   const terrain = opts.terrainCells
     ? new Terrain({ width, height }, new Uint8Array(opts.terrainCells))
     : generateTerrain(rng, { width, height });
+  if (opts.terrainCells && opts.rngDraws !== undefined) rng.advance(opts.rngDraws);
   const costGrid = createCostGrid(terrain);
   const spatial = createSpatial<unknown>();
   return { seed: opts.seed, rng, terrain, costGrid, spatial };

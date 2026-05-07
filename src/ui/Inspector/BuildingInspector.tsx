@@ -55,6 +55,12 @@ export function BuildingInspector({ runtime, buildingId, onClose }: BuildingInsp
 
   if (buildingId === null || !building) return null;
   const needsConfirmation = building.state !== "built";
+  const household = building.householdId === null ? null : runtime?.sim.getHousehold(building.householdId) ?? null;
+  const householdMembers = household
+    ? household.memberIds
+        .map((memberId) => runtime?.sim.getCitizen(memberId))
+        .filter((citizen): citizen is NonNullable<ReturnType<SimRuntime["sim"]["getCitizen"]>> => citizen !== null && citizen !== undefined)
+    : [];
 
   return (
     <aside className="building-inspector" aria-label="building inspector">
@@ -77,8 +83,18 @@ export function BuildingInspector({ runtime, buildingId, onClose }: BuildingInsp
         </dd>
         <dt>Capacity</dt>
         <dd>
-          {building.occupants}/{building.capacity}
+          {building.occupants}/{building.capacity}{building.overcrowded ? " · overcrowded" : ""}
         </dd>
+        {household && (
+          <>
+            <dt>Household</dt>
+            <dd>#{household.id}</dd>
+            <dt>Members</dt>
+            <dd>{householdMembersText(householdMembers)}</dd>
+            <dt>House stash</dt>
+            <dd>{householdInventoryText(household)}</dd>
+          </>
+        )}
         {building.workerCapacity > 0 && (
           <>
             <dt>Workers</dt>
@@ -179,6 +195,23 @@ export function BuildingInspector({ runtime, buildingId, onClose }: BuildingInsp
 function readBuilding(runtime: SimRuntime | null, buildingId: number | null): BuildingSnapshot | null {
   if (!runtime || buildingId === null) return null;
   return runtime.sim.getBuilding(buildingId);
+}
+
+type HouseholdDetails = NonNullable<ReturnType<SimRuntime["sim"]["getHousehold"]>>;
+type CitizenDetails = NonNullable<ReturnType<SimRuntime["sim"]["getCitizen"]>>;
+
+function householdMembersText(members: readonly CitizenDetails[]): string {
+  if (members.length === 0) return "none";
+  return members
+    .map((member) => member.name + (member.pregnant ? " (expecting)" : ""))
+    .join(" · ");
+}
+
+function householdInventoryText(household: HouseholdDetails): string {
+  if (household.inventory.length === 0) return "empty";
+  return household.inventory
+    .map((line) => line.resourceId.replace("resource.", "") + " " + line.count)
+    .join(" · ");
 }
 
 function inventoryText(building: BuildingSnapshot): string {

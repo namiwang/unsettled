@@ -21,11 +21,13 @@ export const COLD_UPDATE_TICKS = 30;
 export class Needs extends Component {
   hunger: number;
   cold: number;
+  hungerAccumulator: number;
 
-  constructor(hunger = 17, cold = 0) {
+  constructor(hunger = 17, cold = 0, hungerAccumulator = 0) {
     super();
     this.hunger = clampHunger(hunger);
     this.cold = clampCold(cold);
+    this.hungerAccumulator = Math.max(0, Math.trunc(hungerAccumulator));
   }
 
   addHunger(amount: number): void {
@@ -88,7 +90,7 @@ export class NeedsSystem extends EntitySystem {
         continue;
       }
       const previous = needs.hunger;
-      needs.addHunger(1);
+      addHungerForLifeStage(identity, needs);
       if (previous < HUNGRY_THRESHOLD && needs.hunger >= HUNGRY_THRESHOLD) {
         this.notifications.emit({
           kind: "hungry",
@@ -162,4 +164,13 @@ function clampHunger(value: number): number {
 function clampCold(value: number): number {
   if (!Number.isFinite(value)) return 0;
   return Math.min(COLD_MAX, Math.max(0, Math.trunc(value)));
+}
+
+function addHungerForLifeStage(identity: Identity, needs: Needs): void {
+  if (identity.lifeStage === "child") {
+    needs.hungerAccumulator += 1;
+    if (needs.hungerAccumulator < 2) return;
+    needs.hungerAccumulator -= 2;
+  }
+  needs.addHunger(1);
 }

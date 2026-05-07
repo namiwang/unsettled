@@ -12,8 +12,17 @@ export interface CitizenRenderSnapshot extends SnapshotCitizen {
   readonly name: string;
   readonly ageYears: number;
   readonly lifeStage: LifeStage;
+  readonly partnerId: number | null;
+  readonly householdId: number | null;
+  readonly parentIds: readonly [number, number] | null;
+  readonly bornAt: number | null;
+  readonly pregnant: boolean;
+  readonly gestationStart: number | null;
+  readonly lastBirth: number | null;
+  readonly followCitizenId: number | null;
   readonly hunger: number;
   readonly cold: number;
+  readonly hungerAccumulator: number;
   readonly carryResourceId: string | null;
   readonly carryCount: number;
   readonly currentJobId: number | null;
@@ -35,6 +44,14 @@ export function citizenSnapshotFromEntity(entity: Entity): CitizenRenderSnapshot
     name: identity.name,
     ageYears: identity.ageYears,
     lifeStage: identity.lifeStage,
+    partnerId: identity.partnerId,
+    householdId: home.householdId ?? identity.householdId,
+    parentIds: identity.parentIds ? ([...identity.parentIds] as [number, number]) : null,
+    bornAt: identity.bornAt,
+    pregnant: identity.pregnant,
+    gestationStart: identity.gestationStart,
+    lastBirth: identity.lastBirth,
+    followCitizenId: identity.followCitizenId,
     tileX: position.tileX,
     tileY: position.tileY,
     prevTileX: movement.prevTileX,
@@ -49,6 +66,7 @@ export function citizenSnapshotFromEntity(entity: Entity): CitizenRenderSnapshot
     path: movement.path,
     hunger: needs.hunger,
     cold: needs.cold,
+    hungerAccumulator: needs.hungerAccumulator,
     carryResourceId: carry.resourceId,
     carryCount: carry.count,
     currentJobId: work.currentJobId,

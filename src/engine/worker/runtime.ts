@@ -5,6 +5,7 @@ import type {
 } from "../../runtime/buildings";
 import type { CalendarSnapshot } from "../../runtime/calendar";
 import type { CitizenNotification, CitizenRenderSnapshot } from "../../runtime/citizens";
+import type { HouseholdSnapshot } from "../../runtime/households";
 import type { LooseItemSnapshot } from "../../runtime/items";
 import type { JobSnapshot } from "../../runtime/jobs";
 import type { PathfindingDiagnostics } from "../../runtime/pathfinding";
@@ -73,6 +74,8 @@ export interface SimRuntimeProjection {
   getBuildings(): readonly BuildingSnapshot[];
   getBuilding(buildingId: number): BuildingSnapshot | null;
   getBuildingAtTile(tileX: number, tileY: number): BuildingSnapshot | null;
+  getHouseholds(): readonly HouseholdSnapshot[];
+  getHousehold(householdId: number): HouseholdSnapshot | null;
   validateBuildingPlacement(input: BuildingPlacementInput): BuildingPlacementValidation;
   getJobs(): readonly JobSnapshot[];
   commandEnqueueChop(nodeId: number): boolean;

@@ -27,6 +27,7 @@ export const WARNING_KINDS = [
   "idle-workers",
   "blocked-storage",
   "no-fuel",
+  "housing-full",
 ] as const;
 export type WarningKind = (typeof WARNING_KINDS)[number];
 
@@ -37,6 +38,9 @@ export const EVENT_KINDS = [
   "citizen-spawned",
   "citizen-died",
   "sapling-matured",
+  "wedding",
+  "pregnancy",
+  "birth",
 ] as const;
 export type SurvivalEventKind = (typeof EVENT_KINDS)[number];
 

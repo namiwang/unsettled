@@ -566,6 +566,7 @@ export class JobMarketSystem extends EntitySystem {
       const home = entity.getComponent(Home);
       const work = entity.getComponent(Work);
       if (!identity || identity.lifeStage === "dead" || !movement || !carry || !work) continue;
+      if (identity.lifeStage === "child") continue;
       if (work.currentJobId !== null || movement.state !== "idle") continue;
       if (home?.homeId !== null && isNightTick(this.getTick())) continue;
 

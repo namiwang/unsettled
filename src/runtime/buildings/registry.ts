@@ -60,6 +60,8 @@ export interface BuildingSnapshot {
   readonly capacity: number;
   readonly occupants: number;
   readonly occupantIds: readonly number[];
+  readonly householdId: number | null;
+  readonly overcrowded: boolean;
   readonly workerCapacity: number;
   readonly assignedWorkers: number;
   readonly internalInventory: readonly BuildingInventorySnapshot[];
@@ -138,6 +140,8 @@ interface MutableBuilding {
   laborRequired: number;
   capacity: number;
   occupantIds: number[];
+  householdId: number | null;
+  overcrowded: boolean;
   workerCapacity: number;
   assignedWorkers: number;
   internalInventory: MutableBuildingInventoryLine[];
@@ -183,6 +187,8 @@ export class BuildingRegistry {
       laborRequired: this.catalog.laborTime(definition),
       capacity: this.catalog.capacity(definition),
       occupantIds: [],
+      householdId: null,
+      overcrowded: false,
       workerCapacity: this.catalog.workerCapacity(definition),
       assignedWorkers: Math.min(
         this.catalog.workerCapacity(definition),
@@ -251,6 +257,8 @@ export class BuildingRegistry {
         laborRequired: snapshot.laborRequired,
         capacity: snapshot.capacity,
         occupantIds: [...snapshot.occupantIds].sort((left, right) => left - right),
+        householdId: snapshot.householdId ?? null,
+        overcrowded: snapshot.overcrowded ?? false,
         workerCapacity: snapshot.workerCapacity ?? this.catalog.workerCapacity(definition),
         assignedWorkers: Math.min(
           snapshot.assignedWorkers ?? definition.work?.default ?? 0,
@@ -387,13 +395,14 @@ export class BuildingRegistry {
     return snapshotBuilding(building);
   }
 
-  assignOccupant(buildingId: number, citizenId: number): boolean {
+  assignOccupant(buildingId: number, citizenId: number, allowOverCapacity = false): boolean {
     const building = this.buildingsById.get(buildingId);
     if (!building || building.state !== "built" || building.capacity <= 0) return false;
     if (building.occupantIds.includes(citizenId)) return true;
-    if (building.occupantIds.length >= building.capacity) return false;
+    if (!allowOverCapacity && building.occupantIds.length >= building.capacity) return false;
     building.occupantIds.push(citizenId);
     building.occupantIds.sort((left, right) => left - right);
+    building.overcrowded = building.occupantIds.length > building.capacity;
     return true;
   }
 
@@ -401,6 +410,19 @@ export class BuildingRegistry {
     const building = this.buildingsById.get(buildingId);
     if (!building) return;
     building.occupantIds = building.occupantIds.filter((occupantId) => occupantId !== citizenId);
+    building.overcrowded = building.occupantIds.length > building.capacity;
+  }
+
+  setHouseholdId(buildingId: number, householdId: number | null): void {
+    const building = this.buildingsById.get(buildingId);
+    if (!building) return;
+    building.householdId = householdId;
+  }
+
+  setOvercrowded(buildingId: number, overcrowded: boolean): void {
+    const building = this.buildingsById.get(buildingId);
+    if (!building) return;
+    building.overcrowded = overcrowded;
   }
 
   firstAvailableHome(): BuildingSnapshot | null {
@@ -813,6 +835,8 @@ function snapshotBuilding(building: MutableBuilding): BuildingSnapshot {
     capacity: building.capacity,
     occupants: building.occupantIds.length,
     occupantIds: [...building.occupantIds],
+    householdId: building.householdId,
+    overcrowded: building.overcrowded || building.occupantIds.length > building.capacity,
     workerCapacity: building.workerCapacity,
     assignedWorkers: building.assignedWorkers,
     internalInventory: normalizeInventory(building.internalInventory),

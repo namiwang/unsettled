@@ -30,7 +30,15 @@ export interface SerializedCitizen {
   readonly carryCount?: number;
   readonly currentJobId?: number | null;
   readonly homeId?: number | null;
+  readonly householdId?: number | null;
   readonly atHome?: boolean;
+  readonly partnerId?: number | null;
+  readonly parentIds?: readonly number[] | null;
+  readonly bornAt?: number | null;
+  readonly pregnant?: boolean;
+  readonly gestationStart?: number | null;
+  readonly lastBirth?: number | null;
+  readonly followCitizenId?: number | null;
 }
 
 export interface SerializedSaveBody {
@@ -46,6 +54,8 @@ export interface SerializedSaveBody {
   readonly looseItems: SnapshotRuntimeState["looseItems"];
   readonly zones: SnapshotRuntimeState["stockpiles"];
   readonly buildings: SnapshotRuntimeState["buildings"];
+  readonly households: SnapshotRuntimeState["households"];
+  readonly rngDraws: SnapshotRuntimeState["rngDraws"];
   readonly jobs: SnapshotRuntimeState["jobs"];
   readonly reservations: SnapshotRuntimeState["reservations"];
   readonly calendar: SnapshotRuntimeState["calendar"];
@@ -141,6 +151,8 @@ export function snapshotToSaveBody(state: SnapshotState): SerializedSaveBody {
     looseItems: [...runtime.looseItems].sort((left, right) => left.id - right.id),
     zones: [...runtime.stockpiles].sort((left, right) => left.id - right.id),
     buildings: [...runtime.buildings].sort(compareById),
+    households: [...runtime.households].sort(compareById),
+    rngDraws: runtime.rngDraws ?? 0,
     jobs: [...runtime.jobs].sort(compareById),
     reservations: [...runtime.reservations].sort((left, right) =>
       left.key.localeCompare(right.key),
@@ -189,7 +201,18 @@ function serializeCitizen(
       ? { carryResourceId: extra.carry.resourceId, carryCount: extra.carry.count }
       : {}),
     ...(extra.work ? { currentJobId: extra.work.currentJobId } : {}),
-    ...(extra.home ? { homeId: extra.home.homeId, atHome: extra.home.atHome } : {}),
+    ...(extra.home ? { homeId: extra.home.homeId, householdId: extra.home.householdId ?? null, atHome: extra.home.atHome } : {}),
+    ...(extra.identity
+      ? {
+          partnerId: extra.identity.partnerId ?? null,
+          parentIds: extra.identity.parentIds ?? null,
+          bornAt: extra.identity.bornAt ?? null,
+          pregnant: extra.identity.pregnant ?? false,
+          gestationStart: extra.identity.gestationStart ?? null,
+          lastBirth: extra.identity.lastBirth ?? null,
+          followCitizenId: extra.identity.followCitizenId ?? null,
+        }
+      : {}),
   };
 }
 

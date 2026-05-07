@@ -1,3 +1,4 @@
+export { BirthSystem, type BirthSystemOptions } from "./birth";
 export { Carry, Home } from "./components";
 export { HomeSystem, isNightTick, NIGHT_CYCLE_TICKS, NIGHT_TICKS } from "./home";
 export { Identity, LIFE_STAGES, type LifeStage } from "./identity";

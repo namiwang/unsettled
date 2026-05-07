@@ -103,6 +103,8 @@ export function saveBodyToSnapshot(
     looseItems: [...body.looseItems].sort((left, right) => left.id - right.id),
     stockpiles: [...body.zones].sort((left, right) => left.id - right.id),
     buildings: [...body.buildings].sort(compareById),
+    households: [...body.households].sort(compareById),
+    rngDraws: body.rngDraws ?? 0,
     citizenHomes: [...body.citizenHomes].sort((left, right) => left.citizenId - right.citizenId),
     citizenNeeds: [...body.citizenNeeds].sort((left, right) => left.citizenId - right.citizenId),
     citizenIdentities: [...body.citizenIdentities].sort(
@@ -140,6 +142,8 @@ function normalizeBody(body: SerializedSaveBody): SerializedSaveBody {
     looseItems: body.looseItems ?? [],
     zones: body.zones ?? [],
     buildings: body.buildings ?? [],
+    households: body.households ?? [],
+    rngDraws: body.rngDraws ?? 0,
     jobs: body.jobs ?? [],
     reservations: body.reservations ?? [],
     calendar: body.calendar ?? null,

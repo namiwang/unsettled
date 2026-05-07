@@ -5,6 +5,7 @@ import {
 } from "../../runtime/buildings";
 import { calendarFromTick, type CalendarSnapshot } from "../../runtime/calendar";
 import type { CitizenNotification, CitizenRenderSnapshot } from "../../runtime/citizens";
+import type { HouseholdSnapshot } from "../../runtime/households";
 import type { LooseItemSnapshot } from "../../runtime/items";
 import type { JobSnapshot } from "../../runtime/jobs";
 import type { PathfindingDiagnostics } from "../../runtime/pathfinding";
@@ -99,6 +100,7 @@ export class SimClient {
   private citizens: readonly CitizenRenderSnapshot[] = [];
   private buildingCatalog = createBuildingCatalog();
   private buildings: readonly BuildingSnapshot[] = [];
+  private households: readonly HouseholdSnapshot[] = [];
   private resourceNodes: readonly ResourceNodeSnapshot[] = [];
   private looseItems: readonly LooseItemSnapshot[] = [];
   private stockpiles: readonly StockpileZoneSnapshot[] = [];
@@ -258,6 +260,9 @@ export class SimClient {
         this.buildings.find((building) =>
           building.footprintTiles.some((tile) => tile.x === tileX && tile.y === tileY),
         ) ?? null,
+      getHouseholds: () => this.households,
+      getHousehold: (householdId) =>
+        this.households.find((household) => household.id === householdId) ?? null,
       validateBuildingPlacement: (input) =>
         validateBuildingPlacement(input, {
           catalog: this.buildingCatalog,
@@ -451,6 +456,7 @@ export class SimClient {
     this.looseItems = message.looseItems;
     this.stockpiles = message.stockpiles;
     this.buildings = message.buildings;
+    this.households = message.households;
     this.jobs = message.jobs;
     this.diagnostics = message.diagnostics;
     this.latestNotification = message.latestNotification;

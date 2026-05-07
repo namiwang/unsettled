@@ -72,6 +72,7 @@ describe("worker protocol", () => {
       looseItems: [],
       stockpiles: [],
       buildings: [],
+      households: [],
       jobs: [],
     });
     expect(report.type).toBe("tickReport");
