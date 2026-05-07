@@ -99,6 +99,45 @@ describe("content schemas", () => {
     expect(result.success).toBe(true);
   });
 
+  it("accepts a construction-ready timber cottage", () => {
+    const result = decodeForTest(BuildingDefSchema, {
+      id: "building.timber_cottage",
+      schemaVersion: 1,
+      contentVersion: "0.6.8",
+      name: "Timber Cottage",
+      footprint: {
+        w: 2,
+        h: 2,
+        tiles: [
+          [0, 0],
+          [1, 0],
+          [0, 1],
+          [1, 1],
+        ],
+        allowedTerrain: ["grass", "forest"],
+      },
+      build: { workRequired: 200, buildRequirement: [{ resource: "resource.log", count: 8 }] },
+      capacity: 4,
+      depth: 2,
+      decorationOffsets: [],
+      tags: ["housing"],
+    });
+    expect(result.success).toBe(true);
+  });
+
+  it("rejects invalid construction material counts", () => {
+    const result = decodeForTest(BuildingDefSchema, {
+      id: "building.bad_cottage",
+      schemaVersion: 1,
+      contentVersion: "0.6.8",
+      name: "Bad Cottage",
+      footprint: { w: 2, h: 2 },
+      build: { workRequired: 10, buildRequirement: [{ resource: "resource.log", count: 0 }] },
+    });
+    expect(result.success).toBe(false);
+    if (!result.success) expect(result.issues.some((issue) => issue.path.includes("count"))).toBe(true);
+  });
+
   it("rejects unknown top-level fields (strict)", () => {
     const result = decodeForTest(ProfessionDefSchema, {
       id: "profession.laborer",

@@ -46,6 +46,7 @@ describe("worker protocol", () => {
       resourceNodes: [],
       looseItems: [],
       stockpiles: [],
+      buildings: [],
       jobs: [],
     });
     expect(report.type).toBe("tickReport");
@@ -63,6 +64,30 @@ describe("worker protocol", () => {
       expect(parsed.msgId).toBe(9);
       expect(parsed.error).toContain("multiplier");
     }
+  });
+
+  it("parses Phase 2.2 place and demolish commands", () => {
+    const place = parseMainToWorkerMessage({
+      type: "applyInput",
+      msgId: 20,
+      input: { kind: "placeBuilding", defId: "building.timber_cottage", x: 4, y: 5, rotation: 90 },
+    });
+    expect(place.type).toBe("applyInput");
+
+    const demolish = parseMainToWorkerMessage({
+      type: "applyInput",
+      msgId: 21,
+      input: { kind: "demolishBuilding", buildingId: 3 },
+    });
+    expect(demolish.type).toBe("applyInput");
+
+    const invalid = tryParseMainToWorkerMessage({
+      type: "applyInput",
+      msgId: 22,
+      input: { kind: "placeBuilding", defId: "building.timber_cottage", x: 0, y: 0, rotation: 45 },
+    });
+    expect(invalid.ok).toBe(false);
+    if (!invalid.ok) expect(invalid.error).toContain("rotation");
   });
 
   it("parses Phase 2.1 stockpile commands and rejects invalid flags", () => {

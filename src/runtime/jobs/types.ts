@@ -1,4 +1,4 @@
-export const JOB_KINDS = ["chop", "haul", "gather", "eat"] as const;
+export const JOB_KINDS = ["chop", "haul", "gather", "eat", "buildHaul", "labor"] as const;
 export const JOB_STATUSES = ["pending", "claimed", "done", "failed"] as const;
 
 export type JobKind = (typeof JOB_KINDS)[number];
@@ -49,9 +49,38 @@ export interface EatJobSnapshot extends BaseJobSnapshot {
   readonly fromTileY: number;
 }
 
-export type JobSnapshot = ChopJobSnapshot | GatherJobSnapshot | HaulJobSnapshot | EatJobSnapshot;
+export interface BuildHaulJobSnapshot extends BaseJobSnapshot {
+  readonly kind: "buildHaul";
+  readonly buildingId: number;
+  readonly reservationId: number;
+  readonly zoneId: number;
+  readonly slotIndex: number;
+  readonly resourceId: string;
+  readonly fromTileX: number;
+  readonly fromTileY: number;
+  readonly toTileX: number;
+  readonly toTileY: number;
+}
+
+export interface LaborJobSnapshot extends BaseJobSnapshot {
+  readonly kind: "labor";
+  readonly buildingId: number;
+  readonly laborSlot: number;
+  readonly workTileX: number;
+  readonly workTileY: number;
+}
+
+export type JobSnapshot =
+  | ChopJobSnapshot
+  | GatherJobSnapshot
+  | HaulJobSnapshot
+  | EatJobSnapshot
+  | BuildHaulJobSnapshot
+  | LaborJobSnapshot;
 export type PendingJobInput =
   | Omit<ChopJobSnapshot, "id" | "status" | "claimedBy">
   | Omit<GatherJobSnapshot, "id" | "status" | "claimedBy">
   | Omit<HaulJobSnapshot, "id" | "status" | "claimedBy">
-  | Omit<EatJobSnapshot, "id" | "status" | "claimedBy">;
+  | Omit<EatJobSnapshot, "id" | "status" | "claimedBy">
+  | Omit<BuildHaulJobSnapshot, "id" | "status" | "claimedBy">
+  | Omit<LaborJobSnapshot, "id" | "status" | "claimedBy">;

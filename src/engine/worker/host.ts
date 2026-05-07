@@ -269,6 +269,7 @@ export function createSimWorkerHost(options: SimWorkerHostOptions): SimWorkerHos
       resourceNodes: sim.getResourceNodes(),
       looseItems: sim.getLooseItems(),
       stockpiles: sim.getStockpiles(),
+      buildings: sim.getBuildings(),
       jobs: sim.getJobs(),
       diagnostics: sim.getPathfindingDiagnostics(),
       latestNotification: sim.getLatestNotification(),

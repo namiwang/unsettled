@@ -30,6 +30,7 @@ const U16Schema = Schema.Number.pipe(
   Schema.nonNegative(),
   Schema.lessThanOrEqualTo(0xffff),
 );
+const RotationSchema = Schema.Literal(0, 90, 180, 270);
 const U8Schema = Schema.Number.pipe(
   Schema.int(),
   Schema.nonNegative(),
@@ -79,6 +80,17 @@ const SetStockpileFlagsInputSchema = Schema.Struct({
   zoneId: U32Schema,
   acceptFlags: Schema.Array(RawMaterialFlagSchema),
 });
+const PlaceBuildingInputSchema = Schema.Struct({
+  kind: Schema.Literal("placeBuilding"),
+  defId: Schema.String,
+  x: U32Schema,
+  y: U32Schema,
+  rotation: RotationSchema,
+});
+const DemolishBuildingInputSchema = Schema.Struct({
+  kind: Schema.Literal("demolishBuilding"),
+  buildingId: U32Schema,
+});
 
 export const SimInputSchema = Schema.Union(
   GotoInputSchema,
@@ -87,6 +99,8 @@ export const SimInputSchema = Schema.Union(
   CreateStockpileInputSchema,
   DeleteStockpileInputSchema,
   SetStockpileFlagsInputSchema,
+  PlaceBuildingInputSchema,
+  DemolishBuildingInputSchema,
 );
 export type SimInput = typeof SimInputSchema.Type;
 
@@ -177,6 +191,8 @@ const CitizenSnapshotSchema = Schema.Struct({
   carryResourceId: Schema.NullOr(Schema.String),
   carryCount: U8Schema,
   currentJobId: Schema.NullOr(U32Schema),
+  homeId: Schema.NullOr(U32Schema),
+  atHome: Schema.Boolean,
 });
 
 
@@ -261,12 +277,85 @@ const EatJobSnapshotSchema = Schema.Struct({
   fromTileX: U16Schema,
   fromTileY: U16Schema,
 });
+const BuildHaulJobSnapshotSchema = Schema.Struct({
+  ...BaseJobFields,
+  kind: Schema.Literal("buildHaul"),
+  buildingId: U32Schema,
+  reservationId: U32Schema,
+  zoneId: U32Schema,
+  slotIndex: U16Schema,
+  resourceId: Schema.String,
+  fromTileX: U16Schema,
+  fromTileY: U16Schema,
+  toTileX: U16Schema,
+  toTileY: U16Schema,
+});
+const LaborJobSnapshotSchema = Schema.Struct({
+  ...BaseJobFields,
+  kind: Schema.Literal("labor"),
+  buildingId: U32Schema,
+  laborSlot: U8Schema,
+  workTileX: U16Schema,
+  workTileY: U16Schema,
+});
 const JobSnapshotSchema = Schema.Union(
   ChopJobSnapshotSchema,
   GatherJobSnapshotSchema,
   HaulJobSnapshotSchema,
   EatJobSnapshotSchema,
+  BuildHaulJobSnapshotSchema,
+  LaborJobSnapshotSchema,
 );
+
+const BuildingFootprintTileSchema = Schema.Struct({
+  x: U16Schema,
+  y: U16Schema,
+});
+const BuildingCostSnapshotSchema = Schema.Struct({
+  resourceId: Schema.String,
+  required: U16Schema,
+  delivered: U16Schema,
+  reserved: U16Schema,
+  missing: U16Schema,
+});
+const BuildingMaterialReservationSnapshotSchema = Schema.Struct({
+  id: U32Schema,
+  buildingId: U32Schema,
+  resourceId: Schema.String,
+  sourceZoneId: U32Schema,
+  sourceSlotIndex: U16Schema,
+  sourceTileX: U16Schema,
+  sourceTileY: U16Schema,
+  status: Schema.Literal("reserved", "carried", "delivered"),
+});
+const BuildingSnapshotSchema = Schema.Struct({
+  id: U32Schema,
+  defId: Schema.String,
+  name: Schema.String,
+  x: U16Schema,
+  y: U16Schema,
+  rotation: RotationSchema,
+  w: U16Schema,
+  h: U16Schema,
+  state: Schema.Literal(
+    "blueprint",
+    "under-construction-25",
+    "under-construction-50",
+    "under-construction-75",
+    "built",
+  ),
+  progress: U8Schema,
+  laborDone: U32Schema,
+  laborRequired: U32Schema,
+  capacity: U16Schema,
+  occupants: U16Schema,
+  occupantIds: Schema.Array(U32Schema),
+  deliveryTileX: U16Schema,
+  deliveryTileY: U16Schema,
+  footprintTiles: Schema.Array(BuildingFootprintTileSchema),
+  buildCost: Schema.Array(BuildingCostSnapshotSchema),
+  reservations: Schema.Array(BuildingMaterialReservationSnapshotSchema),
+});
 
 const PathfindingDiagnosticsSchema = Schema.Struct({
   pathRequests: U32Schema,
@@ -282,7 +371,7 @@ const PathfindingDiagnosticsSchema = Schema.Struct({
 const NotificationSchema = Schema.Struct({
   tick: U32Schema,
   citizenId: U32Schema,
-  kind: Schema.Literal("agent-stuck", "path-failed", "hungry", "starving"),
+  kind: Schema.Literal("agent-stuck", "path-failed", "hungry", "starving", "homeless"),
   message: Schema.String,
 });
 
@@ -309,6 +398,7 @@ const TickReportMessageSchema = Schema.Struct({
   resourceNodes: Schema.Array(ResourceNodeSnapshotSchema),
   looseItems: Schema.Array(LooseItemSnapshotSchema),
   stockpiles: Schema.Array(StockpileZoneSnapshotSchema),
+  buildings: Schema.Array(BuildingSnapshotSchema),
   jobs: Schema.Array(JobSnapshotSchema),
   diagnostics: PathfindingDiagnosticsSchema,
   latestNotification: Schema.NullOr(NotificationSchema),

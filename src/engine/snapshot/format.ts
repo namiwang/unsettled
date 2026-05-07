@@ -80,6 +80,12 @@ export interface SnapshotRuntimeState {
     readonly occupancy: number;
     readonly slots: readonly { readonly resourceId: string | null; readonly count: number }[];
   }[];
+  readonly buildings: readonly unknown[];
+  readonly citizenHomes: readonly {
+    readonly citizenId: number;
+    readonly homeId: number | null;
+    readonly atHome: boolean;
+  }[];
   readonly jobs: readonly Record<string, unknown>[];
   readonly reservations: readonly { readonly key: string; readonly ownerJobId: number }[];
 }
@@ -88,6 +94,8 @@ export const EMPTY_RUNTIME_STATE: SnapshotRuntimeState = {
   resourceNodes: [],
   looseItems: [],
   stockpiles: [],
+  buildings: [],
+  citizenHomes: [],
   jobs: [],
   reservations: [],
 };

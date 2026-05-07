@@ -2,7 +2,7 @@ import type { Entity } from "@esengine/ecs-framework";
 
 import type { SnapshotCitizen } from "../../engine/snapshot";
 import { Work } from "../jobs/work";
-import { Carry } from "./components";
+import { Carry, Home } from "./components";
 import { Identity } from "./identity";
 import { Movement } from "./movement";
 import { Needs } from "./needs";
@@ -15,6 +15,8 @@ export interface CitizenRenderSnapshot extends SnapshotCitizen {
   readonly carryResourceId: string | null;
   readonly carryCount: number;
   readonly currentJobId: number | null;
+  readonly homeId: number | null;
+  readonly atHome: boolean;
 }
 
 export function citizenSnapshotFromEntity(entity: Entity): CitizenRenderSnapshot | null {
@@ -24,7 +26,8 @@ export function citizenSnapshotFromEntity(entity: Entity): CitizenRenderSnapshot
   const needs = entity.getComponent(Needs);
   const carry = entity.getComponent(Carry);
   const work = entity.getComponent(Work);
-  if (!identity || !position || !movement || !needs || !carry || !work) return null;
+  const home = entity.getComponent(Home);
+  if (!identity || !position || !movement || !needs || !carry || !work || !home) return null;
   return {
     id: identity.citizenId,
     name: identity.name,
@@ -45,6 +48,8 @@ export function citizenSnapshotFromEntity(entity: Entity): CitizenRenderSnapshot
     carryResourceId: carry.resourceId,
     carryCount: carry.count,
     currentJobId: work.currentJobId,
+    homeId: home.homeId,
+    atHome: home.atHome,
   };
 }
 

@@ -1,3 +1,4 @@
+import type { BuildingPlacementInput, BuildingPlacementValidation, BuildingSnapshot } from "../../runtime/buildings";
 import type { CitizenNotification, CitizenRenderSnapshot } from "../../runtime/citizens";
 import type { LooseItemSnapshot } from "../../runtime/items";
 import type { JobSnapshot } from "../../runtime/jobs";
@@ -60,12 +61,18 @@ export interface SimRuntimeProjection {
   getLooseItemsAtTile(tileX: number, tileY: number): readonly LooseItemSnapshot[];
   getStockpiles(): readonly StockpileZoneSnapshot[];
   getStockpileAtTile(tileX: number, tileY: number): StockpileZoneSnapshot | null;
+  getBuildings(): readonly BuildingSnapshot[];
+  getBuilding(buildingId: number): BuildingSnapshot | null;
+  getBuildingAtTile(tileX: number, tileY: number): BuildingSnapshot | null;
+  validateBuildingPlacement(input: BuildingPlacementInput): BuildingPlacementValidation;
   getJobs(): readonly JobSnapshot[];
   commandEnqueueChop(nodeId: number): boolean;
   commandEnqueueGather(nodeId: number): boolean;
   commandCreateStockpile(input: StockpileCreateInput): boolean;
   commandDeleteStockpile(zoneId: number): boolean;
   commandSetStockpileFlags(zoneId: number, acceptFlags: readonly RawMaterialFlag[]): boolean;
+  commandPlaceBuilding(input: BuildingPlacementInput): boolean;
+  commandDemolishBuilding(buildingId: number): boolean;
   commandGoto(citizenId: number, target: { readonly x: number; readonly y: number }): boolean;
   commandGotoMany(
     citizenIds: readonly number[],

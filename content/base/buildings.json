@@ -1,1 +1,47 @@
-[]
+[
+  {
+    "id": "building.timber_cottage",
+    "schemaVersion": 1,
+    "contentVersion": "0.6.8",
+    "name": "Timber Cottage",
+    "footprint": {
+      "w": 2,
+      "h": 2,
+      "tiles": [
+        [0, 0],
+        [1, 0],
+        [0, 1],
+        [1, 1]
+      ],
+      "allowedTerrain": ["grass", "forest"]
+    },
+    "build": {
+      "workRequired": 200,
+      "buildRequirement": [{ "resource": "resource.log", "count": 8 }]
+    },
+    "capacity": 4,
+    "depth": 2,
+    "decorationOffsets": [],
+    "tags": ["housing"]
+  },
+  {
+    "id": "building.dirt_road",
+    "schemaVersion": 1,
+    "contentVersion": "0.6.8",
+    "name": "Dirt Road",
+    "footprint": {
+      "w": 1,
+      "h": 1,
+      "tiles": [[0, 0]],
+      "allowedTerrain": ["grass", "forest"]
+    },
+    "build": {
+      "workRequired": 0,
+      "buildRequirement": []
+    },
+    "capacity": 0,
+    "depth": 0,
+    "decorationOffsets": [],
+    "tags": ["infrastructure", "road"]
+  }
+]

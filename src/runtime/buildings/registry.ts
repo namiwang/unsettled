@@ -1,0 +1,509 @@
+import type { BuildingDef } from "../../engine/content/schema";
+import type { LooseItemRegistry } from "../items";
+import type { ResourceCatalog } from "../resources";
+import type { CostGrid } from "../world";
+import type { StockpileRegistry, StockpileZoneSnapshot } from "../zones";
+import { slotTile } from "../zones";
+import type { BuildingCatalog, BuildingCostLine, BuildingRotation } from "./catalog";
+import { type BuildingState,constructionStateForProgress } from "./lifecycle";
+import type { BuildingPlacementInput } from "./validation";
+import { findDeliveryTile, placementFootprintTiles } from "./validation";
+
+export const BUILDING_RESERVATION_STATUSES = ["reserved", "carried", "delivered"] as const;
+export type BuildingReservationStatus = (typeof BUILDING_RESERVATION_STATUSES)[number];
+
+export interface BuildingFootprintTile {
+  readonly x: number;
+  readonly y: number;
+}
+
+export interface BuildingCostSnapshot {
+  readonly resourceId: string;
+  readonly required: number;
+  readonly delivered: number;
+  readonly reserved: number;
+  readonly missing: number;
+}
+
+export interface BuildingMaterialReservationSnapshot {
+  readonly id: number;
+  readonly buildingId: number;
+  readonly resourceId: string;
+  readonly sourceZoneId: number;
+  readonly sourceSlotIndex: number;
+  readonly sourceTileX: number;
+  readonly sourceTileY: number;
+  readonly status: BuildingReservationStatus;
+}
+
+export interface BuildingSnapshot {
+  readonly id: number;
+  readonly defId: string;
+  readonly name: string;
+  readonly x: number;
+  readonly y: number;
+  readonly rotation: BuildingRotation;
+  readonly w: number;
+  readonly h: number;
+  readonly state: BuildingState;
+  readonly progress: number;
+  readonly laborDone: number;
+  readonly laborRequired: number;
+  readonly capacity: number;
+  readonly occupants: number;
+  readonly occupantIds: readonly number[];
+  readonly deliveryTileX: number;
+  readonly deliveryTileY: number;
+  readonly footprintTiles: readonly BuildingFootprintTile[];
+  readonly buildCost: readonly BuildingCostSnapshot[];
+  readonly reservations: readonly BuildingMaterialReservationSnapshot[];
+}
+
+export interface BuildHaulReservation {
+  readonly reservationId: number;
+  readonly buildingId: number;
+  readonly resourceId: string;
+  readonly sourceZoneId: number;
+  readonly sourceSlotIndex: number;
+  readonly sourceTileX: number;
+  readonly sourceTileY: number;
+  readonly deliveryTileX: number;
+  readonly deliveryTileY: number;
+}
+
+export interface BuildingDemolishResult {
+  readonly building: BuildingSnapshot;
+  readonly footprintTiles: readonly BuildingFootprintTile[];
+  readonly occupantIds: readonly number[];
+  readonly refunds: readonly { readonly resourceId: string; readonly count: number; readonly tileX: number; readonly tileY: number }[];
+}
+
+interface MutableBuildingCost {
+  resourceId: string;
+  required: number;
+  delivered: number;
+}
+
+interface MutableBuildingReservation {
+  id: number;
+  buildingId: number;
+  resourceId: string;
+  sourceZoneId: number;
+  sourceSlotIndex: number;
+  sourceTileX: number;
+  sourceTileY: number;
+  status: BuildingReservationStatus;
+}
+
+interface MutableBuilding {
+  id: number;
+  definition: BuildingDef;
+  x: number;
+  y: number;
+  rotation: BuildingRotation;
+  w: number;
+  h: number;
+  state: BuildingState;
+  progress: number;
+  laborDone: number;
+  laborRequired: number;
+  capacity: number;
+  occupantIds: number[];
+  deliveryTileX: number;
+  deliveryTileY: number;
+  footprintTiles: BuildingFootprintTile[];
+  buildCost: MutableBuildingCost[];
+  reservations: MutableBuildingReservation[];
+  nextReservationId: number;
+}
+
+export class BuildingRegistry {
+  private nextBuildingId = 1;
+  private readonly buildingsById = new Map<number, MutableBuilding>();
+
+  constructor(private readonly catalog: BuildingCatalog) {}
+
+  create(input: BuildingPlacementInput, costGrid: CostGrid): BuildingSnapshot | null {
+    const definition = this.catalog.get(input.defId);
+    if (!definition) return null;
+    const deliveryTile = findDeliveryTile(input, this.catalog, costGrid);
+    if (!deliveryTile) return null;
+    const footprint = this.catalog.footprint(definition, input.rotation);
+    const building: MutableBuilding = {
+      id: this.nextBuildingId++,
+      definition,
+      x: Math.trunc(input.x),
+      y: Math.trunc(input.y),
+      rotation: input.rotation,
+      w: footprint.w,
+      h: footprint.h,
+      state: "blueprint",
+      progress: 0,
+      laborDone: 0,
+      laborRequired: this.catalog.laborTime(definition),
+      capacity: this.catalog.capacity(definition),
+      occupantIds: [],
+      deliveryTileX: deliveryTile.x,
+      deliveryTileY: deliveryTile.y,
+      footprintTiles: [...placementFootprintTiles(input, this.catalog)],
+      buildCost: toMutableCost(this.catalog.buildCost(definition)),
+      reservations: [],
+      nextReservationId: 1,
+    };
+    updateConstructionState(building);
+    this.buildingsById.set(building.id, building);
+    return snapshotBuilding(building);
+  }
+
+  get(buildingId: number): BuildingSnapshot | null {
+    const building = this.buildingsById.get(buildingId);
+    return building ? snapshotBuilding(building) : null;
+  }
+
+  getAtTile(tileX: number, tileY: number): BuildingSnapshot | null {
+    for (const building of this.sortedMutableBuildings()) {
+      if (building.footprintTiles.some((tile) => tile.x === tileX && tile.y === tileY)) {
+        return snapshotBuilding(building);
+      }
+    }
+    return null;
+  }
+
+  all(): BuildingSnapshot[] {
+    return this.sortedMutableBuildings().map(snapshotBuilding);
+  }
+
+  reserveAvailableMaterials(stockpiles: StockpileRegistry): void {
+    for (const building of this.sortedMutableBuildings()) {
+      if (building.state === "built") continue;
+      for (const costLine of building.buildCost) {
+        let needed = missingCount(building, costLine.resourceId);
+        while (needed > 0) {
+          const source = this.findSource(building, costLine.resourceId, stockpiles);
+          if (!source) break;
+          building.reservations.push({
+            id: building.nextReservationId++,
+            buildingId: building.id,
+            resourceId: costLine.resourceId,
+            sourceZoneId: source.zoneId,
+            sourceSlotIndex: source.slotIndex,
+            sourceTileX: source.tileX,
+            sourceTileY: source.tileY,
+            status: "reserved",
+          });
+          needed -= 1;
+        }
+      }
+    }
+  }
+
+  availableBuildHaulReservations(): BuildHaulReservation[] {
+    const reservations: BuildHaulReservation[] = [];
+    for (const building of this.sortedMutableBuildings()) {
+      if (building.state === "built") continue;
+      for (const reservation of building.reservations) {
+        if (reservation.status !== "reserved") continue;
+        reservations.push({
+          reservationId: reservation.id,
+          buildingId: building.id,
+          resourceId: reservation.resourceId,
+          sourceZoneId: reservation.sourceZoneId,
+          sourceSlotIndex: reservation.sourceSlotIndex,
+          sourceTileX: reservation.sourceTileX,
+          sourceTileY: reservation.sourceTileY,
+          deliveryTileX: building.deliveryTileX,
+          deliveryTileY: building.deliveryTileY,
+        });
+      }
+    }
+    return reservations.sort(
+      (left, right) => left.buildingId - right.buildingId || left.reservationId - right.reservationId,
+    );
+  }
+
+  hasReservation(buildingId: number, reservationId: number): boolean {
+    return this.findReservation(buildingId, reservationId) !== null;
+  }
+
+  claimReservation(buildingId: number, reservationId: number): boolean {
+    const reservation = this.findReservation(buildingId, reservationId);
+    if (!reservation || reservation.status !== "reserved") return false;
+    reservation.status = "carried";
+    return true;
+  }
+
+  cancelReservation(buildingId: number, reservationId: number): void {
+    const building = this.buildingsById.get(buildingId);
+    if (!building) return;
+    building.reservations = building.reservations.filter((reservation) => reservation.id !== reservationId);
+  }
+
+  deliverReservation(buildingId: number, reservationId: number): boolean {
+    const building = this.buildingsById.get(buildingId);
+    const reservation = this.findReservation(buildingId, reservationId);
+    if (!building || !reservation || reservation.status !== "carried") return false;
+    reservation.status = "delivered";
+    const costLine = building.buildCost.find((line) => line.resourceId === reservation.resourceId);
+    if (costLine) costLine.delivered = Math.min(costLine.required, costLine.delivered + 1);
+    updateConstructionState(building);
+    return true;
+  }
+
+  canLabor(buildingId: number): boolean {
+    const building = this.buildingsById.get(buildingId);
+    if (!building || building.state === "built") return false;
+    if (building.laborRequired <= 0) return false;
+    return building.laborDone < maxLaborDoneByDelivered(building);
+  }
+
+  addLabor(buildingId: number, ticks: number): BuildingSnapshot | null {
+    const building = this.buildingsById.get(buildingId);
+    if (!building || building.state === "built") return null;
+    const maxLaborDone = maxLaborDoneByDelivered(building);
+    if (building.laborRequired <= 0) {
+      building.laborDone = 0;
+      building.progress = 100;
+      building.state = "built";
+      return snapshotBuilding(building);
+    }
+    building.laborDone = Math.min(maxLaborDone, building.laborDone + Math.max(0, Math.trunc(ticks)));
+    updateConstructionState(building);
+    return snapshotBuilding(building);
+  }
+
+  assignOccupant(buildingId: number, citizenId: number): boolean {
+    const building = this.buildingsById.get(buildingId);
+    if (!building || building.state !== "built" || building.capacity <= 0) return false;
+    if (building.occupantIds.includes(citizenId)) return true;
+    if (building.occupantIds.length >= building.capacity) return false;
+    building.occupantIds.push(citizenId);
+    building.occupantIds.sort((left, right) => left - right);
+    return true;
+  }
+
+  unassignOccupant(buildingId: number, citizenId: number): void {
+    const building = this.buildingsById.get(buildingId);
+    if (!building) return;
+    building.occupantIds = building.occupantIds.filter((occupantId) => occupantId !== citizenId);
+  }
+
+  firstAvailableHome(): BuildingSnapshot | null {
+    for (const building of this.sortedMutableBuildings()) {
+      if (building.state !== "built" || building.capacity <= 0) continue;
+      if (building.occupantIds.length < building.capacity) return snapshotBuilding(building);
+    }
+    return null;
+  }
+
+  homeTile(buildingId: number): { x: number; y: number } | null {
+    const building = this.buildingsById.get(buildingId);
+    if (!building || building.state !== "built") return null;
+    return { x: building.deliveryTileX, y: building.deliveryTileY };
+  }
+
+  countSourceReservationsForZone(zoneId: number): number {
+    let count = 0;
+    for (const building of this.buildingsById.values()) {
+      for (const reservation of building.reservations) {
+        if (reservation.status === "reserved" && reservation.sourceZoneId === zoneId) count += 1;
+      }
+    }
+    return count;
+  }
+
+  countSourceReservationsForSlot(zoneId: number, slotIndex: number, resourceId: string): number {
+    let count = 0;
+    for (const building of this.buildingsById.values()) {
+      for (const reservation of building.reservations) {
+        if (
+          reservation.status === "reserved" &&
+          reservation.sourceZoneId === zoneId &&
+          reservation.sourceSlotIndex === slotIndex &&
+          reservation.resourceId === resourceId
+        ) {
+          count += 1;
+        }
+      }
+    }
+    return count;
+  }
+
+  demolish(buildingId: number): BuildingDemolishResult | null {
+    const building = this.buildingsById.get(buildingId);
+    if (!building) return null;
+    const snapshot = snapshotBuilding(building);
+    const refundTiles = building.footprintTiles.length > 0 ? building.footprintTiles : [{ x: building.x, y: building.y }];
+    const refunds: { resourceId: string; count: number; tileX: number; tileY: number }[] = [];
+    let tileIndex = 0;
+    for (const costLine of building.buildCost) {
+      const refundCount = Math.floor(costLine.delivered / 2);
+      for (let itemIndex = 0; itemIndex < refundCount; itemIndex++) {
+        const tile = refundTiles[tileIndex % refundTiles.length] ?? { x: building.x, y: building.y };
+        refunds.push({ resourceId: costLine.resourceId, count: 1, tileX: tile.x, tileY: tile.y });
+        tileIndex += 1;
+      }
+    }
+    this.buildingsById.delete(buildingId);
+    return {
+      building: snapshot,
+      footprintTiles: snapshot.footprintTiles,
+      occupantIds: snapshot.occupantIds,
+      refunds,
+    };
+  }
+
+  createRefunds(items: LooseItemRegistry, refunds: BuildingDemolishResult["refunds"]): void {
+    for (const refund of refunds) items.create(refund.resourceId, refund.count, refund.tileX, refund.tileY);
+  }
+
+  clear(): void {
+    this.nextBuildingId = 1;
+    this.buildingsById.clear();
+  }
+
+  private findSource(
+    building: MutableBuilding,
+    resourceId: string,
+    stockpiles: StockpileRegistry,
+  ): { zoneId: number; slotIndex: number; tileX: number; tileY: number; distance: number } | null {
+    let best: { zoneId: number; slotIndex: number; tileX: number; tileY: number; distance: number } | null = null;
+    for (const zone of stockpiles.all()) {
+      for (let slotIndex = 0; slotIndex < zone.slots.length; slotIndex++) {
+        const slot = zone.slots[slotIndex];
+        if (!slot || slot.resourceId !== resourceId || slot.count <= 0) continue;
+        const reserved = this.countSourceReservationsForSlot(zone.id, slotIndex, resourceId);
+        if (slot.count - reserved <= 0) continue;
+        const tile = slotTile(zone, slotIndex);
+        const distance = Math.abs(tile.x - building.deliveryTileX) + Math.abs(tile.y - building.deliveryTileY);
+        if (
+          !best ||
+          distance < best.distance ||
+          (distance === best.distance &&
+            (zone.id < best.zoneId || (zone.id === best.zoneId && slotIndex < best.slotIndex)))
+        ) {
+          best = { zoneId: zone.id, slotIndex, tileX: tile.x, tileY: tile.y, distance };
+        }
+      }
+    }
+    return best;
+  }
+
+  private findReservation(buildingId: number, reservationId: number): MutableBuildingReservation | null {
+    const building = this.buildingsById.get(buildingId);
+    return building?.reservations.find((reservation) => reservation.id === reservationId) ?? null;
+  }
+
+  private sortedMutableBuildings(): MutableBuilding[] {
+    return Array.from(this.buildingsById.values()).sort((left, right) => left.id - right.id);
+  }
+}
+
+export function createBuildingRegistry(catalog: BuildingCatalog): BuildingRegistry {
+  return new BuildingRegistry(catalog);
+}
+
+export function buildingDeliveredCount(building: BuildingSnapshot): number {
+  return building.buildCost.reduce((total, costLine) => total + costLine.delivered, 0);
+}
+
+export function buildingRequiredCount(building: BuildingSnapshot): number {
+  return building.buildCost.reduce((total, costLine) => total + costLine.required, 0);
+}
+
+function toMutableCost(cost: readonly BuildingCostLine[]): MutableBuildingCost[] {
+  return cost.map((line) => ({ resourceId: line.resourceId, required: line.count, delivered: 0 }));
+}
+
+function missingCount(building: MutableBuilding, resourceId: string): number {
+  const costLine = building.buildCost.find((line) => line.resourceId === resourceId);
+  if (!costLine) return 0;
+  const held = building.reservations.filter(
+    (reservation) => reservation.resourceId === resourceId && reservation.status !== "delivered",
+  ).length;
+  return Math.max(0, costLine.required - costLine.delivered - held);
+}
+
+function maxLaborDoneByDelivered(building: MutableBuilding): number {
+  const required = building.buildCost.reduce((total, costLine) => total + costLine.required, 0);
+  if (required === 0) return building.laborRequired;
+  const delivered = building.buildCost.reduce((total, costLine) => total + costLine.delivered, 0);
+  return Math.floor((building.laborRequired * delivered) / required);
+}
+
+function updateConstructionState(building: MutableBuilding): void {
+  if (building.laborRequired <= 0 && building.buildCost.every((line) => line.required === 0)) {
+    building.progress = 100;
+    building.state = "built";
+    return;
+  }
+  building.progress =
+    building.laborRequired <= 0 ? 100 : Math.floor((building.laborDone * 100) / building.laborRequired);
+  building.state = constructionStateForProgress(building.progress);
+}
+
+function snapshotBuilding(building: MutableBuilding): BuildingSnapshot {
+  const reservations = building.reservations
+    .map((reservation) => ({ ...reservation }))
+    .sort((left, right) => left.id - right.id);
+  const buildCost = building.buildCost
+    .map((costLine) => {
+      const reserved = reservations.filter(
+        (reservation) => reservation.resourceId === costLine.resourceId && reservation.status !== "delivered",
+      ).length;
+      return {
+        resourceId: costLine.resourceId,
+        required: costLine.required,
+        delivered: costLine.delivered,
+        reserved,
+        missing: Math.max(0, costLine.required - costLine.delivered - reserved),
+      };
+    })
+    .sort((left, right) => left.resourceId.localeCompare(right.resourceId));
+  return {
+    id: building.id,
+    defId: building.definition.id,
+    name: building.definition.name,
+    x: building.x,
+    y: building.y,
+    rotation: building.rotation,
+    w: building.w,
+    h: building.h,
+    state: building.state,
+    progress: building.progress,
+    laborDone: building.laborDone,
+    laborRequired: building.laborRequired,
+    capacity: building.capacity,
+    occupants: building.occupantIds.length,
+    occupantIds: [...building.occupantIds],
+    deliveryTileX: building.deliveryTileX,
+    deliveryTileY: building.deliveryTileY,
+    footprintTiles: [...building.footprintTiles].sort((left, right) => left.y - right.y || left.x - right.x),
+    buildCost,
+    reservations,
+  };
+}
+
+export function stockpileSlotHasResource(
+  stockpiles: StockpileRegistry,
+  zoneId: number,
+  slotIndex: number,
+  resourceId: string,
+): boolean {
+  const slot = stockpiles.peekSlot(zoneId, slotIndex);
+  return Boolean(slot && slot.resourceId === resourceId && slot.count > 0);
+}
+
+export function takeOneFromStockpile(
+  stockpiles: StockpileRegistry,
+  zoneId: number,
+  slotIndex: number,
+  resourceId: string,
+  resourceCatalog: ResourceCatalog,
+): boolean {
+  const slot = stockpiles.peekSlot(zoneId, slotIndex);
+  if (!slot || slot.resourceId !== resourceId || slot.count <= 0) return false;
+  const taken = stockpiles.take(zoneId, slotIndex, 1);
+  return Boolean(taken && taken.resourceId === resourceId && taken.count === 1 && resourceCatalog.get(resourceId));
+}
+
+export type { StockpileZoneSnapshot };

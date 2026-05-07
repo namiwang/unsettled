@@ -1,4 +1,5 @@
 import type { SimRuntime } from "../runtime/sim";
+import type { PlacementGhost } from "../ui/placement";
 import type { Camera, WorldPixelBounds } from "./camera";
 import { DEFAULT_MAP_TILES, RENDER_DPR_CAP, TILE_SIZE } from "./constants";
 import type { HoverTile, PickedTile } from "./picking";
@@ -21,6 +22,7 @@ export interface RendererFrameInput {
   selectedCitizenIds: readonly number[];
   tickAlpha: number;
   pathOverlayHeld: boolean;
+  placementGhost: PlacementGhost | null;
 }
 
 export function effectiveDpr(rawDpr: number): number {

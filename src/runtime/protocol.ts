@@ -1,4 +1,5 @@
 import type { RawMaterialFlag } from "../engine/content/schema";
+import type { BuildingPlacementInput } from "./buildings";
 import type { StockpileCreateInput } from "./zones";
 
 export interface TileCoord {
@@ -38,10 +39,21 @@ export interface SetStockpileFlagsCommand {
   readonly acceptFlags: readonly RawMaterialFlag[];
 }
 
+export interface PlaceBuildingCommand extends BuildingPlacementInput {
+  readonly kind: "placeBuilding";
+}
+
+export interface DemolishBuildingCommand {
+  readonly kind: "demolishBuilding";
+  readonly buildingId: number;
+}
+
 export type SimCommand =
   | GotoCommand
   | EnqueueChopCommand
   | EnqueueGatherCommand
   | CreateStockpileCommand
   | DeleteStockpileCommand
-  | SetStockpileFlagsCommand;
+  | SetStockpileFlagsCommand
+  | PlaceBuildingCommand
+  | DemolishBuildingCommand;

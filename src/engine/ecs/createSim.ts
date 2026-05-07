@@ -1,8 +1,18 @@
 import {
+  type BuildingPlacementInput,
+  type BuildingPlacementValidation,
+  type BuildingSnapshot,
+  createBuildingCatalog,
+  createBuildingRegistry,
+  validateBuildingPlacement,
+} from "../../runtime/buildings";
+import {
+  Carry,
   type CitizenNotification,
   type CitizenRenderSnapshot,
   citizenSnapshotFromEntity,
   createCitizenRegistry,
+  HomeSystem,
   Movement,
   MovementSystem,
   NeedsSystem,
@@ -31,9 +41,12 @@ import {
 import type { SimCommand, TileCoord } from "../../runtime/protocol";
 import { createResourceCatalog } from "../../runtime/resources";
 import {
+  COST_IMPASSABLE,
+  COST_ROAD,
   createResourceNodeRegistry,
   createWorld,
   type ResourceNodeSnapshot,
+  terrainCost,
   type World,
 } from "../../runtime/world";
 import {
@@ -77,6 +90,10 @@ export interface Sim {
   getLooseItemsAtTile(tileX: number, tileY: number): LooseItemSnapshot[];
   getStockpiles(): StockpileZoneSnapshot[];
   getStockpileAtTile(tileX: number, tileY: number): StockpileZoneSnapshot | null;
+  getBuildings(): BuildingSnapshot[];
+  getBuilding(buildingId: number): BuildingSnapshot | null;
+  getBuildingAtTile(tileX: number, tileY: number): BuildingSnapshot | null;
+  validateBuildingPlacement(input: BuildingPlacementInput): BuildingPlacementValidation;
   getJobs(): JobSnapshot[];
   getReservations(): ReservationSnapshot[];
   commandEnqueueChop(nodeId: number): boolean;
@@ -84,6 +101,8 @@ export interface Sim {
   commandCreateStockpile(input: StockpileCreateInput): boolean;
   commandDeleteStockpile(zoneId: number): boolean;
   commandSetStockpileFlags(zoneId: number, acceptFlags: readonly RawMaterialFlag[]): boolean;
+  commandPlaceBuilding(input: BuildingPlacementInput): boolean;
+  commandDemolishBuilding(buildingId: number): boolean;
   getPathfindingDiagnostics(): PathfindingDiagnostics;
   getLatestNotification(): CitizenNotification | null;
   takeSnapshot(): SimSnapshot;
@@ -121,6 +140,8 @@ export function createSim(options: SimOptions = {}): Sim {
   const notifications = new NotificationCenter();
   const pathfinding = createPathfindingService(world.costGrid);
   const resourceCatalog = createResourceCatalog(options.contentBundle);
+  const buildingCatalog = createBuildingCatalog(options.contentBundle);
+  const buildings = createBuildingRegistry(buildingCatalog);
   const resourceNodes = createResourceNodeRegistry(world);
   const looseItems = createLooseItemRegistry();
   const stockpiles = createStockpileRegistry(world.terrain.width, world.terrain.height);
@@ -152,6 +173,7 @@ export function createSim(options: SimOptions = {}): Sim {
     costGrid: world.costGrid,
     getTick: () => tick,
     enableAutonomousStarterJobs: autonomousJobs,
+    buildings,
   });
   jobMarketSystem.updateOrder = PHASE_THIRD - 10;
   const movementSystem = new MovementSystem({ pathfinding, notifications, getTick: () => tick });
@@ -165,12 +187,21 @@ export function createSim(options: SimOptions = {}): Sim {
     resourceCatalog,
     pathfinding,
     getTick: () => tick,
+    buildings,
   });
   workSystem.updateOrder = PHASE_FOURTH - 5;
+  const homeSystem = new HomeSystem({
+    buildings,
+    pathfinding,
+    notifications,
+    getTick: () => tick,
+  });
+  homeSystem.updateOrder = PHASE_SECOND - 5;
 
   installed.scene.addSystem(pathfindingSystem);
   installed.scene.addSystem(new FirstPhaseSystem(trace));
   installed.scene.addSystem(needsSystem);
+  installed.scene.addSystem(homeSystem);
   installed.scene.addSystem(new SecondPhaseSystem(trace));
   installed.scene.addSystem(jobMarketSystem);
   installed.scene.addSystem(new ThirdPhaseSystem(trace));
@@ -271,6 +302,10 @@ export function createSim(options: SimOptions = {}): Sim {
           return sim.commandDeleteStockpile(command.zoneId);
         case "setStockpileFlags":
           return sim.commandSetStockpileFlags(command.zoneId, command.acceptFlags);
+        case "placeBuilding":
+          return sim.commandPlaceBuilding(command);
+        case "demolishBuilding":
+          return sim.commandDemolishBuilding(command.buildingId);
       }
     },
     getResourceNodes(): ResourceNodeSnapshot[] {
@@ -289,10 +324,33 @@ export function createSim(options: SimOptions = {}): Sim {
       return looseItems.atTile(tileX, tileY);
     },
     getStockpiles(): StockpileZoneSnapshot[] {
-      return stockpiles.all((zoneId) => reservations.countForZone(zoneId));
+      return stockpiles.all((zoneId) => reservations.countForZone(zoneId) + buildings.countSourceReservationsForZone(zoneId));
     },
     getStockpileAtTile(tileX: number, tileY: number): StockpileZoneSnapshot | null {
-      return stockpiles.atTile(tileX, tileY, (zoneId) => reservations.countForZone(zoneId));
+      return stockpiles.atTile(
+        tileX,
+        tileY,
+        (zoneId) => reservations.countForZone(zoneId) + buildings.countSourceReservationsForZone(zoneId),
+      );
+    },
+    getBuildings(): BuildingSnapshot[] {
+      return buildings.all();
+    },
+    getBuilding(buildingId: number): BuildingSnapshot | null {
+      return buildings.get(buildingId);
+    },
+    getBuildingAtTile(tileX: number, tileY: number): BuildingSnapshot | null {
+      return buildings.getAtTile(tileX, tileY);
+    },
+    validateBuildingPlacement(input: BuildingPlacementInput): BuildingPlacementValidation {
+      return validateBuildingPlacement(input, {
+        catalog: buildingCatalog,
+        terrain: world.terrain,
+        costGrid: world.costGrid,
+        buildings,
+        stockpiles,
+        resourceNodes,
+      });
     },
     getJobs(): JobSnapshot[] {
       return jobs.all();
@@ -319,6 +377,29 @@ export function createSim(options: SimOptions = {}): Sim {
     commandSetStockpileFlags(zoneId: number, acceptFlags: readonly RawMaterialFlag[]): boolean {
       return stockpiles.setAcceptFlags(zoneId, acceptFlags);
     },
+    commandPlaceBuilding(input: BuildingPlacementInput): boolean {
+      const validation = sim.validateBuildingPlacement(input);
+      if (!validation.ok) return false;
+      const building = buildings.create(input, world.costGrid);
+      if (!building) return false;
+      const definition = buildingCatalog.get(input.defId);
+      const footprintCost = definition && buildingCatalog.isRoad(definition) ? COST_ROAD : COST_IMPASSABLE;
+      for (const tile of building.footprintTiles) {
+        world.costGrid.setCostForSyntheticEdit(tile.x, tile.y, footprintCost);
+      }
+      buildings.reserveAvailableMaterials(stockpiles);
+      return true;
+    },
+    commandDemolishBuilding(buildingId: number): boolean {
+      const result = buildings.demolish(buildingId);
+      if (!result) return false;
+      cancelConstructionJobs(buildingId, citizens, jobs, reservations, looseItems);
+      for (const tile of result.footprintTiles) {
+        world.costGrid.setCostForSyntheticEdit(tile.x, tile.y, terrainCost(world.terrain.get(tile.x, tile.y)));
+      }
+      buildings.createRefunds(looseItems, result.refunds);
+      return true;
+    },
     getPathfindingDiagnostics(): PathfindingDiagnostics {
       return pathfinding.diagnostics();
     },
@@ -326,12 +407,21 @@ export function createSim(options: SimOptions = {}): Sim {
       return notifications.latest();
     },
     takeSnapshot(): SimSnapshot {
+      const citizenSnapshots = readCitizens();
       return takeSnapshot({
         tick,
         contentVersion,
         world,
-        citizens: readCitizens(),
-        runtime: runtimeSnapshot(resourceNodes.all(), looseItems.all(), sim.getStockpiles(), jobs.all(), reservations),
+        citizens: citizenSnapshots,
+        runtime: runtimeSnapshot(
+          resourceNodes.all(),
+          looseItems.all(),
+          sim.getStockpiles(),
+          buildings.all(),
+          citizenSnapshots,
+          jobs.all(),
+          reservations,
+        ),
       });
     },
     dispose(): void {
@@ -342,6 +432,7 @@ export function createSim(options: SimOptions = {}): Sim {
       resourceNodes.clear();
       looseItems.clear();
       stockpiles.clear();
+      buildings.clear();
       jobs.clear();
       reservations.clear();
       installed.dispose();
@@ -391,6 +482,8 @@ function runtimeSnapshot(
   resourceNodes: readonly ResourceNodeSnapshot[],
   looseItems: readonly LooseItemSnapshot[],
   stockpiles: readonly StockpileZoneSnapshot[],
+  buildings: readonly BuildingSnapshot[],
+  citizens: readonly CitizenRenderSnapshot[],
   jobs: readonly JobSnapshot[],
   reservations: ReservationLedger,
 ): SnapshotRuntimeState {
@@ -398,7 +491,37 @@ function runtimeSnapshot(
     resourceNodes,
     looseItems,
     stockpiles,
+    buildings,
+    citizenHomes: citizens
+      .map((citizen) => ({ citizenId: citizen.id, homeId: citizen.homeId, atHome: citizen.atHome }))
+      .sort((left, right) => left.citizenId - right.citizenId),
     jobs: jobs.map((job) => ({ ...job })),
     reservations: reservations.all(),
   };
+}
+
+function cancelConstructionJobs(
+  buildingId: number,
+  citizens: ReturnType<typeof createCitizenRegistry>,
+  jobs: ReturnType<typeof createJobQueue>,
+  reservations: ReservationLedger,
+  looseItems: ReturnType<typeof createLooseItemRegistry>,
+): void {
+  for (const job of jobs.active()) {
+    if (job.kind !== "buildHaul" && job.kind !== "labor") continue;
+    if (job.buildingId !== buildingId) continue;
+    if (job.claimedBy !== null) {
+      const entity = citizens.getEntity(job.claimedBy);
+      const position = entity?.getComponent(Position);
+      const carry = entity?.getComponent(Carry);
+      const work = entity?.getComponent(Work);
+      if (position && carry && !carry.isEmpty() && carry.resourceId !== null) {
+        looseItems.create(carry.resourceId, carry.count, position.tileX, position.tileY);
+        carry.clear();
+      }
+      work?.clear();
+    }
+    jobs.fail(job.id);
+    reservations.releaseOwner(job.id);
+  }
 }

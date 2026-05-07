@@ -5,8 +5,11 @@ import type { PickedTile } from "../../render/picking";
 import { RenderRoot } from "../../render/RenderRoot";
 import type { RenderStatsSnapshot } from "../../render/stats";
 import { createSimRuntime, type SimRuntime } from "../../runtime/sim";
+import { BuildMenu } from "../BuildMenu";
 import { DevPanel } from "../debug/DevPanel";
 import { type OverlayMask, readStoredOverlayMask, writeStoredOverlayMask } from "../debug/overlays";
+import { BuildingInspector } from "../Inspector/BuildingInspector";
+import { IDLE_PLACEMENT, openBuildMenu, type PlacementState } from "../placement";
 
 const DEFAULT_SIM_SEED = 1n;
 
@@ -24,6 +27,8 @@ export function App() {
   const [renderStats, setRenderStats] = useState<RenderStatsSnapshot | null>(null);
   const [pickedTile, setPickedTile] = useState<PickedTile | null>(null);
   const [selectedCitizenIds, setSelectedCitizenIds] = useState<readonly number[]>([]);
+  const [selectedBuildingId, setSelectedBuildingId] = useState<number | null>(null);
+  const [placement, setPlacement] = useState<PlacementState>(IDLE_PLACEMENT);
   const [overlayMask, setOverlayMask] = useState<OverlayMask>(() =>
     import.meta.env.DEV ? readStoredOverlayMask(window.localStorage) : 0,
   );
@@ -87,6 +92,11 @@ export function App() {
     setRenderStats(stats);
   }, []);
 
+  const buildingDefinitions = boot && boot.ok ? boot.bundle.buildings : [];
+  const handleBuildMenuOpen = useCallback(() => {
+    setPlacement((current) => openBuildMenu(current));
+  }, []);
+
   return (
     <div className="app-shell" role="main">
       <RenderRoot
@@ -97,6 +107,23 @@ export function App() {
         onRenderStats={handleRenderStats}
         selectedCitizenIds={selectedCitizenIds}
         onCitizenSelectionChange={setSelectedCitizenIds}
+        onBuildingSelectionChange={setSelectedBuildingId}
+        buildingDefinitions={buildingDefinitions}
+        placement={placement}
+        onPlacementChange={setPlacement}
+        onBuildMenuOpen={handleBuildMenuOpen}
+      />
+      {status === "ready" && (
+        <BuildMenu
+          definitions={buildingDefinitions}
+          placement={placement}
+          onPlacementChange={setPlacement}
+        />
+      )}
+      <BuildingInspector
+        runtime={runtime}
+        buildingId={selectedBuildingId}
+        onClose={() => setSelectedBuildingId(null)}
       />
       {status === "error" && boot && !boot.ok && (
         <pre className="app-shell__error" aria-live="polite">

@@ -16,6 +16,7 @@ export function drawAgents(ctx: CanvasRenderingContext2D, input: RendererFrameIn
 
   ctx.save();
   for (const citizen of citizens) {
+    if (citizen.atHome) continue;
     const center = citizenCenter(citizen, alpha, workerPositions);
     const screenX = (center.x - input.camera.x) * input.camera.zoom;
     const screenY = (center.y - input.camera.y) * input.camera.zoom;
@@ -74,6 +75,7 @@ interface RenderCitizen {
   readonly prevTileX: number;
   readonly prevTileY: number;
   readonly hunger: number;
+  readonly atHome?: boolean;
 }
 
 function readCitizens(input: RendererFrameInput): readonly RenderCitizen[] {

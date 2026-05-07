@@ -1,4 +1,5 @@
-export { Carry } from "./components";
+export { Carry, Home } from "./components";
+export { HomeSystem, isNightTick, NIGHT_CYCLE_TICKS, NIGHT_TICKS } from "./home";
 export { Identity, LIFE_STAGES, type LifeStage } from "./identity";
 export { Movement, MOVEMENT_STATES, type MovementState } from "./movement";
 export { MovementSystem, type MovementSystemOptions } from "./movement-system";

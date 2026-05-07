@@ -14,6 +14,12 @@ import {
   SPEEDS,
   type WorkerTelemetrySnapshot,
 } from "../../engine/worker";
+export type {
+  BuildingPlacementInput,
+  BuildingPlacementValidation,
+  BuildingRotation,
+  BuildingSnapshot,
+} from "../buildings";
 
 export { SPEEDS };
 export type {

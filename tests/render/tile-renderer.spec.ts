@@ -67,6 +67,7 @@ describe("tile renderer", () => {
       selectedCitizenIds: [],
       tickAlpha: 1,
       pathOverlayHeld: false,
+      placementGhost: null,
     };
     renderer.frame(0, input);
     expect(ctx.fillRect).toHaveBeenCalledWith(0, 0, 48, 48);

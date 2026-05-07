@@ -4,15 +4,22 @@ import { ContentVersionSchema, IdSchema, SchemaVersionSchema } from "./common";
 
 const NonNegativeIntSchema = Schema.Number.pipe(Schema.int(), Schema.nonNegative());
 const PositiveIntSchema = Schema.Number.pipe(Schema.int(), Schema.positive());
+const TerrainNameSchema = Schema.Literal("grass", "sand", "forest", "road", "path");
 
 /**
- * Building composition. All sub-blocks are optional — a minimal building can
- * declare only id + footprint and still validate (see data-model.md).
+ * Building composition. Sub-blocks stay compact, but Phase 2.2 adds the
+ * construction pieces needed by placement, hauling, labor, and homes.
  */
 const FootprintSchema = Schema.Struct({
   w: PositiveIntSchema,
   h: PositiveIntSchema,
   placeBitmap: Schema.optional(Schema.String),
+  tiles: Schema.optionalWith(Schema.Array(Schema.Array(NonNegativeIntSchema)), {
+    default: () => [],
+  }),
+  allowedTerrain: Schema.optionalWith(Schema.Array(TerrainNameSchema), {
+    default: () => ["grass", "forest"],
+  }),
 });
 
 const BuildRequirementSchema = Schema.Struct({
@@ -39,6 +46,11 @@ const StorageSchema = Schema.Struct({
   volumeLimit: Schema.optionalWith(NonNegativeIntSchema, { default: () => 0 }),
 });
 
+const DecorationOffsetSchema = Schema.Struct({
+  x: Schema.Number,
+  y: Schema.Number,
+});
+
 export const BuildingDefSchema = Schema.Struct({
   id: IdSchema,
   schemaVersion: SchemaVersionSchema,
@@ -49,6 +61,11 @@ export const BuildingDefSchema = Schema.Struct({
   build: Schema.optional(BuildSchema),
   work: Schema.optional(WorkSchema),
   storage: Schema.optional(StorageSchema),
+  capacity: Schema.optionalWith(NonNegativeIntSchema, { default: () => 0 }),
+  depth: Schema.optionalWith(NonNegativeIntSchema, { default: () => 0 }),
+  decorationOffsets: Schema.optionalWith(Schema.Array(DecorationOffsetSchema), {
+    default: () => [],
+  }),
   tags: Schema.optionalWith(Schema.Array(Schema.String), { default: () => [] }),
   deprecated: Schema.optional(Schema.Boolean),
 });

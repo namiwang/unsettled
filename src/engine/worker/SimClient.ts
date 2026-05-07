@@ -1,3 +1,8 @@
+import {
+  type BuildingSnapshot,
+  createBuildingCatalog,
+  validateBuildingPlacement,
+} from "../../runtime/buildings";
 import type { CitizenNotification, CitizenRenderSnapshot } from "../../runtime/citizens";
 import type { LooseItemSnapshot } from "../../runtime/items";
 import type { JobSnapshot } from "../../runtime/jobs";
@@ -83,6 +88,8 @@ export class SimClient {
   private world: SimWorldProjection = createEmptyWorldProjection();
   private contentVersion = "base@0.0.0";
   private citizens: readonly CitizenRenderSnapshot[] = [];
+  private buildingCatalog = createBuildingCatalog();
+  private buildings: readonly BuildingSnapshot[] = [];
   private resourceNodes: readonly ResourceNodeSnapshot[] = [];
   private looseItems: readonly LooseItemSnapshot[] = [];
   private stockpiles: readonly StockpileZoneSnapshot[] = [];
@@ -116,6 +123,7 @@ export class SimClient {
 
   init(options: SimClientInitOptions): Promise<WorkerReadyMessage> {
     this.status = "booting";
+    this.buildingCatalog = createBuildingCatalog(options.contentBundle);
     return this.request<WorkerReadyMessage>(
       {
         type: "init",
@@ -224,6 +232,22 @@ export class SimClient {
         this.stockpiles.find(
           (zone) => tileX >= zone.x && tileY >= zone.y && tileX < zone.x + zone.w && tileY < zone.y + zone.h,
         ) ?? null,
+      getBuildings: () => this.buildings,
+      getBuilding: (buildingId) =>
+        this.buildings.find((building) => building.id === buildingId) ?? null,
+      getBuildingAtTile: (tileX, tileY) =>
+        this.buildings.find((building) =>
+          building.footprintTiles.some((tile) => tile.x === tileX && tile.y === tileY),
+        ) ?? null,
+      validateBuildingPlacement: (input) =>
+        validateBuildingPlacement(input, {
+          catalog: this.buildingCatalog,
+          terrain: this.world.terrain,
+          costGrid: this.world.costGrid,
+          buildings: this.buildings,
+          stockpiles: this.stockpiles,
+          resourceNodes: this.resourceNodes,
+        }),
       getJobs: () => this.jobs,
       commandEnqueueChop: (nodeId) => this.fireAndForget({ kind: "enqueueChop", nodeId }),
       commandEnqueueGather: (nodeId) => this.fireAndForget({ kind: "enqueueGather", nodeId }),
@@ -232,6 +256,9 @@ export class SimClient {
       commandDeleteStockpile: (zoneId) => this.fireAndForget({ kind: "deleteStockpile", zoneId }),
       commandSetStockpileFlags: (zoneId, acceptFlags) =>
         this.fireAndForget({ kind: "setStockpileFlags", zoneId, acceptFlags: [...acceptFlags] }),
+      commandPlaceBuilding: (input) => this.fireAndForget({ kind: "placeBuilding", ...input }),
+      commandDemolishBuilding: (buildingId) =>
+        this.fireAndForget({ kind: "demolishBuilding", buildingId }),
       commandGoto: (citizenId, target) => {
         void this.applyInput({ kind: "goto", citizenIds: [citizenId], target }).catch((err) => {
           this.status = "error";
@@ -397,6 +424,7 @@ export class SimClient {
     this.resourceNodes = message.resourceNodes;
     this.looseItems = message.looseItems;
     this.stockpiles = message.stockpiles;
+    this.buildings = message.buildings;
     this.jobs = message.jobs;
     this.diagnostics = message.diagnostics;
     this.latestNotification = message.latestNotification;

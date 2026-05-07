@@ -14,6 +14,7 @@ const frameInput: RendererFrameInput = {
   selectedCitizenIds: [],
   tickAlpha: 1,
   pathOverlayHeld: false,
+  placementGhost: null,
 };
 
 function fakeRenderer(): Renderer {

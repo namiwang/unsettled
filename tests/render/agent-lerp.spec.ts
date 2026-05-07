@@ -55,6 +55,7 @@ describe("agent primitive rendering", () => {
       selectedCitizenIds: [],
       tickAlpha: 0.5,
       pathOverlayHeld: false,
+      placementGhost: null,
     };
     drawAgents(ctx, input);
     expect(ctx.arc).toHaveBeenCalledWith(
@@ -101,6 +102,7 @@ describe("agent primitive rendering", () => {
       selectedCitizenIds: [7],
       tickAlpha: 0,
       pathOverlayHeld: false,
+      placementGhost: null,
     };
     drawAgents(ctx, input);
     expect(ctx.stroke).toHaveBeenCalledTimes(1);

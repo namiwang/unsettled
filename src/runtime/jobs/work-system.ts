@@ -1,10 +1,11 @@
 import type { Entity } from "@esengine/ecs-framework";
 import { EntitySystem, Matcher } from "@esengine/ecs-framework";
 
+import type { BuildingRegistry } from "../buildings";
 import { Carry } from "../citizens/components";
 import { Identity } from "../citizens/identity";
 import { Movement } from "../citizens/movement";
-import { Needs } from "../citizens/needs";
+import { HUNGRY_THRESHOLD, Needs } from "../citizens/needs";
 import { Position } from "../citizens/position";
 import type { LooseItemRegistry } from "../items";
 import { pickupLooseItem } from "../items";
@@ -26,6 +27,7 @@ export interface WorkSystemOptions {
   readonly resourceCatalog: ResourceCatalog;
   readonly pathfinding: PathfindingService;
   readonly getTick: () => number;
+  readonly buildings?: BuildingRegistry;
 }
 
 const CHOP_TICKS_PER_HIT = 4;
@@ -42,6 +44,7 @@ export class WorkSystem extends EntitySystem {
   private readonly resourceCatalog: ResourceCatalog;
   private readonly pathfinding: PathfindingService;
   private readonly getTick: () => number;
+  private readonly buildings: BuildingRegistry | null;
 
   constructor(options: WorkSystemOptions) {
     super(Matcher.all(Identity, Position, Movement, Carry, Work, Needs));
@@ -53,6 +56,7 @@ export class WorkSystem extends EntitySystem {
     this.resourceCatalog = options.resourceCatalog;
     this.pathfinding = options.pathfinding;
     this.getTick = options.getTick;
+    this.buildings = options.buildings ?? null;
   }
 
   protected override process(entities: readonly Entity[]): void {
@@ -66,11 +70,17 @@ export class WorkSystem extends EntitySystem {
 
   private processCitizen(entity: Entity): void {
     const identity = entity.getComponent(Identity);
+    const needs = entity.getComponent(Needs);
     const work = entity.getComponent(Work);
     if (!identity || !work || work.currentJobId === null) return;
     const job = this.jobs.get(work.currentJobId);
     if (!job || job.status !== "claimed" || job.claimedBy !== identity.citizenId) {
       work.clear();
+      return;
+    }
+
+    if (job.kind === "labor" && needs && needs.hunger >= HUNGRY_THRESHOLD) {
+      this.completeJob(entity, job);
       return;
     }
 
@@ -83,6 +93,12 @@ export class WorkSystem extends EntitySystem {
         return;
       case "haul":
         this.processHaulJob(entity, job);
+        return;
+      case "buildHaul":
+        this.processBuildHaulJob(entity, job);
+        return;
+      case "labor":
+        this.processLaborJob(entity, job);
         return;
       case "eat":
         this.processEatJob(entity, job);
@@ -159,6 +175,75 @@ export class WorkSystem extends EntitySystem {
     }
   }
 
+  private processBuildHaulJob(entity: Entity, job: Extract<JobSnapshot, { kind: "buildHaul" }>): void {
+    const carry = entity.getComponent(Carry);
+    const work = entity.getComponent(Work);
+    if (!carry || !work || !this.buildings) {
+      this.failJob(entity, job);
+      return;
+    }
+
+    if (work.stage === "toSource") {
+      if (!this.ensureAt(entity, job.fromTileX, job.fromTileY)) return;
+      const slot = this.stockpiles.peekSlot(job.zoneId, job.slotIndex);
+      if (!slot || slot.resourceId !== job.resourceId || slot.count <= 0 || !carry.canTake(job.resourceId, 1)) {
+        this.buildings.cancelReservation(job.buildingId, job.reservationId);
+        this.failJob(entity, job);
+        return;
+      }
+      const taken = this.stockpiles.take(job.zoneId, job.slotIndex, 1);
+      if (!taken || taken.resourceId !== job.resourceId || taken.count !== 1 || !carry.take(job.resourceId, 1)) {
+        carry.clear();
+        this.buildings.cancelReservation(job.buildingId, job.reservationId);
+        this.failJob(entity, job);
+        return;
+      }
+      if (!this.buildings.claimReservation(job.buildingId, job.reservationId)) {
+        this.failJob(entity, job);
+        return;
+      }
+      work.stage = "toDest";
+      work.clearPathRequest();
+    }
+
+    if (work.stage === "toDest") {
+      if (!this.ensureAt(entity, job.toTileX, job.toTileY)) return;
+      if (carry.resourceId !== job.resourceId || carry.count <= 0) {
+        this.failJob(entity, job);
+        return;
+      }
+      if (!this.buildings.deliverReservation(job.buildingId, job.reservationId)) {
+        this.failJob(entity, job);
+        return;
+      }
+      carry.clear();
+      this.completeJob(entity, job);
+    }
+  }
+
+  private processLaborJob(entity: Entity, job: Extract<JobSnapshot, { kind: "labor" }>): void {
+    const work = entity.getComponent(Work);
+    if (!work || !this.buildings) {
+      this.failJob(entity, job);
+      return;
+    }
+    if (!this.buildings.canLabor(job.buildingId)) {
+      this.completeJob(entity, job);
+      return;
+    }
+    if (!this.ensureAt(entity, job.workTileX, job.workTileY)) return;
+
+    work.stage = "working";
+    const updated = this.buildings.addLabor(job.buildingId, 1);
+    if (!updated) {
+      this.failJob(entity, job);
+      return;
+    }
+    if (updated.state === "built" || !this.buildings.canLabor(job.buildingId)) {
+      this.completeJob(entity, job);
+    }
+  }
+
   private processEatJob(entity: Entity, job: Extract<JobSnapshot, { kind: "eat" }>): void {
     const needs = entity.getComponent(Needs);
     if (!needs) return;
@@ -222,6 +307,7 @@ export class WorkSystem extends EntitySystem {
     const position = entity.getComponent(Position);
     const carry = entity.getComponent(Carry);
     const work = entity.getComponent(Work);
+    if (job.kind === "buildHaul") this.buildings?.cancelReservation(job.buildingId, job.reservationId);
     if (position && carry && !carry.isEmpty() && carry.resourceId !== null) {
       this.looseItems.create(carry.resourceId, carry.count, position.tileX, position.tileY);
       carry.clear();

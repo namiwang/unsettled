@@ -215,3 +215,135 @@ body {
 .dev-panel__flag-toggle input {
   margin: 0;
 }
+
+
+.build-menu {
+  position: fixed;
+  top: 12px;
+  left: 12px;
+  z-index: 900;
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--fg);
+}
+
+.build-menu__trigger,
+.build-menu__items button,
+.build-menu__placing button,
+.building-inspector button,
+.demolish-modal button {
+  font: inherit;
+  background: var(--bg-2);
+  color: var(--fg);
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  min-height: 32px;
+  padding: 5px 9px;
+  cursor: pointer;
+}
+
+.build-menu__trigger[aria-expanded="true"],
+.build-menu__items button.is-active {
+  background: var(--accent);
+  color: var(--bg);
+}
+
+.build-menu__popover {
+  margin-top: 6px;
+  width: 220px;
+  background: var(--bg-2);
+  border: 1px solid var(--border);
+  box-shadow: 0 1px 0 rgba(0, 0, 0, 0.4);
+}
+
+.build-menu__items,
+.build-menu__placing {
+  display: grid;
+  gap: 4px;
+  padding: 8px;
+}
+
+.build-menu__placing {
+  border-top: 1px solid var(--border);
+  color: var(--fg-dim);
+}
+
+.building-inspector {
+  position: fixed;
+  top: 12px;
+  right: 12px;
+  z-index: 900;
+  width: min(300px, calc(100vw - 24px));
+  background: var(--bg-2);
+  border: 1px solid var(--border);
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--fg);
+  box-shadow: 0 1px 0 rgba(0, 0, 0, 0.4);
+}
+
+.building-inspector__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  background: var(--bg-3);
+  border-bottom: 1px solid var(--border);
+}
+
+.building-inspector__head h2 {
+  flex: 1;
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.building-inspector__body {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 4px 10px;
+  margin: 0;
+  padding: 10px;
+}
+
+.building-inspector__body dt {
+  color: var(--fg-mute);
+}
+
+.building-inspector__body dd {
+  margin: 0;
+  word-break: break-word;
+}
+
+.building-inspector__demolish {
+  margin: 0 10px 10px;
+  border-color: var(--error) !important;
+  color: var(--error) !important;
+}
+
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1100;
+  display: grid;
+  place-items: center;
+  background: rgba(0, 0, 0, 0.48);
+}
+
+.demolish-modal {
+  width: min(320px, calc(100vw - 32px));
+  padding: 14px;
+  background: var(--bg-2);
+  border: 1px solid var(--border);
+  color: var(--fg);
+}
+
+.demolish-modal p {
+  margin: 0 0 12px;
+}
+
+.demolish-modal__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}

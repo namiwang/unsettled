@@ -66,3 +66,11 @@ export function looseItemReservationKey(looseItemId: number): string {
 export function slotReservationKey(zoneId: number, slotIndex: number | ""): string {
   return "slot:" + zoneId + ":" + slotIndex;
 }
+
+export function buildingMaterialReservationKey(buildingId: number, reservationId: number): string {
+  return "building-material:" + buildingId + ":" + reservationId;
+}
+
+export function buildingLaborSlotReservationKey(buildingId: number, laborSlot: number): string {
+  return "building-labor:" + buildingId + ":" + laborSlot;
+}

@@ -6,7 +6,9 @@ import type { Renderer } from "../Renderer";
 import type { RendererFrameInput, RenderSurface } from "../types";
 import { drawAgents } from "./agents";
 import { BackgroundRenderer } from "./BackgroundRenderer";
+import { drawBuildingLayer } from "./buildings";
 import { drawDebugOverlays } from "./OverlayRenderer";
+import { drawPlacementGhostLayer } from "./PlacementGhostLayer";
 import { drawResourceLayer } from "./resources";
 
 export interface VisibleTileRange {
@@ -65,7 +67,9 @@ export class TileRenderer implements Renderer {
     ctx.fillRect(0, 0, this.width, this.height);
     drawTerrain(ctx, terrain, input.camera, range);
     drawResourceLayer(ctx, input, range);
+    drawBuildingLayer(ctx, input, range);
     drawAgents(ctx, input);
+    drawPlacementGhostLayer(ctx, input);
     if (import.meta.env.DEV) {
       drawDebugOverlays(ctx, input, terrain, range);
     }

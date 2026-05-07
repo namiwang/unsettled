@@ -5,7 +5,10 @@ import type { PickedTile } from "../../src/render/picking";
 import type { RenderStatsSnapshot } from "../../src/render/stats";
 import type { SimRuntime, SimRuntimeStats } from "../../src/runtime/sim";
 
+const mountedRoots: Array<{ unmount(): void }> = [];
+
 afterEach(() => {
+  for (const root of mountedRoots.splice(0)) root.unmount();
   document.body.innerHTML = "";
   vi.resetModules();
 });
@@ -25,6 +28,7 @@ async function mountPanel(props: {
   const container = document.createElement("div");
   document.body.appendChild(container);
   const root = createRoot(container);
+  mountedRoots.push(root);
 
   flushSync(() => {
     root.render(

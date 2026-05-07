@@ -1,10 +1,12 @@
 import { type Dispatch, type SetStateAction, useCallback, useEffect, useMemo, useRef } from "react";
 
+import type { BuildingDef } from "../engine/content/schema";
 import type { SimRuntime } from "../runtime/sim";
 import { overlayMaskFromDigit } from "../ui/debug/overlays";
 import { CameraController } from "../ui/input/CameraController";
 import { InputController } from "../ui/input/InputController";
 import { digitFromOverlayKey, isEditableTarget, isOverlayChordPrefix } from "../ui/input/keyboard";
+import { placementGhostForState, type PlacementState } from "../ui/placement";
 import { centerCamera, createCamera } from "./camera";
 import { RENDER_STATS_REFRESH_MS } from "./constants";
 import { createRenderLoop } from "./loop";
@@ -21,6 +23,11 @@ interface RenderRootProps {
   onRenderStats: (stats: RenderStatsSnapshot) => void;
   selectedCitizenIds: readonly number[];
   onCitizenSelectionChange: (ids: readonly number[]) => void;
+  onBuildingSelectionChange: (buildingId: number | null) => void;
+  buildingDefinitions: readonly BuildingDef[];
+  placement: PlacementState;
+  onPlacementChange: (placement: PlacementState) => void;
+  onBuildMenuOpen: () => void;
 }
 
 const INITIAL_SURFACE: RenderSurface = {
@@ -39,6 +46,11 @@ export function RenderRoot({
   onRenderStats,
   selectedCitizenIds,
   onCitizenSelectionChange,
+  onBuildingSelectionChange,
+  buildingDefinitions,
+  placement,
+  onPlacementChange,
+  onBuildMenuOpen,
 }: RenderRootProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const cameraRef = useRef(createCamera());
@@ -51,12 +63,18 @@ export function RenderRoot({
   const pathOverlayHeldRef = useRef(false);
   const centeredRef = useRef(false);
   const renderer = useMemo(() => new TileRenderer(), []);
+  const placementGhost = useMemo(
+    () => placementGhostForState(placement, buildingDefinitions),
+    [buildingDefinitions, placement],
+  );
+  const placementGhostRef = useRef(placementGhost);
 
   runtimeRef.current = runtime;
   overlayRef.current = overlayMask;
   selectedCitizenIdsRef.current = selectedCitizenIds;
 
   const getWorldBounds = useCallback(() => worldBoundsForRuntime(runtimeRef.current), []);
+  placementGhostRef.current = placementGhost;
 
   const handlePick = useCallback(
     (tile: PickedTile | null) => {
@@ -173,6 +191,7 @@ export function RenderRoot({
         selectedCitizenIds: selectedCitizenIdsRef.current,
         tickAlpha: runtimeRef.current?.getTickAlpha(rafNow) ?? 1,
         pathOverlayHeld: pathOverlayHeldRef.current,
+        placementGhost: placementGhostRef.current,
       }),
       ...(import.meta.env.DEV
         ? {
@@ -245,6 +264,10 @@ export function RenderRoot({
         runtime={runtime}
         selectedCitizenIds={selectedCitizenIds}
         onCitizenSelectionChange={onCitizenSelectionChange}
+        onBuildingSelectionChange={onBuildingSelectionChange}
+        placement={placement}
+        onPlacementChange={onPlacementChange}
+        onBuildMenuOpen={onBuildMenuOpen}
         onPick={handlePick}
       />
     </>

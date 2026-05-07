@@ -4,7 +4,14 @@ import type { Camera } from "../../render/camera";
 import { TILE_SIZE } from "../../render/constants";
 import { type HoverTile, type PickedTile, pickTile } from "../../render/picking";
 import type { RenderSurface } from "../../render/types";
-import type { SimRuntime } from "../../runtime/sim";
+import type { BuildingPlacementValidation, SimRuntime } from "../../runtime/sim";
+import {
+  cancelPlacement,
+  finishPlacement,
+  type PlacementState,
+  rotatePlacement,
+  updatePlacementHover,
+} from "../placement";
 
 interface InputControllerProps {
   canvasRef: RefObject<HTMLCanvasElement | null>;
@@ -14,8 +21,18 @@ interface InputControllerProps {
   runtime: SimRuntime | null;
   selectedCitizenIds: readonly number[];
   onCitizenSelectionChange: (ids: readonly number[]) => void;
+  onBuildingSelectionChange: (buildingId: number | null) => void;
+  placement: PlacementState;
+  onPlacementChange: (placement: PlacementState) => void;
+  onBuildMenuOpen: () => void;
   onPick: (tile: PickedTile | null) => void;
 }
+
+const SIM_NOT_READY: BuildingPlacementValidation = {
+  ok: false,
+  code: "unknown-definition",
+  reason: "blocked: sim not ready",
+};
 
 export function InputController({
   canvasRef,
@@ -25,6 +42,10 @@ export function InputController({
   runtime,
   selectedCitizenIds,
   onCitizenSelectionChange,
+  onBuildingSelectionChange,
+  placement,
+  onPlacementChange,
+  onBuildMenuOpen,
   onPick,
 }: InputControllerProps) {
   useEffect(() => {
@@ -42,8 +63,34 @@ export function InputController({
       return pickTile(point.x, point.y, cameraRef.current, surfaceRef.current.dpr, terrain);
     };
 
+    const validatePlacement = (picked: PickedTile | null): BuildingPlacementValidation => {
+      if (placement.mode !== "placing" || !placement.defId || !picked || !runtime) return SIM_NOT_READY;
+      return runtime.sim.validateBuildingPlacement({
+        defId: placement.defId,
+        x: picked.x,
+        y: picked.y,
+        rotation: placement.rotation,
+      });
+    };
+
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key.toLowerCase() === "z") zoneKeyHeld = true;
+      const key = event.key.toLowerCase();
+      if (key === "z") zoneKeyHeld = true;
+      if (key === "b") {
+        event.preventDefault();
+        onBuildMenuOpen();
+        return;
+      }
+      if (placement.mode !== "placing") return;
+      if (key === "r") {
+        event.preventDefault();
+        onPlacementChange(rotatePlacement(placement));
+        return;
+      }
+      if (event.key === "Escape") {
+        event.preventDefault();
+        onPlacementChange(cancelPlacement(placement));
+      }
     };
 
     const onKeyUp = (event: KeyboardEvent) => {
@@ -59,6 +106,9 @@ export function InputController({
       const point = eventPoint(canvas, event);
       const picked = pickTile(point.x, point.y, cameraRef.current, surfaceRef.current.dpr, terrain);
       hoverRef.current = picked ? { ...picked, screenX: point.x, screenY: point.y } : null;
+      if (placement.mode === "placing" && picked) {
+        onPlacementChange(updatePlacementHover(placement, picked.x, picked.y, validatePlacement(picked)));
+      }
     };
 
     const onMouseLeave = () => {
@@ -85,6 +135,26 @@ export function InputController({
       const start = dragStart;
       dragStart = null;
 
+      if (placement.mode === "placing") {
+        dragActive = false;
+        zoneDragActive = false;
+        const picked = getPick(end);
+        onPick(picked);
+        const validation = validatePlacement(picked);
+        if (runtime && picked && placement.defId && validation.ok) {
+          runtime.sim.commandPlaceBuilding({
+            defId: placement.defId,
+            x: picked.x,
+            y: picked.y,
+            rotation: placement.rotation,
+          });
+          onPlacementChange(finishPlacement());
+          return;
+        }
+        if (picked) onPlacementChange(updatePlacementHover(placement, picked.x, picked.y, validation));
+        return;
+      }
+
       if (dragActive) {
         dragActive = false;
         if (zoneDragActive) {
@@ -105,6 +175,7 @@ export function InputController({
           }
           return;
         }
+        onBuildingSelectionChange(null);
         onCitizenSelectionChange(citizensInScreenRect(runtime, cameraRef.current, start, end));
         return;
       }
@@ -113,9 +184,17 @@ export function InputController({
       const picked = getPick(end);
       onPick(picked);
       if (!picked || !runtime) {
+        onBuildingSelectionChange(null);
         onCitizenSelectionChange([]);
         return;
       }
+      const building = runtime.sim.getBuildingAtTile(picked.x, picked.y);
+      if (building) {
+        onBuildingSelectionChange(building.id);
+        onCitizenSelectionChange([]);
+        return;
+      }
+      onBuildingSelectionChange(null);
       const citizen = runtime.sim.getCitizenAtTile(picked.x, picked.y);
       if (!citizen) {
         onCitizenSelectionChange([]);
@@ -133,6 +212,10 @@ export function InputController({
 
     const onContextMenu = (event: MouseEvent) => {
       event.preventDefault();
+      if (placement.mode === "placing") {
+        onPlacementChange(cancelPlacement(placement));
+        return;
+      }
       const point = eventPoint(canvas, event);
       const picked = getPick(point);
       onPick(picked);
@@ -178,8 +261,12 @@ export function InputController({
     cameraRef,
     canvasRef,
     hoverRef,
+    onBuildMenuOpen,
+    onBuildingSelectionChange,
     onCitizenSelectionChange,
     onPick,
+    onPlacementChange,
+    placement,
     runtime,
     selectedCitizenIds,
     surfaceRef,
