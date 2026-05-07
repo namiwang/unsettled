@@ -1,21 +1,31 @@
 import type { Entity } from "@esengine/ecs-framework";
 import { Component, ECSComponent, EntitySystem, Matcher } from "@esengine/ecs-framework";
 
+import type { BuildingRegistry } from "../buildings";
+import { temperatureAtTick } from "../world";
+import { Home } from "./components";
 import { Identity } from "./identity";
 import type { NotificationCenter } from "./notifications";
+import { Position } from "./position";
 
 export const HUNGER_MAX = 25;
 export const HUNGRY_THRESHOLD = 18;
 export const STARVING_THRESHOLD = 22;
 export const HUNGER_DECAY_TICKS = 900;
+export const COLD_MAX = 20;
+export const COLD_SHIVER_THRESHOLD = 12;
+export const FREEZING_THRESHOLD = 18;
+export const COLD_UPDATE_TICKS = 30;
 
 @ECSComponent("Needs")
 export class Needs extends Component {
   hunger: number;
+  cold: number;
 
-  constructor(hunger = 17) {
+  constructor(hunger = 17, cold = 0) {
     super();
     this.hunger = clampHunger(hunger);
+    this.cold = clampCold(cold);
   }
 
   addHunger(amount: number): void {
@@ -25,26 +35,42 @@ export class Needs extends Component {
   eat(amount: number): void {
     this.hunger = clampHunger(this.hunger - amount);
   }
+
+  addCold(amount: number): void {
+    this.cold = clampCold(this.cold + amount);
+  }
+
+  recoverCold(amount: number): void {
+    this.cold = clampCold(this.cold - amount);
+  }
 }
 
 export interface NeedsSystemOptions {
   readonly getTick: () => number;
   readonly notifications: NotificationCenter;
+  readonly buildings: BuildingRegistry;
+  readonly getTemperatureC?: (tick: number) => number;
 }
 
 export class NeedsSystem extends EntitySystem {
   private readonly getTick: () => number;
   private readonly notifications: NotificationCenter;
+  private readonly buildings: BuildingRegistry;
+  private readonly getTemperatureC: (tick: number) => number;
 
   constructor(options: NeedsSystemOptions) {
-    super(Matcher.all(Identity, Needs));
+    super(Matcher.all(Identity, Needs, Position, Home));
     this.getTick = options.getTick;
     this.notifications = options.notifications;
+    this.buildings = options.buildings;
+    this.getTemperatureC = options.getTemperatureC ?? temperatureAtTick;
   }
 
   protected override process(entities: readonly Entity[]): void {
     const nextTick = (this.getTick() + 1) >>> 0;
-    if (nextTick === 0 || nextTick % HUNGER_DECAY_TICKS !== 0) return;
+    const shouldUpdateHunger = nextTick !== 0 && nextTick % HUNGER_DECAY_TICKS === 0;
+    const shouldUpdateCold = nextTick !== 0 && nextTick % COLD_UPDATE_TICKS === 0;
+    if (!shouldUpdateHunger && !shouldUpdateCold) return;
 
     const sorted = [...entities].sort((leftEntity, rightEntity) => {
       const leftIdentity = leftEntity.getComponent(Identity);
@@ -56,6 +82,8 @@ export class NeedsSystem extends EntitySystem {
       const identity = entity.getComponent(Identity);
       const needs = entity.getComponent(Needs);
       if (!identity || !needs) continue;
+      if (shouldUpdateCold) this.updateCold(entity, needs, nextTick);
+      if (!shouldUpdateHunger) continue;
       const previous = needs.hunger;
       needs.addHunger(1);
       if (previous < HUNGRY_THRESHOLD && needs.hunger >= HUNGRY_THRESHOLD) {
@@ -76,9 +104,31 @@ export class NeedsSystem extends EntitySystem {
       }
     }
   }
+
+  private updateCold(entity: Entity, needs: Needs, tick: number): void {
+    const position = entity.getComponent(Position);
+    const home = entity.getComponent(Home);
+    if (!position || !home) return;
+    if (this.isIndoors(position, home)) {
+      needs.recoverCold(2);
+      return;
+    }
+    if (this.getTemperatureC(tick) < 0) needs.addCold(1);
+  }
+
+  private isIndoors(position: Position, home: Home): boolean {
+    if (home.atHome) return true;
+    const building = this.buildings.getAtTile(position.tileX, position.tileY);
+    return building?.state === "built";
+  }
 }
 
 function clampHunger(value: number): number {
   if (!Number.isFinite(value)) return 0;
   return Math.min(HUNGER_MAX, Math.max(0, Math.trunc(value)));
+}
+
+function clampCold(value: number): number {
+  if (!Number.isFinite(value)) return 0;
+  return Math.min(COLD_MAX, Math.max(0, Math.trunc(value)));
 }

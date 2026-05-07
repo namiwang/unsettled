@@ -1,10 +1,11 @@
 import { Either, ParseResult, Schema } from "effect";
 
+import type { CalendarSnapshot } from "../../runtime/calendar";
 import type { CitizenNotification, CitizenRenderSnapshot } from "../../runtime/citizens";
 import type { LooseItemSnapshot } from "../../runtime/items";
 import type { JobSnapshot } from "../../runtime/jobs";
 import type { PathfindingDiagnostics } from "../../runtime/pathfinding";
-import type { ResourceNodeSnapshot } from "../../runtime/world";
+import type { EnvironmentSnapshot, ResourceNodeSnapshot } from "../../runtime/world";
 import type { StockpileZoneSnapshot } from "../../runtime/zones";
 import {
   type ContentBundle,
@@ -171,6 +172,25 @@ const WorkerWorldSchema = Schema.Struct({
   cost: Schema.Uint8ArrayFromSelf,
 });
 
+const SeasonSchema = Schema.Literal("Spring", "Summer", "Autumn", "Winter");
+
+const CalendarSnapshotSchema = Schema.Struct({
+  year: U32Schema,
+  month: U8Schema,
+  week: U8Schema,
+  day: U8Schema,
+  dayOfMonth: U8Schema,
+  dayOfYear: U16Schema,
+  hour: U8Schema,
+  season: SeasonSchema,
+});
+
+const EnvironmentSnapshotSchema = Schema.Struct({
+  temperatureC: Schema.Number,
+  tileHeatC: Schema.Number,
+  coldWarningEmitted: Schema.Boolean,
+});
+
 const CitizenSnapshotSchema = Schema.Struct({
   id: U32Schema,
   name: Schema.String,
@@ -188,6 +208,7 @@ const CitizenSnapshotSchema = Schema.Struct({
   ticksAtLastTile: U8Schema,
   path: Schema.Uint8ArrayFromSelf,
   hunger: U8Schema,
+  cold: U8Schema,
   carryResourceId: Schema.NullOr(Schema.String),
   carryCount: U8Schema,
   currentJobId: Schema.NullOr(U32Schema),
@@ -370,8 +391,8 @@ const PathfindingDiagnosticsSchema = Schema.Struct({
 
 const NotificationSchema = Schema.Struct({
   tick: U32Schema,
-  citizenId: U32Schema,
-  kind: Schema.Literal("agent-stuck", "path-failed", "hungry", "starving", "homeless"),
+  citizenId: Schema.NullOr(U32Schema),
+  kind: Schema.Literal("agent-stuck", "path-failed", "hungry", "starving", "homeless", "cold"),
   message: Schema.String,
 });
 
@@ -392,6 +413,8 @@ const TickReportMessageSchema = Schema.Struct({
   paused: Schema.Boolean,
   speed: SpeedSchema,
   simMs: NonNegativeNumberSchema,
+  calendar: CalendarSnapshotSchema,
+  environment: EnvironmentSnapshotSchema,
   positions: Float32ArraySchema,
   count: U32Schema,
   citizens: Schema.Array(CitizenSnapshotSchema),
@@ -527,6 +550,8 @@ function readMsgId(value: unknown): number {
 }
 
 export type ProtocolContentBundle = ContentBundle;
+export type ProtocolCalendarSnapshot = CalendarSnapshot;
+export type ProtocolEnvironmentSnapshot = EnvironmentSnapshot;
 export type ProtocolCitizenSnapshot = CitizenRenderSnapshot;
 export type ProtocolPathfindingDiagnostics = PathfindingDiagnostics;
 export type ProtocolCitizenNotification = CitizenNotification;

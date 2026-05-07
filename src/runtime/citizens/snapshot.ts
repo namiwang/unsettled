@@ -12,6 +12,7 @@ export interface CitizenRenderSnapshot extends SnapshotCitizen {
   readonly name: string;
   readonly ageYears: number;
   readonly hunger: number;
+  readonly cold: number;
   readonly carryResourceId: string | null;
   readonly carryCount: number;
   readonly currentJobId: number | null;
@@ -45,6 +46,7 @@ export function citizenSnapshotFromEntity(entity: Entity): CitizenRenderSnapshot
     ticksAtLastTile: movement.ticksAtLastTile,
     path: movement.path,
     hunger: needs.hunger,
+    cold: needs.cold,
     carryResourceId: carry.resourceId,
     carryCount: carry.count,
     currentJobId: work.currentJobId,

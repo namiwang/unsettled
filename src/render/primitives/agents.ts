@@ -6,6 +6,8 @@ export const CITIZEN_COLOR = "#6f6f6f";
 export const CITIZEN_SELECTED = "#f1d48a";
 const HUNGRY_RING = "#e0b35a";
 const STARVING_RING = "#d65a5a";
+const COLD_RING = "#9fc9dc";
+const COLD_SHIVER_THRESHOLD = 12;
 
 export function drawAgents(ctx: CanvasRenderingContext2D, input: RendererFrameInput): void {
   const citizens = readCitizens(input);
@@ -33,6 +35,16 @@ export function drawAgents(ctx: CanvasRenderingContext2D, input: RendererFrameIn
       ctx.lineWidth = Math.max(1, 2 * input.camera.zoom);
       ctx.arc(screenX, screenY, Math.max(3, radius + 2 * input.camera.zoom), 0, Math.PI * 2);
       ctx.stroke();
+    }
+
+    if (selected.has(citizen.id) && (citizen.cold ?? 0) >= COLD_SHIVER_THRESHOLD) {
+      ctx.beginPath();
+      ctx.strokeStyle = COLD_RING;
+      ctx.lineWidth = Math.max(1, 2 * input.camera.zoom);
+      ctx.setLineDash?.([Math.max(2, 3 * input.camera.zoom), Math.max(1, 2 * input.camera.zoom)]);
+      ctx.arc(screenX, screenY, Math.max(4, radius + 9 * input.camera.zoom), 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash?.([]);
     }
 
     if (selected.has(citizen.id)) {
@@ -75,6 +87,7 @@ interface RenderCitizen {
   readonly prevTileX: number;
   readonly prevTileY: number;
   readonly hunger: number;
+  readonly cold?: number;
   readonly atHome?: boolean;
 }
 

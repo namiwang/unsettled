@@ -263,6 +263,8 @@ export function createSimWorkerHost(options: SimWorkerHostOptions): SimWorkerHos
       paused,
       speed,
       simMs: average(simDurations),
+      calendar: sim.getCalendar(),
+      environment: sim.getEnvironment(),
       positions,
       count: citizens.length,
       citizens,

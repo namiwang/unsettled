@@ -95,6 +95,32 @@ body {
   text-align: left;
 }
 
+.calendar-readout {
+  position: fixed;
+  top: 12px;
+  left: 50%;
+  z-index: 900;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  max-width: min(520px, calc(100vw - 24px));
+  min-height: 32px;
+  padding: 5px 10px;
+  transform: translateX(-50%);
+  background: var(--bg-2);
+  border: 1px solid var(--border);
+  color: var(--fg);
+  font-family: var(--mono);
+  font-size: 12px;
+  box-shadow: 0 1px 0 rgba(0, 0, 0, 0.4);
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.calendar-readout__temp {
+  color: var(--fg-dim);
+}
+
 .dev-panel {
   position: fixed;
   bottom: 8px;

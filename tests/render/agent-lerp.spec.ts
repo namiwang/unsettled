@@ -13,6 +13,7 @@ function mockContext(): CanvasRenderingContext2D {
     arc: vi.fn(),
     fill: vi.fn(),
     stroke: vi.fn(),
+    setLineDash: vi.fn(),
     fillStyle: "",
     strokeStyle: "",
     lineWidth: 1,
@@ -106,5 +107,49 @@ describe("agent primitive rendering", () => {
     };
     drawAgents(ctx, input);
     expect(ctx.stroke).toHaveBeenCalledTimes(1);
+  });
+
+  it("draws a cold shiver ring for selected cold citizens", () => {
+    const ctx = mockContext();
+    const input: RendererFrameInput = {
+      runtime: {
+        paused: () => true,
+        sim: {
+          getCitizens: () => [
+            {
+              id: 8,
+              name: "Pax",
+              ageYears: 2,
+              tileX: 4,
+              tileY: 4,
+              prevTileX: 4,
+              prevTileY: 4,
+              state: 0,
+              facing: 7,
+              pathStep: 0,
+              targetTileX: 4,
+              targetTileY: 4,
+              stuckCount: 0,
+              ticksAtLastTile: 0,
+              hunger: 17,
+              cold: 12,
+              path: new Uint8Array(0),
+            },
+          ],
+        },
+      } as never,
+      camera: createCamera(),
+      surface: { width: 200, height: 200, dpr: 1, bufferWidth: 200, bufferHeight: 200 },
+      overlays: 0,
+      hover: null,
+      picked: null,
+      selectedCitizenIds: [8],
+      tickAlpha: 0,
+      pathOverlayHeld: false,
+      placementGhost: null,
+    };
+    drawAgents(ctx, input);
+    expect(ctx.stroke).toHaveBeenCalledTimes(2);
+    expect(ctx.setLineDash).toHaveBeenCalledWith(expect.arrayContaining([expect.any(Number)]));
   });
 });

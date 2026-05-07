@@ -6,6 +6,7 @@ import {
   createBuildingRegistry,
   validateBuildingPlacement,
 } from "../../runtime/buildings";
+import { calendarFromTick, type CalendarSnapshot } from "../../runtime/calendar";
 import {
   Carry,
   type CitizenNotification,
@@ -45,8 +46,13 @@ import {
   COST_ROAD,
   createResourceNodeRegistry,
   createWorld,
+  environmentFromTick,
+  type EnvironmentSnapshot,
+  formatTemperatureC,
   type ResourceNodeSnapshot,
+  temperatureAtTick,
   terrainCost,
+  tileHeatAtTick,
   type World,
 } from "../../runtime/world";
 import {
@@ -77,6 +83,9 @@ export interface Sim {
   getTrace(): PhaseTrace;
   getWorld(): World;
   getContentVersion(): string;
+  getCalendar(): CalendarSnapshot;
+  getEnvironment(): EnvironmentSnapshot;
+  getTileHeat(tileX: number, tileY: number): number;
   getCitizens(): CitizenRenderSnapshot[];
   getCitizen(citizenId: number): CitizenRenderSnapshot | null;
   getCitizenAtTile(tileX: number, tileY: number): CitizenRenderSnapshot | null;
@@ -161,7 +170,12 @@ export function createSim(options: SimOptions = {}): Sim {
 
   const pathfindingSystem = new PathfindingSystem(pathfinding);
   pathfindingSystem.updateOrder = PHASE_FIRST - 10;
-  const needsSystem = new NeedsSystem({ notifications, getTick: () => tick });
+  const needsSystem = new NeedsSystem({
+    notifications,
+    buildings,
+    getTick: () => tick,
+    getTemperatureC: temperatureAtTick,
+  });
   needsSystem.updateOrder = PHASE_SECOND - 10;
   const jobMarketSystem = new JobMarketSystem({
     jobs,
@@ -210,6 +224,7 @@ export function createSim(options: SimOptions = {}): Sim {
   installed.scene.addSystem(new FourthPhaseSystem(trace));
 
   let tick = 0;
+  let coldWarningEmitted = false;
   let disposed = false;
 
   const readCitizens = (): CitizenRenderSnapshot[] =>
@@ -225,7 +240,18 @@ export function createSim(options: SimOptions = {}): Sim {
     tickOnce(): void {
       if (disposed) return;
       installed.update(TICK_DURATION_S);
-      tick = (tick + 1) >>> 0;
+      const nextTick = (tick + 1) >>> 0;
+      const temperatureC = temperatureAtTick(nextTick);
+      if (!coldWarningEmitted && temperatureC < 0) {
+        coldWarningEmitted = true;
+        notifications.emit({
+          kind: "cold",
+          citizenId: null,
+          tick: nextTick,
+          message: "temperature below freezing (" + formatTemperatureC(temperatureC) + ")",
+        });
+      }
+      tick = nextTick;
       trace.ticks = tick;
     },
     getTick(): number {
@@ -239,6 +265,15 @@ export function createSim(options: SimOptions = {}): Sim {
     },
     getContentVersion(): string {
       return contentVersion;
+    },
+    getCalendar(): CalendarSnapshot {
+      return calendarFromTick(tick);
+    },
+    getEnvironment(): EnvironmentSnapshot {
+      return environmentFromTick(tick, coldWarningEmitted);
+    },
+    getTileHeat(tileX: number, tileY: number): number {
+      return tileHeatAtTick(tick, tileX, tileY);
     },
     getCitizens(): CitizenRenderSnapshot[] {
       return readCitizens();
@@ -421,6 +456,8 @@ export function createSim(options: SimOptions = {}): Sim {
           citizenSnapshots,
           jobs.all(),
           reservations,
+          tick,
+          coldWarningEmitted,
         ),
       });
     },
@@ -486,14 +523,21 @@ function runtimeSnapshot(
   citizens: readonly CitizenRenderSnapshot[],
   jobs: readonly JobSnapshot[],
   reservations: ReservationLedger,
+  tick: number,
+  coldWarningEmitted: boolean,
 ): SnapshotRuntimeState {
   return {
+    calendar: calendarFromTick(tick),
+    environment: environmentFromTick(tick, coldWarningEmitted),
     resourceNodes,
     looseItems,
     stockpiles,
     buildings,
     citizenHomes: citizens
       .map((citizen) => ({ citizenId: citizen.id, homeId: citizen.homeId, atHome: citizen.atHome }))
+      .sort((left, right) => left.citizenId - right.citizenId),
+    citizenNeeds: citizens
+      .map((citizen) => ({ citizenId: citizen.id, hunger: citizen.hunger, cold: citizen.cold }))
       .sort((left, right) => left.citizenId - right.citizenId),
     jobs: jobs.map((job) => ({ ...job })),
     reservations: reservations.all(),

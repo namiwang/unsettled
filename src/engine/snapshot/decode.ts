@@ -157,11 +157,14 @@ function parseRuntimeState(bytes: Uint8Array): SnapshotRuntimeState {
   const decoded = TEXT_DECODER.decode(bytes);
   const parsed = JSON.parse(decoded) as SnapshotRuntimeState;
   return {
+    calendar: parsed.calendar ?? null,
+    environment: parsed.environment ?? null,
     resourceNodes: parsed.resourceNodes ?? [],
     looseItems: parsed.looseItems ?? [],
     stockpiles: parsed.stockpiles ?? [],
     buildings: parsed.buildings ?? [],
     citizenHomes: parsed.citizenHomes ?? [],
+    citizenNeeds: parsed.citizenNeeds ?? [],
     jobs: parsed.jobs ?? [],
     reservations: parsed.reservations ?? [],
   };

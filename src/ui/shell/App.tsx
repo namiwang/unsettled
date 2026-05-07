@@ -6,6 +6,7 @@ import { RenderRoot } from "../../render/RenderRoot";
 import type { RenderStatsSnapshot } from "../../render/stats";
 import { createSimRuntime, type SimRuntime } from "../../runtime/sim";
 import { BuildMenu } from "../BuildMenu";
+import { CalendarReadout } from "../CalendarReadout";
 import { DevPanel } from "../debug/DevPanel";
 import { type OverlayMask, readStoredOverlayMask, writeStoredOverlayMask } from "../debug/overlays";
 import { BuildingInspector } from "../Inspector/BuildingInspector";
@@ -113,6 +114,7 @@ export function App() {
         onPlacementChange={setPlacement}
         onBuildMenuOpen={handleBuildMenuOpen}
       />
+      {status === "ready" && <CalendarReadout runtime={runtime} />}
       {status === "ready" && (
         <BuildMenu
           definitions={buildingDefinitions}

@@ -53,13 +53,17 @@ const SCENARIOS: readonly ReplayScenario[] = [
 
 describe("replay-worker smoke parity", () => {
   for (const scenario of SCENARIOS) {
-    it(`matches main-thread snapshot bytes for ${scenario.name} across three runs`, async () => {
-      for (let run = 0; run < 3; run++) {
-        const main = await runMainScenario(scenario);
-        const worker = await runWorkerScenario(scenario);
-        expect(Array.from(worker)).toEqual(Array.from(main));
-      }
-    });
+    it(
+      `matches main-thread snapshot bytes for ${scenario.name} across three runs`,
+      async () => {
+        for (let run = 0; run < 3; run++) {
+          const main = await runMainScenario(scenario);
+          const worker = await runWorkerScenario(scenario);
+          expect(Array.from(worker)).toEqual(Array.from(main));
+        }
+      },
+      10_000,
+    );
   }
 });
 

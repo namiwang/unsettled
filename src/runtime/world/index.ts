@@ -33,6 +33,14 @@ export {
   type ResourceNodeSnapshot,
 } from "./nodes";
 export { createSpatial, DEFAULT_BUCKET_SIZE, type Spatial } from "./spatial";
+export {
+  environmentFromTick,
+  type EnvironmentSnapshot,
+  firstTickBelowTemperatureC,
+  formatTemperatureC,
+  temperatureAtTick,
+  tileHeatAtTick,
+} from "./temperature";
 export { Terrain, type TerrainDimensions } from "./terrain";
 
 export interface WorldOptions {

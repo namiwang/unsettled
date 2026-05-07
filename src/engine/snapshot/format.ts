@@ -29,6 +29,9 @@
  * mismatch outright.
  */
 
+import type { CalendarSnapshot } from "../../runtime/calendar";
+import type { EnvironmentSnapshot } from "../../runtime/world";
+
 export const SNAPSHOT_MAGIC = new Uint8Array([0x55, 0x53, 0x49, 0x4d]); // "USIM"
 export const SNAPSHOT_MAGIC_BYTES = 4;
 export const SNAPSHOT_VERSION = 3;
@@ -49,8 +52,9 @@ export interface SnapshotCitizen {
   readonly path: Uint8Array;
 }
 
-
 export interface SnapshotRuntimeState {
+  readonly calendar: CalendarSnapshot | null;
+  readonly environment: EnvironmentSnapshot | null;
   readonly resourceNodes: readonly {
     readonly id: number;
     readonly kind: string;
@@ -86,16 +90,24 @@ export interface SnapshotRuntimeState {
     readonly homeId: number | null;
     readonly atHome: boolean;
   }[];
+  readonly citizenNeeds: readonly {
+    readonly citizenId: number;
+    readonly hunger: number;
+    readonly cold: number;
+  }[];
   readonly jobs: readonly Record<string, unknown>[];
   readonly reservations: readonly { readonly key: string; readonly ownerJobId: number }[];
 }
 
 export const EMPTY_RUNTIME_STATE: SnapshotRuntimeState = {
+  calendar: null,
+  environment: null,
   resourceNodes: [],
   looseItems: [],
   stockpiles: [],
   buildings: [],
   citizenHomes: [],
+  citizenNeeds: [],
   jobs: [],
   reservations: [],
 };

@@ -4,6 +4,10 @@ export { Identity, LIFE_STAGES, type LifeStage } from "./identity";
 export { Movement, MOVEMENT_STATES, type MovementState } from "./movement";
 export { MovementSystem, type MovementSystemOptions } from "./movement-system";
 export {
+  COLD_MAX,
+  COLD_SHIVER_THRESHOLD,
+  COLD_UPDATE_TICKS,
+  FREEZING_THRESHOLD,
   HUNGER_DECAY_TICKS,
   HUNGER_MAX,
   HUNGRY_THRESHOLD,

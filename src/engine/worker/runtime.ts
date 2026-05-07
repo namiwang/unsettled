@@ -1,9 +1,10 @@
 import type { BuildingPlacementInput, BuildingPlacementValidation, BuildingSnapshot } from "../../runtime/buildings";
+import type { CalendarSnapshot } from "../../runtime/calendar";
 import type { CitizenNotification, CitizenRenderSnapshot } from "../../runtime/citizens";
 import type { LooseItemSnapshot } from "../../runtime/items";
 import type { JobSnapshot } from "../../runtime/jobs";
 import type { PathfindingDiagnostics } from "../../runtime/pathfinding";
-import type { ResourceNodeSnapshot } from "../../runtime/world";
+import type { EnvironmentSnapshot, ResourceNodeSnapshot } from "../../runtime/world";
 import type { CostGrid, Terrain } from "../../runtime/world";
 import type { StockpileCreateInput, StockpileZoneSnapshot } from "../../runtime/zones";
 import { type Speed, SPEEDS } from "../clock";
@@ -51,6 +52,9 @@ export interface SimWorldProjection {
 export interface SimRuntimeProjection {
   getWorld(): SimWorldProjection;
   getContentVersion(): string;
+  getCalendar(): CalendarSnapshot;
+  getEnvironment(): EnvironmentSnapshot;
+  getTileHeat(tileX: number, tileY: number): number;
   getCitizens(): readonly CitizenRenderSnapshot[];
   getCitizen(citizenId: number): CitizenRenderSnapshot | null;
   getCitizenAtTile(tileX: number, tileY: number): CitizenRenderSnapshot | null;

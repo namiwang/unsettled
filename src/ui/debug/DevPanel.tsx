@@ -116,6 +116,8 @@ export function DevPanel({
   const overlayText = overlaySummary(overlayMask);
   const diagnostics = readPathDiagnostics(runtime);
   const latestNotification = readLatestNotification(runtime);
+  const calendarSummary = readCalendarSummary(runtime);
+  const environment = readEnvironment(runtime);
   const selectedText =
     selectedCitizenIds.length > 0 ? selectedCitizenIds.map((id) => "#" + id).join(" · ") : "—";
   const pickedNode = pickedTile && runtime ? runtime.sim.getResourceNodeAtTile(pickedTile.x, pickedTile.y) : null;
@@ -196,6 +198,14 @@ export function DevPanel({
           {simReady ? `${live.speed}×` : "—"}
         </span>
 
+        <span className="dev-panel__label">calendar</span>
+        <span
+          className={`dev-panel__value ${calendarSummary === "—" ? "dev-panel__value--placeholder" : ""}`}
+          data-testid="dev-panel-calendar"
+        >
+          {calendarSummary}
+        </span>
+
         <span className="dev-panel__label">fps</span>
         <span
           className={`dev-panel__value dev-panel__value--${renderKind}`}
@@ -264,7 +274,7 @@ export function DevPanel({
           data-testid="dev-panel-citizen-state"
         >
           {firstSelectedCitizen
-            ? `h ${firstSelectedCitizen.hunger}/25 · carry ${firstSelectedCitizen.carryResourceId ?? "—"} × ${firstSelectedCitizen.carryCount} · job ${firstSelectedCitizen.currentJobId ?? "—"}`
+            ? `h ${firstSelectedCitizen.hunger}/25 · cold ${firstSelectedCitizen.cold}/20 · temp ${environment ? Math.round(environment.temperatureC) : "—"}°C · carry ${firstSelectedCitizen.carryResourceId ?? "—"} × ${firstSelectedCitizen.carryCount} · job ${firstSelectedCitizen.currentJobId ?? "—"}`
             : "—"}
         </span>
 
@@ -455,6 +465,24 @@ function readPathDiagnostics(runtime: SimRuntime | null): PathfindingDiagnostics
     getPathfindingDiagnostics?: () => PathfindingDiagnostics;
   };
   return sim.getPathfindingDiagnostics?.() ?? null;
+}
+
+function readCalendarSummary(runtime: SimRuntime | null): string {
+  if (!runtime) return "—";
+  const sim = runtime.sim as unknown as {
+    getCalendar?: () => { year: number; season: string; month: number; dayOfMonth: number };
+    getEnvironment?: () => { temperatureC: number };
+  };
+  const calendar = sim.getCalendar?.();
+  const environment = sim.getEnvironment?.();
+  if (!calendar || !environment) return "—";
+  return `Y ${calendar.year} · ${calendar.season} · M ${calendar.month} D ${calendar.dayOfMonth} · ${Math.round(environment.temperatureC)}°C`;
+}
+
+function readEnvironment(runtime: SimRuntime | null): { temperatureC: number } | null {
+  if (!runtime) return null;
+  const sim = runtime.sim as unknown as { getEnvironment?: () => { temperatureC: number } };
+  return sim.getEnvironment?.() ?? null;
 }
 
 function readLatestNotification(runtime: SimRuntime | null): CitizenNotification | null {

@@ -3,12 +3,18 @@ import {
   createBuildingCatalog,
   validateBuildingPlacement,
 } from "../../runtime/buildings";
+import { calendarFromTick, type CalendarSnapshot } from "../../runtime/calendar";
 import type { CitizenNotification, CitizenRenderSnapshot } from "../../runtime/citizens";
 import type { LooseItemSnapshot } from "../../runtime/items";
 import type { JobSnapshot } from "../../runtime/jobs";
 import type { PathfindingDiagnostics } from "../../runtime/pathfinding";
-import type { ResourceNodeSnapshot } from "../../runtime/world";
-import { CostGrid, Terrain } from "../../runtime/world";
+import {
+  CostGrid,
+  environmentFromTick,
+  type EnvironmentSnapshot,
+  type ResourceNodeSnapshot,
+  Terrain,
+} from "../../runtime/world";
 import type { StockpileCreateInput, StockpileZoneSnapshot } from "../../runtime/zones";
 import { loadSnapshot, type SimSnapshot } from "../snapshot";
 import {
@@ -87,6 +93,8 @@ export class SimClient {
   private stats: SimRuntimeStats = EMPTY_STATS;
   private world: SimWorldProjection = createEmptyWorldProjection();
   private contentVersion = "base@0.0.0";
+  private calendar: CalendarSnapshot = calendarFromTick(0);
+  private environment: EnvironmentSnapshot = environmentFromTick(0);
   private citizens: readonly CitizenRenderSnapshot[] = [];
   private buildingCatalog = createBuildingCatalog();
   private buildings: readonly BuildingSnapshot[] = [];
@@ -216,6 +224,9 @@ export class SimClient {
     return {
       getWorld: () => this.world,
       getContentVersion: () => this.contentVersion,
+      getCalendar: () => this.calendar,
+      getEnvironment: () => this.environment,
+      getTileHeat: () => this.environment.tileHeatC,
       getCitizens: () => this.citizens,
       getCitizen: (citizenId) => this.citizens.find((citizen) => citizen.id === citizenId) ?? null,
       getCitizenAtTile: (tileX, tileY) =>
@@ -420,6 +431,8 @@ export class SimClient {
       simMs: message.simMs,
     };
     this.lastTickReportAtMs = this.now();
+    this.calendar = message.calendar;
+    this.environment = message.environment;
     this.citizens = message.citizens;
     this.resourceNodes = message.resourceNodes;
     this.looseItems = message.looseItems;
