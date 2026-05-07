@@ -1,5 +1,6 @@
 import type { RawMaterialFlag } from "../engine/content/schema";
 import type { BuildingPlacementInput } from "./buildings";
+import type { WarningKind } from "./survival";
 import type { StockpileCreateInput } from "./zones";
 
 export interface TileCoord {
@@ -48,6 +49,17 @@ export interface DemolishBuildingCommand {
   readonly buildingId: number;
 }
 
+export interface SetBuildingWorkersCommand {
+  readonly kind: "setBuildingWorkers";
+  readonly buildingId: number;
+  readonly workers: number;
+}
+
+export interface SnoozeWarningCommand {
+  readonly kind: "snoozeWarning";
+  readonly warningKind: WarningKind;
+}
+
 export type SimCommand =
   | GotoCommand
   | EnqueueChopCommand
@@ -56,4 +68,6 @@ export type SimCommand =
   | DeleteStockpileCommand
   | SetStockpileFlagsCommand
   | PlaceBuildingCommand
-  | DemolishBuildingCommand;
+  | DemolishBuildingCommand
+  | SetBuildingWorkersCommand
+  | SnoozeWarningCommand;

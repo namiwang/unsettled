@@ -105,6 +105,8 @@ export class SimClient {
   private jobs: readonly JobSnapshot[] = [];
   private diagnostics: PathfindingDiagnostics | null = null;
   private latestNotification: CitizenNotification | null = null;
+  private notifications: readonly CitizenNotification[] = [];
+  private warnings: readonly CitizenNotification[] = [];
   private previousFrame: PositionFrame | null = null;
   private currentFrame: PositionFrame | null = null;
   private latestSnapshot: SimSnapshot | null = null;
@@ -276,6 +278,10 @@ export class SimClient {
       commandPlaceBuilding: (input) => this.fireAndForget({ kind: "placeBuilding", ...input }),
       commandDemolishBuilding: (buildingId) =>
         this.fireAndForget({ kind: "demolishBuilding", buildingId }),
+      commandSetBuildingWorkers: (buildingId, workers) =>
+        this.fireAndForget({ kind: "setBuildingWorkers", buildingId, workers }),
+      commandSnoozeWarning: (warningKind) =>
+        this.fireAndForget({ kind: "snoozeWarning", warningKind }),
       commandGoto: (citizenId, target) => {
         void this.applyInput({ kind: "goto", citizenIds: [citizenId], target }).catch((err) => {
           this.status = "error";
@@ -293,6 +299,8 @@ export class SimClient {
       },
       getPathfindingDiagnostics: () => this.diagnostics,
       getLatestNotification: () => this.latestNotification,
+      getNotifications: () => this.notifications,
+      getWarnings: () => this.warnings,
     };
   }
 
@@ -446,6 +454,8 @@ export class SimClient {
     this.jobs = message.jobs;
     this.diagnostics = message.diagnostics;
     this.latestNotification = message.latestNotification;
+    this.notifications = message.notifications;
+    this.warnings = message.warnings;
     this.acceptPositions(message);
     for (const listener of this.statsListeners) listener(this.stats);
   }

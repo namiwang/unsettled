@@ -34,6 +34,7 @@ const U8Schema = Schema.Number.pipe(
   Schema.lessThanOrEqualTo(0xff),
 );
 const NonNegativeNumberSchema = Schema.Number.pipe(Schema.nonNegative());
+const WarningKindSchema = Schema.Literal("low-food", "low-fuel", "homeless", "idle-workers", "blocked-storage", "no-fuel");
 const SpeedSchema = Schema.Literal(1, 2, 4, 8);
 const Float32ArraySchema = Schema.declare(
   (value): value is Float32Array<ArrayBufferLike> => value instanceof Float32Array,
@@ -88,6 +89,15 @@ const DemolishBuildingInputSchema = Schema.Struct({
   kind: Schema.Literal("demolishBuilding"),
   buildingId: U32Schema,
 });
+const SetBuildingWorkersInputSchema = Schema.Struct({
+  kind: Schema.Literal("setBuildingWorkers"),
+  buildingId: U32Schema,
+  workers: U8Schema,
+});
+const SnoozeWarningInputSchema = Schema.Struct({
+  kind: Schema.Literal("snoozeWarning"),
+  warningKind: WarningKindSchema,
+});
 
 export const SimInputSchema = Schema.Union(
   GotoInputSchema,
@@ -98,6 +108,8 @@ export const SimInputSchema = Schema.Union(
   SetStockpileFlagsInputSchema,
   PlaceBuildingInputSchema,
   DemolishBuildingInputSchema,
+  SetBuildingWorkersInputSchema,
+  SnoozeWarningInputSchema,
 );
 export type SimInput = typeof SimInputSchema.Type;
 
@@ -170,6 +182,7 @@ const WorkerWorldSchema = Schema.Struct({
 });
 
 const SeasonSchema = Schema.Literal("Spring", "Summer", "Autumn", "Winter");
+const LifeStageSchema = Schema.Literal("child", "adult", "elder", "dead");
 
 const CalendarSnapshotSchema = Schema.Struct({
   year: U32Schema,
@@ -192,6 +205,7 @@ const CitizenSnapshotSchema = Schema.Struct({
   id: U32Schema,
   name: Schema.String,
   ageYears: NonNegativeNumberSchema,
+  lifeStage: LifeStageSchema,
   tileX: U16Schema,
   tileY: U16Schema,
   prevTileX: U16Schema,
@@ -215,13 +229,15 @@ const CitizenSnapshotSchema = Schema.Struct({
 
 const ResourceNodeSnapshotSchema = Schema.Struct({
   id: U32Schema,
-  kind: Schema.Literal("tree", "berryBush"),
+  kind: Schema.Literal("tree", "berryBush", "sapling"),
   tileX: U16Schema,
   tileY: U16Schema,
   hits: U8Schema,
   maxHits: U8Schema,
   dropResource: Schema.String,
   dropCount: U8Schema,
+  createdTick: U32Schema,
+  matureTick: Schema.NullOr(U32Schema),
 });
 
 const LooseItemSnapshotSchema = Schema.Struct({
@@ -315,6 +331,60 @@ const LaborJobSnapshotSchema = Schema.Struct({
   workTileX: U16Schema,
   workTileY: U16Schema,
 });
+const BuildingHaulJobSnapshotSchema = Schema.Struct({
+  ...BaseJobFields,
+  kind: Schema.Literal("buildingHaul"),
+  mode: Schema.Literal("fuel", "input", "output"),
+  resourceId: Schema.String,
+  amount: U16Schema,
+  fromEndpoint: Schema.Literal("stockpile", "building"),
+  fromZoneId: Schema.NullOr(U32Schema),
+  fromSlotIndex: Schema.NullOr(U16Schema),
+  fromBuildingId: Schema.NullOr(U32Schema),
+  fromTileX: U16Schema,
+  fromTileY: U16Schema,
+  toEndpoint: Schema.Literal("stockpile", "building", "homeFuel"),
+  toZoneId: Schema.NullOr(U32Schema),
+  toSlotIndex: Schema.NullOr(U16Schema),
+  toBuildingId: Schema.NullOr(U32Schema),
+  toTileX: U16Schema,
+  toTileY: U16Schema,
+});
+const WorkplaceWorkJobSnapshotSchema = Schema.Struct({
+  ...BaseJobFields,
+  kind: Schema.Literal("workplaceWork"),
+  buildingId: U32Schema,
+  workSlot: U8Schema,
+  recipe: Schema.Literal("woodcutter", "fisher", "foresterPlant", "cropHarvest"),
+  workTileX: U16Schema,
+  workTileY: U16Schema,
+  outputResourceId: Schema.NullOr(Schema.String),
+  outputCount: U16Schema,
+  plantTileX: Schema.NullOr(U16Schema),
+  plantTileY: Schema.NullOr(U16Schema),
+  workTicks: U16Schema,
+});
+const BuildingGatherJobSnapshotSchema = Schema.Struct({
+  ...BaseJobFields,
+  kind: Schema.Literal("buildingGather"),
+  buildingId: U32Schema,
+  nodeId: U32Schema,
+  workTileX: U16Schema,
+  workTileY: U16Schema,
+  toTileX: U16Schema,
+  toTileY: U16Schema,
+  outputResourceId: Schema.String,
+  outputCount: U16Schema,
+});
+const EatFromBuildingJobSnapshotSchema = Schema.Struct({
+  ...BaseJobFields,
+  kind: Schema.Literal("eatFromBuilding"),
+  citizenId: U32Schema,
+  buildingId: U32Schema,
+  resourceId: Schema.String,
+  fromTileX: U16Schema,
+  fromTileY: U16Schema,
+});
 const JobSnapshotSchema = Schema.Union(
   ChopJobSnapshotSchema,
   GatherJobSnapshotSchema,
@@ -322,6 +392,10 @@ const JobSnapshotSchema = Schema.Union(
   EatJobSnapshotSchema,
   BuildHaulJobSnapshotSchema,
   LaborJobSnapshotSchema,
+  BuildingHaulJobSnapshotSchema,
+  WorkplaceWorkJobSnapshotSchema,
+  BuildingGatherJobSnapshotSchema,
+  EatFromBuildingJobSnapshotSchema,
 );
 
 const BuildingFootprintTileSchema = Schema.Struct({
@@ -345,6 +419,11 @@ const BuildingMaterialReservationSnapshotSchema = Schema.Struct({
   sourceTileY: U16Schema,
   status: Schema.Literal("reserved", "carried", "delivered"),
 });
+const BuildingInventorySnapshotSchema = Schema.Struct({
+  resourceId: Schema.String,
+  count: U16Schema,
+});
+const BuildingCropPhaseSchema = Schema.Literal("fallow", "planted", "growing", "harvestable");
 const BuildingSnapshotSchema = Schema.Struct({
   id: U32Schema,
   defId: Schema.String,
@@ -367,6 +446,17 @@ const BuildingSnapshotSchema = Schema.Struct({
   capacity: U16Schema,
   occupants: U16Schema,
   occupantIds: Schema.Array(U32Schema),
+  workerCapacity: U16Schema,
+  assignedWorkers: U16Schema,
+  internalInventory: Schema.Array(BuildingInventorySnapshotSchema),
+  internalCapacity: U16Schema,
+  fuelOnHand: U16Schema,
+  fuelCapacity: U16Schema,
+  productionProgress: U8Schema,
+  cropPhase: Schema.NullOr(BuildingCropPhaseSchema),
+  radius: U16Schema,
+  cutWithinRadius: Schema.Boolean,
+  status: Schema.NullOr(Schema.String),
   deliveryTileX: U16Schema,
   deliveryTileY: U16Schema,
   footprintTiles: Schema.Array(BuildingFootprintTileSchema),
@@ -385,10 +475,44 @@ const PathfindingDiagnosticsSchema = Schema.Struct({
   nodesSearchedLastTick: U32Schema,
 });
 
+const SurvivalEventKindSchema = Schema.Literal(
+  "warning",
+  "season-change",
+  "building-complete",
+  "citizen-spawned",
+  "citizen-died",
+  "sapling-matured",
+  "system",
+);
+const NotificationSeveritySchema = Schema.Literal("info", "yellow", "orange", "red");
 const NotificationSchema = Schema.Struct({
+  id: U32Schema,
   tick: U32Schema,
   citizenId: Schema.NullOr(U32Schema),
-  kind: Schema.Literal("agent-stuck", "path-failed", "hungry", "starving", "homeless", "cold"),
+  buildingId: Schema.NullOr(U32Schema),
+  tileX: Schema.NullOr(U16Schema),
+  tileY: Schema.NullOr(U16Schema),
+  kind: Schema.Literal(
+    "agent-stuck",
+    "path-failed",
+    "hungry",
+    "starving",
+    "homeless",
+    "cold",
+    "low-food",
+    "low-fuel",
+    "idle-workers",
+    "blocked-storage",
+    "no-fuel",
+    "season-change",
+    "building-complete",
+    "sapling-matured",
+    "citizen-spawned",
+    "citizen-died",
+  ),
+  eventKind: SurvivalEventKindSchema,
+  warningKind: Schema.NullOr(WarningKindSchema),
+  severity: NotificationSeveritySchema,
   message: Schema.String,
 });
 
@@ -421,6 +545,8 @@ const TickReportMessageSchema = Schema.Struct({
   jobs: Schema.Array(JobSnapshotSchema),
   diagnostics: PathfindingDiagnosticsSchema,
   latestNotification: Schema.NullOr(NotificationSchema),
+  notifications: Schema.Array(NotificationSchema),
+  warnings: Schema.Array(NotificationSchema),
 });
 
 const SnapshotReadyMessageSchema = Schema.Struct({

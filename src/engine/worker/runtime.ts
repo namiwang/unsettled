@@ -8,6 +8,7 @@ import type { CitizenNotification, CitizenRenderSnapshot } from "../../runtime/c
 import type { LooseItemSnapshot } from "../../runtime/items";
 import type { JobSnapshot } from "../../runtime/jobs";
 import type { PathfindingDiagnostics } from "../../runtime/pathfinding";
+import type { WarningKind } from "../../runtime/survival";
 import type { EnvironmentSnapshot, ResourceNodeSnapshot } from "../../runtime/world";
 import type { CostGrid, Terrain } from "../../runtime/world";
 import type { StockpileCreateInput, StockpileZoneSnapshot } from "../../runtime/zones";
@@ -81,6 +82,8 @@ export interface SimRuntimeProjection {
   commandSetStockpileFlags(zoneId: number, acceptFlags: readonly RawMaterialFlag[]): boolean;
   commandPlaceBuilding(input: BuildingPlacementInput): boolean;
   commandDemolishBuilding(buildingId: number): boolean;
+  commandSetBuildingWorkers(buildingId: number, workers: number): boolean;
+  commandSnoozeWarning(warningKind: WarningKind): boolean;
   commandGoto(citizenId: number, target: { readonly x: number; readonly y: number }): boolean;
   commandGotoMany(
     citizenIds: readonly number[],
@@ -88,6 +91,8 @@ export interface SimRuntimeProjection {
   ): number;
   getPathfindingDiagnostics(): PathfindingDiagnostics | null;
   getLatestNotification(): CitizenNotification | null;
+  getNotifications(): readonly CitizenNotification[];
+  getWarnings(): readonly CitizenNotification[];
 }
 
 export interface InterpolatedPositionBuffer {

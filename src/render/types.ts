@@ -20,6 +20,7 @@ export interface RendererFrameInput {
   hover: HoverTile | null;
   picked: PickedTile | null;
   selectedCitizenIds: readonly number[];
+  selectedBuildingId?: number | null;
   tickAlpha: number;
   pathOverlayHeld: boolean;
   placementGhost: PlacementGhost | null;

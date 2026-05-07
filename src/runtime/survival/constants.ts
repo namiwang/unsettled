@@ -1,0 +1,57 @@
+import type { BuildingSnapshot } from "../buildings";
+
+export const BUILDING_WOODCUTTER = "building.woodcutter";
+export const BUILDING_FORAGER = "building.forager";
+export const BUILDING_FISHER = "building.fisher";
+export const BUILDING_FORESTER = "building.forester";
+export const BUILDING_CROP_FIELD = "building.crop_field";
+export const BUILDING_GRANARY = "building.granary";
+
+export const SURVIVAL_WORKPLACE_IDS = [
+  BUILDING_WOODCUTTER,
+  BUILDING_FORAGER,
+  BUILDING_FISHER,
+  BUILDING_FORESTER,
+  BUILDING_CROP_FIELD,
+] as const;
+
+export type SurvivalWorkplaceId = (typeof SURVIVAL_WORKPLACE_IDS)[number];
+
+export const CROP_PHASES = ["fallow", "planted", "growing", "harvestable"] as const;
+export type CropPhase = (typeof CROP_PHASES)[number];
+
+export const WARNING_KINDS = [
+  "low-food",
+  "low-fuel",
+  "homeless",
+  "idle-workers",
+  "blocked-storage",
+  "no-fuel",
+] as const;
+export type WarningKind = (typeof WARNING_KINDS)[number];
+
+export const EVENT_KINDS = [
+  "season-change",
+  "warning",
+  "building-complete",
+  "citizen-spawned",
+  "citizen-died",
+  "sapling-matured",
+] as const;
+export type SurvivalEventKind = (typeof EVENT_KINDS)[number];
+
+export const BUILDING_WORK_RADIUS: Record<SurvivalWorkplaceId, number> = {
+  [BUILDING_WOODCUTTER]: 0,
+  [BUILDING_FORAGER]: 12,
+  [BUILDING_FISHER]: 0,
+  [BUILDING_FORESTER]: 16,
+  [BUILDING_CROP_FIELD]: 0,
+};
+
+export function isSurvivalWorkplace(defId: string): defId is SurvivalWorkplaceId {
+  return (SURVIVAL_WORKPLACE_IDS as readonly string[]).includes(defId);
+}
+
+export function isGranary(building: Pick<BuildingSnapshot, "defId" | "state">): boolean {
+  return building.state === "built" && building.defId === BUILDING_GRANARY;
+}

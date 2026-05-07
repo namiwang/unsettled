@@ -46,7 +46,7 @@ export class MovementSystem extends EntitySystem {
   private attachCompletedPath(entity: Entity): void {
     const identity = entity.getComponent(Identity);
     const movement = entity.getComponent(Movement);
-    if (!identity || !movement) return;
+    if (!identity || !movement || identity.lifeStage === "dead") return;
 
     const completed = this.pathfinding.takeCompleted(identity.citizenId);
     if (!completed) return;
@@ -82,7 +82,7 @@ export class MovementSystem extends EntitySystem {
     const identity = entity.getComponent(Identity);
     const position = entity.getComponent(Position);
     const movement = entity.getComponent(Movement);
-    if (!identity || !position || !movement) return;
+    if (!identity || !position || !movement || identity.lifeStage === "dead") return;
     if (movement.state !== "moving") return;
 
     movement.prevTileX = position.tileX;

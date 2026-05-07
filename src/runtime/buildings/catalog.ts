@@ -2,6 +2,12 @@ import type { BuildingDef, ContentBundle } from "../../engine/content/schema";
 
 export const BUILDING_TIMBER_COTTAGE = "building.timber_cottage";
 export const BUILDING_DIRT_ROAD = "building.dirt_road";
+export const BUILDING_WOODCUTTER = "building.woodcutter";
+export const BUILDING_FORAGER = "building.forager";
+export const BUILDING_FISHER = "building.fisher";
+export const BUILDING_FORESTER = "building.forester";
+export const BUILDING_CROP_FIELD = "building.crop_field";
+export const BUILDING_GRANARY = "building.granary";
 
 export type BuildingRotation = 0 | 90 | 180 | 270;
 
@@ -65,6 +71,22 @@ export class BuildingCatalog {
 
   capacity(definition: BuildingDef): number {
     return definition.capacity ?? 0;
+  }
+
+  workerCapacity(definition: BuildingDef): number {
+    return definition.work?.max ?? definition.work?.default ?? 0;
+  }
+
+  storageCapacity(definition: BuildingDef): number {
+    return definition.storage?.volumeLimit ?? 0;
+  }
+
+  storageFlags(definition: BuildingDef): readonly string[] {
+    return definition.storage?.flags ?? [];
+  }
+
+  hasTag(definition: BuildingDef, tag: string): boolean {
+    return definition.tags.includes(tag);
   }
 
   isRoad(definition: BuildingDef): boolean {

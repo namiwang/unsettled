@@ -76,10 +76,14 @@ export function createMainThreadSimRuntime(options: SimRuntimeOptions = {}): Sim
       sim.commandSetStockpileFlags(zoneId, acceptFlags),
     commandPlaceBuilding: (input) => sim.commandPlaceBuilding(input),
     commandDemolishBuilding: (buildingId) => sim.commandDemolishBuilding(buildingId),
+    commandSetBuildingWorkers: (buildingId, workers) => sim.commandSetBuildingWorkers(buildingId, workers),
+    commandSnoozeWarning: (warningKind) => sim.commandSnoozeWarning(warningKind),
     commandGoto: (citizenId, target) => sim.commandGoto(citizenId, target),
     commandGotoMany: (citizenIds, target) => sim.commandGotoMany(citizenIds, target),
     getPathfindingDiagnostics: () => sim.getPathfindingDiagnostics(),
     getLatestNotification: () => sim.getLatestNotification(),
+    getNotifications: () => sim.getNotifications(),
+    getWarnings: () => sim.getWarnings(),
   };
 
   function readStats(): SimRuntimeStats {

@@ -50,6 +50,36 @@ export function centerCamera(
   clampCamera(camera, bounds, viewport);
 }
 
+export function centerCameraOnPoint(
+  camera: Camera,
+  point: Point,
+  bounds: WorldPixelBounds,
+  viewport: ViewportSize,
+): void {
+  camera.x = point.x - viewport.width / (2 * camera.zoom);
+  camera.y = point.y - viewport.height / (2 * camera.zoom);
+  clampCamera(camera, bounds, viewport);
+}
+
+export function centerCameraOnTile(
+  camera: Camera,
+  tileX: number,
+  tileY: number,
+  bounds: WorldPixelBounds,
+  viewport: ViewportSize,
+  tileSize = TILE_SIZE,
+): void {
+  centerCameraOnPoint(
+    camera,
+    {
+      x: (Math.trunc(tileX) + 0.5) * tileSize,
+      y: (Math.trunc(tileY) + 0.5) * tileSize,
+    },
+    bounds,
+    viewport,
+  );
+}
+
 export function panCamera(camera: Camera, dxWorld: number, dyWorld: number): void {
   camera.x += dxWorld;
   camera.y += dyWorld;

@@ -17,11 +17,14 @@ export {
 } from "./lifecycle";
 export {
   type BuildHaulReservation,
+  BUILDING_CROP_PHASES,
   BUILDING_RESERVATION_STATUSES,
   type BuildingCostSnapshot,
+  type BuildingCropPhase,
   buildingDeliveredCount,
   type BuildingDemolishResult,
   type BuildingFootprintTile,
+  type BuildingInventorySnapshot,
   type BuildingMaterialReservationSnapshot,
   BuildingRegistry,
   buildingRequiredCount,

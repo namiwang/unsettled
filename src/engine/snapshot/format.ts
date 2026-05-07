@@ -64,6 +64,8 @@ export interface SnapshotRuntimeState {
     readonly maxHits: number;
     readonly dropResource: string;
     readonly dropCount: number;
+    readonly createdTick?: number;
+    readonly matureTick?: number | null;
   }[];
   readonly looseItems: readonly {
     readonly id: number;
@@ -100,6 +102,7 @@ export interface SnapshotRuntimeState {
     readonly citizenId: number;
     readonly name: string;
     readonly ageYears: number;
+    readonly lifeStage?: string;
   }[];
   readonly citizenCarry: readonly {
     readonly citizenId: number;
@@ -117,6 +120,8 @@ export interface SnapshotRuntimeState {
   }[];
   readonly jobs: readonly Record<string, unknown>[];
   readonly reservations: readonly { readonly key: string; readonly ownerJobId: number }[];
+  readonly notifications: readonly Record<string, unknown>[];
+  readonly notificationSnoozes: readonly { readonly warningKind: string; readonly untilDay: number }[];
 }
 
 export const EMPTY_RUNTIME_STATE: SnapshotRuntimeState = {
@@ -133,6 +138,8 @@ export const EMPTY_RUNTIME_STATE: SnapshotRuntimeState = {
   citizenWork: [],
   jobs: [],
   reservations: [],
+  notifications: [],
+  notificationSnoozes: [],
 };
 
 export interface SnapshotState {

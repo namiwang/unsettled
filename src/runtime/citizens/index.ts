@@ -20,6 +20,8 @@ export {
   type CitizenNotification,
   type CitizenNotificationKind,
   NotificationCenter,
+  type NotificationSeverity,
+  type NotificationSnoozeSnapshot,
 } from "./notifications";
 export { Position } from "./position";
 export { CitizenRegistry, createCitizenRegistry } from "./registry";

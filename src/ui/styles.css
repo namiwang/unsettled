@@ -554,3 +554,131 @@ body {
   justify-content: flex-end;
   gap: 8px;
 }
+
+
+.warnings-panel,
+.event-log {
+  position: fixed;
+  left: 12px;
+  z-index: 900;
+  width: min(360px, calc(100vw - 24px));
+  border: 1px solid var(--border);
+  background: var(--bg-2);
+  color: var(--fg);
+  font-family: var(--mono);
+  font-size: 12px;
+  box-shadow: 0 1px 0 rgba(0, 0, 0, 0.4);
+}
+
+.warnings-panel {
+  bottom: 118px;
+}
+
+.event-log {
+  bottom: 12px;
+}
+
+.warnings-panel__head,
+.event-log__head {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-3);
+  color: var(--fg);
+  font-weight: 600;
+}
+
+.warnings-panel__list,
+.event-log__list {
+  display: grid;
+  gap: 4px;
+  max-height: 150px;
+  margin: 0;
+  padding: 8px;
+  overflow: auto;
+  list-style: none;
+}
+
+.warnings-panel__item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px;
+  align-items: center;
+  border-left: 3px solid var(--warn);
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.warnings-panel__item--red {
+  border-left-color: var(--error);
+}
+
+.warnings-panel__item--orange,
+.warnings-panel__item--yellow {
+  border-left-color: var(--warn);
+}
+
+.warnings-panel__message,
+.warnings-panel__snooze,
+.building-inspector__workers button {
+  font: inherit;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  background: transparent;
+  color: var(--fg);
+  cursor: pointer;
+}
+
+.warnings-panel__message {
+  min-height: 32px;
+  padding: 5px 8px;
+  overflow-wrap: anywhere;
+  text-align: left;
+  border-color: transparent;
+}
+
+.warnings-panel__snooze {
+  min-height: 28px;
+  margin-right: 4px;
+  padding: 3px 6px;
+  color: var(--fg-dim);
+}
+
+.warnings-panel__message:hover,
+.warnings-panel__snooze:hover,
+.building-inspector__workers button:not(:disabled):hover {
+  background: var(--bg-3);
+}
+
+.event-log__item {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr);
+  gap: 8px;
+  min-height: 24px;
+  align-items: start;
+  color: var(--fg-dim);
+}
+
+.event-log__tick {
+  color: var(--fg-mute);
+}
+
+.building-inspector__workers {
+  display: inline-grid;
+  grid-template-columns: 28px minmax(42px, auto) 28px;
+  gap: 4px;
+  align-items: center;
+}
+
+.building-inspector__workers button {
+  min-width: 28px;
+  min-height: 28px;
+  padding: 0;
+}
+
+.building-inspector__workers button:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+.building-inspector__workers span {
+  text-align: center;
+}

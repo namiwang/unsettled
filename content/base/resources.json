@@ -2,18 +2,72 @@
   {
     "id": "resource.log",
     "schemaVersion": 1,
-    "contentVersion": "0.5.8",
+    "contentVersion": "0.9.9",
     "name": "Log",
-    "flags": ["Wood", "Construction"],
+    "flags": [
+      "Wood",
+      "Construction"
+    ],
     "stackSize": 50,
     "weight": 5
   },
   {
     "id": "resource.berry",
     "schemaVersion": 1,
-    "contentVersion": "0.5.8",
+    "contentVersion": "0.9.9",
     "name": "Berry",
-    "flags": ["Edible", "Fruit"],
+    "flags": [
+      "Edible",
+      "Fruit"
+    ],
+    "subFlags": [
+      "Fruit"
+    ],
+    "stackSize": 25,
+    "weight": 1
+  },
+  {
+    "id": "resource.firewood",
+    "schemaVersion": 1,
+    "contentVersion": "0.9.9",
+    "name": "Firewood",
+    "flags": [
+      "Fuel",
+      "WoodFuel"
+    ],
+    "subFlags": [
+      "WoodFuel"
+    ],
+    "stackSize": 25,
+    "weight": 2
+  },
+  {
+    "id": "resource.fish",
+    "schemaVersion": 1,
+    "contentVersion": "0.9.9",
+    "name": "Fish",
+    "flags": [
+      "Edible",
+      "Protein"
+    ],
+    "subFlags": [
+      "Protein"
+    ],
+    "stackSize": 25,
+    "weight": 1
+  },
+  {
+    "id": "resource.grain",
+    "schemaVersion": 1,
+    "contentVersion": "0.9.9",
+    "name": "Grain",
+    "flags": [
+      "Edible",
+      "Grain"
+    ],
+    "subFlags": [
+      "Grain"
+    ],
     "stackSize": 25,
     "weight": 1
   }

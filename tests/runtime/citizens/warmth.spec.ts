@@ -36,7 +36,7 @@ const WARMING_HUT_CONTENT: ContentBundle = {
 
 describe("citizen cold", () => {
   it("pushes all homeless citizens toward freezing in the first winter", () => {
-    const sim = createSim({
+    const setup = createSim({
       seed: 11n,
       width: 32,
       height: 32,
@@ -44,6 +44,8 @@ describe("citizen cold", () => {
       autonomousJobs: false,
       defaultStockpile: false,
     });
+    const sim = restoreAtTick(setup, FIRST_COLD_TICK - 1);
+    setup.dispose();
     try {
       advanceToTick(sim, FIRST_COLD_TICK + 20 * COLD_UPDATE_TICKS);
       expect(sim.getCitizens()).toHaveLength(5);
@@ -54,7 +56,7 @@ describe("citizen cold", () => {
   });
 
   it("recovers cold while standing inside a built building footprint", () => {
-    const sim = createSim({
+    const setup = createSim({
       seed: 12n,
       width: 32,
       height: 32,
@@ -63,9 +65,11 @@ describe("citizen cold", () => {
       autonomousJobs: false,
       defaultStockpile: false,
     });
+    setup.getWorld().terrain.cells.fill(TILE_GRASS);
+    setup.getWorld().costGrid.cells.fill(COST_GRASS);
+    const sim = restoreAtTick(setup, FIRST_COLD_TICK - 1, WARMING_HUT_CONTENT);
+    setup.dispose();
     try {
-      sim.getWorld().terrain.cells.fill(TILE_GRASS);
-      sim.getWorld().costGrid.cells.fill(COST_GRASS);
       advanceToTick(sim, FIRST_COLD_TICK + 6 * COLD_UPDATE_TICKS);
       const citizen = sim.getCitizens()[0];
       expect(citizen).toBeDefined();
@@ -90,4 +94,22 @@ describe("citizen cold", () => {
 
 function advanceToTick(sim: Sim, targetTick: number): void {
   while (sim.getTick() < targetTick) sim.tickOnce();
+}
+
+function restoreAtTick(sim: Sim, tick: number, contentBundle?: ContentBundle): Sim {
+  const snapshot = sim.takeSnapshot().state;
+  return createSim({
+    ...(contentBundle ? { contentBundle } : {}),
+    autonomousJobs: false,
+    defaultStockpile: false,
+    snapshot: {
+      ...snapshot,
+      tick,
+      runtime: {
+        ...snapshot.runtime,
+        calendar: null,
+        environment: null,
+      },
+    },
+  });
 }

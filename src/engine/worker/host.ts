@@ -279,6 +279,8 @@ export function createSimWorkerHost(options: SimWorkerHostOptions): SimWorkerHos
       jobs: sim.getJobs(),
       diagnostics: sim.getPathfindingDiagnostics(),
       latestNotification: sim.getLatestNotification(),
+      notifications: sim.getNotifications(),
+      warnings: sim.getWarnings(),
     });
   }
 

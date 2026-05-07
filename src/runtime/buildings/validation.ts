@@ -18,6 +18,7 @@ export type BuildingPlacementErrorCode =
   | "out-of-bounds"
   | "terrain-blocked"
   | "obstacle"
+  | "adjacency-blocked"
   | "landlocked";
 
 export type BuildingPlacementValidation =
@@ -65,6 +66,10 @@ export function validateBuildingPlacement(
     if (hasResourceNodeAt(context.resourceNodes, tileX, tileY)) {
       return { ok: false, code: "obstacle", reason: "blocked: overlaps resource" };
     }
+  }
+
+  if (definition.tags.includes("requires-water-adjacent") && !hasAdjacentTerrain(input, footprint.tiles, context.terrain, "water")) {
+    return { ok: false, code: "adjacency-blocked", reason: "blocked: requires adjacent water" };
   }
 
   if (!hasAdjacentWalkableTile(input, footprint.tiles, context.costGrid)) {
@@ -144,6 +149,32 @@ function terrainNameForId(terrainId: number): "grass" | "sand" | "forest" | "roa
     default:
       return "grass";
   }
+}
+
+function hasAdjacentTerrain(
+  input: BuildingPlacementInput,
+  footprintTiles: readonly { readonly offsetX: number; readonly offsetY: number }[],
+  terrain: Terrain,
+  terrainName: ReturnType<typeof terrainNameForId>,
+): boolean {
+  const occupied = new Set(
+    footprintTiles.map((tile) => input.x + tile.offsetX + ":" + (input.y + tile.offsetY)),
+  );
+  for (const tile of footprintTiles) {
+    const tileX = Math.trunc(input.x) + tile.offsetX;
+    const tileY = Math.trunc(input.y) + tile.offsetY;
+    for (let offsetY = -1; offsetY <= 1; offsetY++) {
+      for (let offsetX = -1; offsetX <= 1; offsetX++) {
+        if (Math.abs(offsetX) + Math.abs(offsetY) !== 1) continue;
+        const candidateX = tileX + offsetX;
+        const candidateY = tileY + offsetY;
+        if (occupied.has(candidateX + ":" + candidateY)) continue;
+        if (!terrain.inBounds(candidateX, candidateY)) continue;
+        if (terrainNameForId(terrain.get(candidateX, candidateY)) === terrainName) return true;
+      }
+    }
+  }
+  return false;
 }
 
 function hasAdjacentWalkableTile(

@@ -44,6 +44,15 @@ export function BuildingInspector({ runtime, buildingId, onClose }: BuildingInsp
     onClose();
   }, [building, onClose, runtime]);
 
+  const setWorkers = useCallback(
+    (count: number) => {
+      if (!runtime || !building) return;
+      runtime.sim.commandSetBuildingWorkers(building.id, count);
+      setBuilding(readBuilding(runtime, building.id));
+    },
+    [building, runtime],
+  );
+
   if (buildingId === null || !building) return null;
   const needsConfirmation = building.state !== "built";
 
@@ -70,6 +79,70 @@ export function BuildingInspector({ runtime, buildingId, onClose }: BuildingInsp
         <dd>
           {building.occupants}/{building.capacity}
         </dd>
+        {building.workerCapacity > 0 && (
+          <>
+            <dt>Workers</dt>
+            <dd className="building-inspector__workers">
+              <button
+                type="button"
+                aria-label="Remove worker"
+                disabled={building.assignedWorkers <= 0}
+                onClick={() => setWorkers(building.assignedWorkers - 1)}
+              >
+                -
+              </button>
+              <span>
+                {building.assignedWorkers}/{building.workerCapacity}
+              </span>
+              <button
+                type="button"
+                aria-label="Add worker"
+                disabled={building.assignedWorkers >= building.workerCapacity}
+                onClick={() => setWorkers(building.assignedWorkers + 1)}
+              >
+                +
+              </button>
+            </dd>
+          </>
+        )}
+        {building.internalCapacity > 0 && (
+          <>
+            <dt>Storage</dt>
+            <dd>{inventoryText(building)}</dd>
+          </>
+        )}
+        {building.fuelCapacity > 0 && (
+          <>
+            <dt>Fuel</dt>
+            <dd>
+              {building.fuelOnHand}/{building.fuelCapacity}
+            </dd>
+          </>
+        )}
+        {building.productionProgress > 0 && (
+          <>
+            <dt>Work</dt>
+            <dd>{building.productionProgress}%</dd>
+          </>
+        )}
+        {building.cropPhase && (
+          <>
+            <dt>Crop</dt>
+            <dd>{building.cropPhase}</dd>
+          </>
+        )}
+        {building.radius > 0 && (
+          <>
+            <dt>Radius</dt>
+            <dd>{building.radius}</dd>
+          </>
+        )}
+        {building.status && (
+          <>
+            <dt>Status</dt>
+            <dd>{building.status}</dd>
+          </>
+        )}
       </dl>
       <button
         type="button"
@@ -106,4 +179,11 @@ export function BuildingInspector({ runtime, buildingId, onClose }: BuildingInsp
 function readBuilding(runtime: SimRuntime | null, buildingId: number | null): BuildingSnapshot | null {
   if (!runtime || buildingId === null) return null;
   return runtime.sim.getBuilding(buildingId);
+}
+
+function inventoryText(building: BuildingSnapshot): string {
+  if (building.internalInventory.length === 0) return "empty";
+  return building.internalInventory
+    .map((line) => line.resourceId.replace("resource.", "") + " " + line.count)
+    .join(" · ");
 }

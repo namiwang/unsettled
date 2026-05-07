@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  centerCameraOnTile,
   clampCamera,
   createCamera,
   defaultWorldBounds,
@@ -30,6 +31,15 @@ describe("camera", () => {
     expect(center.x).toBeLessThanOrEqual(bounds.width);
     expect(center.y).toBeGreaterThanOrEqual(0);
     expect(center.y).toBeLessThanOrEqual(bounds.height);
+  });
+
+  it("centers the viewport on a source tile", () => {
+    const camera = createCamera();
+    const viewport = { width: 240, height: 120 };
+    centerCameraOnTile(camera, 12, 8, defaultWorldBounds(), viewport);
+    const center = screenToWorld({ x: viewport.width / 2, y: viewport.height / 2 }, camera);
+    expect(center.x).toBeCloseTo(300);
+    expect(center.y).toBeCloseTo(204);
   });
 
   it("pans by arrow key in world units", () => {

@@ -1,4 +1,4 @@
-import type { BuildingDef } from "../../engine/content/schema";
+import type { BuildingDef, RawMaterialFlag } from "../../engine/content/schema";
 import type { LooseItemRegistry } from "../items";
 import type { ResourceCatalog } from "../resources";
 import type { CostGrid } from "../world";
@@ -23,6 +23,14 @@ export interface BuildingCostSnapshot {
   readonly delivered: number;
   readonly reserved: number;
   readonly missing: number;
+}
+
+export const BUILDING_CROP_PHASES = ["fallow", "planted", "growing", "harvestable"] as const;
+export type BuildingCropPhase = (typeof BUILDING_CROP_PHASES)[number];
+
+export interface BuildingInventorySnapshot {
+  readonly resourceId: string;
+  readonly count: number;
 }
 
 export interface BuildingMaterialReservationSnapshot {
@@ -52,6 +60,17 @@ export interface BuildingSnapshot {
   readonly capacity: number;
   readonly occupants: number;
   readonly occupantIds: readonly number[];
+  readonly workerCapacity: number;
+  readonly assignedWorkers: number;
+  readonly internalInventory: readonly BuildingInventorySnapshot[];
+  readonly internalCapacity: number;
+  readonly fuelOnHand: number;
+  readonly fuelCapacity: number;
+  readonly productionProgress: number;
+  readonly cropPhase: BuildingCropPhase | null;
+  readonly radius: number;
+  readonly cutWithinRadius: boolean;
+  readonly status: string | null;
   readonly deliveryTileX: number;
   readonly deliveryTileY: number;
   readonly footprintTiles: readonly BuildingFootprintTile[];
@@ -100,6 +119,11 @@ interface MutableBuildingReservation {
   status: BuildingReservationStatus;
 }
 
+interface MutableBuildingInventoryLine {
+  resourceId: string;
+  count: number;
+}
+
 interface MutableBuilding {
   id: number;
   definition: BuildingDef;
@@ -114,6 +138,17 @@ interface MutableBuilding {
   laborRequired: number;
   capacity: number;
   occupantIds: number[];
+  workerCapacity: number;
+  assignedWorkers: number;
+  internalInventory: MutableBuildingInventoryLine[];
+  internalCapacity: number;
+  fuelOnHand: number;
+  fuelCapacity: number;
+  productionProgress: number;
+  cropPhase: BuildingCropPhase | null;
+  radius: number;
+  cutWithinRadius: boolean;
+  status: string | null;
   deliveryTileX: number;
   deliveryTileY: number;
   footprintTiles: BuildingFootprintTile[];
@@ -148,6 +183,22 @@ export class BuildingRegistry {
       laborRequired: this.catalog.laborTime(definition),
       capacity: this.catalog.capacity(definition),
       occupantIds: [],
+      workerCapacity: this.catalog.workerCapacity(definition),
+      assignedWorkers: Math.min(
+        this.catalog.workerCapacity(definition),
+        definition.work?.default ?? 0,
+      ),
+      internalInventory: [],
+      internalCapacity: this.catalog.storageCapacity(definition),
+      fuelOnHand: 0,
+      fuelCapacity: definition.tags.includes("housing")
+        ? this.catalog.storageCapacity(definition)
+        : 0,
+      productionProgress: 0,
+      cropPhase: definition.tags.includes("crop-field") ? "fallow" : null,
+      radius: radiusForDefinition(definition),
+      cutWithinRadius: false,
+      status: null,
       deliveryTileX: deliveryTile.x,
       deliveryTileY: deliveryTile.y,
       footprintTiles: [...placementFootprintTiles(input, this.catalog)],
@@ -200,6 +251,20 @@ export class BuildingRegistry {
         laborRequired: snapshot.laborRequired,
         capacity: snapshot.capacity,
         occupantIds: [...snapshot.occupantIds].sort((left, right) => left - right),
+        workerCapacity: snapshot.workerCapacity ?? this.catalog.workerCapacity(definition),
+        assignedWorkers: Math.min(
+          snapshot.assignedWorkers ?? definition.work?.default ?? 0,
+          snapshot.workerCapacity ?? this.catalog.workerCapacity(definition),
+        ),
+        internalInventory: normalizeInventory(snapshot.internalInventory ?? []),
+        internalCapacity: snapshot.internalCapacity ?? this.catalog.storageCapacity(definition),
+        fuelOnHand: snapshot.fuelOnHand ?? 0,
+        fuelCapacity: snapshot.fuelCapacity ?? (definition.tags.includes("housing") ? this.catalog.storageCapacity(definition) : 0),
+        productionProgress: snapshot.productionProgress ?? 0,
+        cropPhase: restoreCropPhase(snapshot.cropPhase),
+        radius: snapshot.radius ?? radiusForDefinition(definition),
+        cutWithinRadius: snapshot.cutWithinRadius ?? false,
+        status: snapshot.status ?? null,
         deliveryTileX: snapshot.deliveryTileX,
         deliveryTileY: snapshot.deliveryTileY,
         footprintTiles: snapshot.footprintTiles.map((tile) => ({ ...tile })),
@@ -350,6 +415,208 @@ export class BuildingRegistry {
     const building = this.buildingsById.get(buildingId);
     if (!building || building.state !== "built") return null;
     return { x: building.deliveryTileX, y: building.deliveryTileY };
+  }
+
+
+  setAssignedWorkers(buildingId: number, count: number): BuildingSnapshot | null {
+    const building = this.buildingsById.get(buildingId);
+    if (!building || building.workerCapacity <= 0) return null;
+    building.assignedWorkers = Math.min(
+      building.workerCapacity,
+      Math.max(0, Math.trunc(count)),
+    );
+    building.status = building.assignedWorkers > 0 ? building.status : null;
+    return snapshotBuilding(building);
+  }
+
+  setStatus(buildingId: number, status: string | null): void {
+    const building = this.buildingsById.get(buildingId);
+    if (!building) return;
+    building.status = status;
+  }
+
+  setProductionProgress(buildingId: number, progress: number): void {
+    const building = this.buildingsById.get(buildingId);
+    if (!building) return;
+    building.productionProgress = Math.min(100, Math.max(0, Math.trunc(progress)));
+  }
+
+  setCropPhase(buildingId: number, phase: BuildingCropPhase): void {
+    const building = this.buildingsById.get(buildingId);
+    if (!building || building.cropPhase === null) return;
+    building.cropPhase = phase;
+  }
+
+  hasTag(buildingId: number, tag: string): boolean {
+    const building = this.buildingsById.get(buildingId);
+    return Boolean(building?.definition.tags.includes(tag));
+  }
+
+  canStoreInternal(
+    buildingId: number,
+    resourceId: string,
+    count: number,
+    catalog: ResourceCatalog,
+  ): boolean {
+    const building = this.buildingsById.get(buildingId);
+    if (!building || building.state !== "built" || count <= 0) return false;
+    if (building.internalCapacity <= 0) return false;
+    const flags = this.catalog.storageFlags(building.definition);
+    if (flags.length > 0 && !catalog.hasAnyFlag(resourceId, flags as readonly RawMaterialFlag[])) return false;
+    return internalLoad(building) + count <= building.internalCapacity;
+  }
+
+  storeInternal(
+    buildingId: number,
+    resourceId: string,
+    count: number,
+    catalog: ResourceCatalog,
+  ): boolean {
+    const building = this.buildingsById.get(buildingId);
+    if (!building || !this.canStoreInternal(buildingId, resourceId, count, catalog)) return false;
+    const line = building.internalInventory.find((entry) => entry.resourceId === resourceId);
+    if (line) line.count += count;
+    else building.internalInventory.push({ resourceId, count });
+    building.internalInventory = normalizeInventory(building.internalInventory);
+    return true;
+  }
+
+  takeInternal(
+    buildingId: number,
+    resourceId: string,
+    count: number,
+  ): { resourceId: string; count: number } | null {
+    const building = this.buildingsById.get(buildingId);
+    if (!building || count <= 0) return null;
+    const line = building.internalInventory.find((entry) => entry.resourceId === resourceId);
+    if (!line || line.count <= 0) return null;
+    const taken = Math.min(count, line.count);
+    line.count -= taken;
+    building.internalInventory = normalizeInventory(building.internalInventory);
+    return { resourceId, count: taken };
+  }
+
+  internalCount(buildingId: number, resourceId: string): number {
+    const building = this.buildingsById.get(buildingId);
+    return building?.internalInventory.find((entry) => entry.resourceId === resourceId)?.count ?? 0;
+  }
+
+  countInternalResource(resourceId: string): number {
+    let count = 0;
+    for (const building of this.buildingsById.values()) {
+      for (const line of building.internalInventory) {
+        if (line.resourceId === resourceId) count += line.count;
+      }
+    }
+    return count;
+  }
+
+  countInternalEdible(catalog: ResourceCatalog): number {
+    let count = 0;
+    for (const building of this.buildingsById.values()) {
+      for (const line of building.internalInventory) {
+        if (catalog.isEdible(line.resourceId)) count += line.count;
+      }
+    }
+    return count;
+  }
+
+  countFuelOnHand(): number {
+    let count = 0;
+    for (const building of this.buildingsById.values()) count += building.fuelOnHand;
+    return count;
+  }
+
+  addFuel(buildingId: number, count: number): boolean {
+    const building = this.buildingsById.get(buildingId);
+    if (!building || building.state !== "built" || building.fuelCapacity <= 0 || count <= 0) return false;
+    if (building.fuelOnHand + count > building.fuelCapacity) return false;
+    building.fuelOnHand += count;
+    return true;
+  }
+
+  consumeHomeFuelForColdTick(): number {
+    let consumed = 0;
+    for (const building of this.sortedMutableBuildings()) {
+      if (building.state !== "built" || building.fuelCapacity <= 0 || building.occupantIds.length === 0) continue;
+      if (building.fuelOnHand <= 0) continue;
+      building.fuelOnHand -= 1;
+      consumed += 1;
+    }
+    return consumed;
+  }
+
+  homeHasHeat(buildingId: number): boolean {
+    const building = this.buildingsById.get(buildingId);
+    return Boolean(building && building.state === "built" && (building.fuelCapacity <= 0 || building.fuelOnHand > 0));
+  }
+
+  findHomeNeedingFuel(): { buildingId: number; tileX: number; tileY: number } | null {
+    for (const building of this.sortedMutableBuildings()) {
+      if (building.state !== "built" || building.fuelCapacity <= 0) continue;
+      if (building.fuelOnHand >= building.fuelCapacity) continue;
+      return { buildingId: building.id, tileX: building.deliveryTileX, tileY: building.deliveryTileY };
+    }
+    return null;
+  }
+
+  findInternalStorageDestination(
+    resourceId: string,
+    catalog: ResourceCatalog,
+    origin: { readonly x: number; readonly y: number },
+  ): { buildingId: number; tileX: number; tileY: number; distance: number } | null {
+    let best: { buildingId: number; tileX: number; tileY: number; distance: number } | null = null;
+    for (const building of this.sortedMutableBuildings()) {
+      if (!building.definition.tags.includes("granary")) continue;
+      if (!this.canStoreInternal(building.id, resourceId, 1, catalog)) continue;
+      const distance = Math.abs(building.deliveryTileX - origin.x) + Math.abs(building.deliveryTileY - origin.y);
+      if (!best || distance < best.distance || (distance === best.distance && building.id < best.buildingId)) {
+        best = { buildingId: building.id, tileX: building.deliveryTileX, tileY: building.deliveryTileY, distance };
+      }
+    }
+    return best;
+  }
+
+  findEdibleInternalSource(
+    catalog: ResourceCatalog,
+    origin: { readonly x: number; readonly y: number },
+  ): { buildingId: number; resourceId: string; tileX: number; tileY: number; distance: number } | null {
+    let best: { buildingId: number; resourceId: string; tileX: number; tileY: number; distance: number } | null = null;
+    for (const building of this.sortedMutableBuildings()) {
+      if (building.state !== "built") continue;
+      const edible = normalizeInventory(building.internalInventory).find((line) => catalog.isEdible(line.resourceId));
+      if (!edible) continue;
+      const distance = Math.abs(building.deliveryTileX - origin.x) + Math.abs(building.deliveryTileY - origin.y);
+      if (!best || distance < best.distance || (distance === best.distance && building.id < best.buildingId)) {
+        best = { buildingId: building.id, resourceId: edible.resourceId, tileX: building.deliveryTileX, tileY: building.deliveryTileY, distance };
+      }
+    }
+    return best;
+  }
+
+  completeWoodcutterRecipe(buildingId: number, catalog: ResourceCatalog): boolean {
+    const input = this.takeInternal(buildingId, "resource.log", 1);
+    if (!input || input.count !== 1) return false;
+    if (!this.storeInternal(buildingId, "resource.firewood", 4, catalog)) {
+      this.storeInternal(buildingId, input.resourceId, input.count, catalog);
+      return false;
+    }
+    this.setProductionProgress(buildingId, 0);
+    this.setStatus(buildingId, "firewood ready");
+    return true;
+  }
+
+  completeOutputRecipe(
+    buildingId: number,
+    resourceId: string,
+    count: number,
+    catalog: ResourceCatalog,
+    status: string,
+  ): boolean {
+    if (!this.storeInternal(buildingId, resourceId, count, catalog)) return false;
+    this.setProductionProgress(buildingId, 0);
+    this.setStatus(buildingId, status);
+    return true;
   }
 
   countSourceReservationsForZone(zoneId: number): number {
@@ -546,6 +813,17 @@ function snapshotBuilding(building: MutableBuilding): BuildingSnapshot {
     capacity: building.capacity,
     occupants: building.occupantIds.length,
     occupantIds: [...building.occupantIds],
+    workerCapacity: building.workerCapacity,
+    assignedWorkers: building.assignedWorkers,
+    internalInventory: normalizeInventory(building.internalInventory),
+    internalCapacity: building.internalCapacity,
+    fuelOnHand: building.fuelOnHand,
+    fuelCapacity: building.fuelCapacity,
+    productionProgress: building.productionProgress,
+    cropPhase: building.cropPhase,
+    radius: building.radius,
+    cutWithinRadius: building.cutWithinRadius,
+    status: building.status,
     deliveryTileX: building.deliveryTileX,
     deliveryTileY: building.deliveryTileY,
     footprintTiles: [...building.footprintTiles].sort(
@@ -585,3 +863,32 @@ export function takeOneFromStockpile(
 }
 
 export type { StockpileZoneSnapshot };
+
+function normalizeInventory(
+  lines: readonly BuildingInventorySnapshot[] | readonly MutableBuildingInventoryLine[],
+): MutableBuildingInventoryLine[] {
+  const counts = new Map<string, number>();
+  for (const line of lines) {
+    if (!line || line.resourceId.length === 0 || line.count <= 0) continue;
+    counts.set(line.resourceId, (counts.get(line.resourceId) ?? 0) + Math.trunc(line.count));
+  }
+  return Array.from(counts.entries())
+    .map(([resourceId, count]) => ({ resourceId, count }))
+    .sort((left, right) => left.resourceId.localeCompare(right.resourceId));
+}
+
+function internalLoad(building: MutableBuilding): number {
+  return building.internalInventory.reduce((total, line) => total + line.count, 0);
+}
+
+function radiusForDefinition(definition: BuildingDef): number {
+  if (definition.tags.includes("forager")) return 12;
+  if (definition.tags.includes("forester")) return 16;
+  return 0;
+}
+
+function restoreCropPhase(value: unknown): BuildingCropPhase | null {
+  return BUILDING_CROP_PHASES.includes(value as BuildingCropPhase)
+    ? (value as BuildingCropPhase)
+    : null;
+}

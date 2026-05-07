@@ -55,6 +55,8 @@ export interface SerializedSaveBody {
   readonly citizenIdentities: SnapshotRuntimeState["citizenIdentities"];
   readonly citizenCarry: SnapshotRuntimeState["citizenCarry"];
   readonly citizenWork: SnapshotRuntimeState["citizenWork"];
+  readonly notifications: SnapshotRuntimeState["notifications"];
+  readonly notificationSnoozes: SnapshotRuntimeState["notificationSnoozes"];
 }
 
 export interface SerializeOptions {
@@ -150,6 +152,10 @@ export function snapshotToSaveBody(state: SnapshotState): SerializedSaveBody {
     citizenIdentities: [...identities].sort((left, right) => left.citizenId - right.citizenId),
     citizenCarry: [...carry].sort((left, right) => left.citizenId - right.citizenId),
     citizenWork: [...work].sort((left, right) => left.citizenId - right.citizenId),
+    notifications: [...runtime.notifications].sort(compareById),
+    notificationSnoozes: [...runtime.notificationSnoozes].sort((left, right) =>
+      left.warningKind.localeCompare(right.warningKind),
+    ),
   };
 }
 
@@ -164,7 +170,18 @@ function serializeCitizen(
   },
 ): SerializedCitizen {
   return {
-    ...citizen,
+    id: citizen.id,
+    tileX: citizen.tileX,
+    tileY: citizen.tileY,
+    prevTileX: citizen.prevTileX,
+    prevTileY: citizen.prevTileY,
+    state: citizen.state,
+    facing: citizen.facing,
+    pathStep: citizen.pathStep,
+    targetTileX: citizen.targetTileX,
+    targetTileY: citizen.targetTileY,
+    stuckCount: citizen.stuckCount,
+    ticksAtLastTile: citizen.ticksAtLastTile,
     path: Array.from(citizen.path),
     ...(extra.identity ? { name: extra.identity.name, ageYears: extra.identity.ageYears } : {}),
     ...(extra.needs ? { hunger: extra.needs.hunger, cold: extra.needs.cold } : {}),

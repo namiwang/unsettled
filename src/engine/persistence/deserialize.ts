@@ -112,6 +112,10 @@ export function saveBodyToSnapshot(
     citizenWork: [...body.citizenWork].sort((left, right) => left.citizenId - right.citizenId),
     jobs: [...body.jobs].sort(compareById),
     reservations: [...body.reservations].sort((left, right) => left.key.localeCompare(right.key)),
+    notifications: [...body.notifications].sort(compareById),
+    notificationSnoozes: [...body.notificationSnoozes].sort((left, right) =>
+      left.warningKind.localeCompare(right.warningKind),
+    ),
   };
   return {
     tick: header.tick,
@@ -145,6 +149,8 @@ function normalizeBody(body: SerializedSaveBody): SerializedSaveBody {
     citizenIdentities: body.citizenIdentities ?? [],
     citizenCarry: body.citizenCarry ?? [],
     citizenWork: body.citizenWork ?? [],
+    notifications: body.notifications ?? [],
+    notificationSnoozes: body.notificationSnoozes ?? [],
   };
 }
 

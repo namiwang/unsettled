@@ -5,6 +5,13 @@ import type { VisibleTileRange } from "./TileRenderer";
 
 const ROAD_FILL = "rgba(126, 100, 64, 0.85)";
 const BUILT_FILL = "#8a5d3b";
+const GRANARY_FILL = "#7d6b3d";
+const CROP_FILLS: Record<string, string> = {
+  fallow: "rgba(111, 82, 48, 0.8)",
+  planted: "rgba(106, 135, 66, 0.78)",
+  growing: "rgba(82, 142, 73, 0.82)",
+  harvestable: "rgba(171, 142, 62, 0.86)",
+};
 const BLUEPRINT_FILL = "rgba(201, 169, 110, 0.18)";
 const STATE_FILLS: Record<BuildingSnapshot["state"], string> = {
   blueprint: BLUEPRINT_FILL,
@@ -25,6 +32,7 @@ export function drawBuildingLayer(
   ctx.save();
   for (const building of buildings) {
     if (!buildingVisible(building, range)) continue;
+    if (building.id === input.selectedBuildingId && building.radius > 0) drawWorkRadius(ctx, input, building);
     drawBuilding(ctx, input, building);
   }
   ctx.restore();
@@ -36,13 +44,36 @@ function drawBuilding(ctx: CanvasRenderingContext2D, input: RendererFrameInput, 
   const width = building.w * TILE_SIZE * input.camera.zoom;
   const height = building.h * TILE_SIZE * input.camera.zoom;
   const isRoad = building.defId.includes("road");
-  ctx.fillStyle = isRoad ? ROAD_FILL : STATE_FILLS[building.state];
+  ctx.fillStyle = buildingFill(building, isRoad);
   ctx.strokeStyle = building.state === "built" ? "rgba(48, 33, 22, 0.9)" : "rgba(241, 212, 138, 0.92)";
   ctx.lineWidth = Math.max(1, input.camera.zoom);
   ctx.fillRect(screenX, screenY, Math.max(1, width), Math.max(1, height));
   ctx.strokeRect(screenX + 0.5, screenY + 0.5, Math.max(1, width - 1), Math.max(1, height - 1));
   if (!isRoad && building.state !== "built") drawProgress(ctx, screenX, screenY, width, height, building.progress);
   if (building.state === "built" && building.capacity > 0) drawOccupants(ctx, screenX, screenY, width, height, building);
+}
+
+function buildingFill(building: BuildingSnapshot, isRoad: boolean): string {
+  if (isRoad) return ROAD_FILL;
+  if (building.state !== "built") return STATE_FILLS[building.state];
+  if (building.cropPhase) return CROP_FILLS[building.cropPhase] ?? BUILT_FILL;
+  if (building.defId === "building.granary") return GRANARY_FILL;
+  return BUILT_FILL;
+}
+
+function drawWorkRadius(ctx: CanvasRenderingContext2D, input: RendererFrameInput, building: BuildingSnapshot): void {
+  const centerX = (building.deliveryTileX * TILE_SIZE + TILE_SIZE / 2 - input.camera.x) * input.camera.zoom;
+  const centerY = (building.deliveryTileY * TILE_SIZE + TILE_SIZE / 2 - input.camera.y) * input.camera.zoom;
+  const radius = building.radius * TILE_SIZE * input.camera.zoom;
+  ctx.save();
+  ctx.strokeStyle = "rgba(241, 212, 138, 0.55)";
+  ctx.fillStyle = "rgba(241, 212, 138, 0.06)";
+  ctx.lineWidth = Math.max(1, input.camera.zoom);
+  ctx.beginPath();
+  ctx.arc(centerX, centerY, radius, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
 }
 
 function drawProgress(

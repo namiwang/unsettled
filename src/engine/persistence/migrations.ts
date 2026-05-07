@@ -1,5 +1,6 @@
 import { migrationV1ToV2 } from "./migrations/v1-to-v2";
 import { migrationV2ToV3 } from "./migrations/v2-to-v3";
+import { migrationV3ToV4 } from "./migrations/v3-to-v4";
 import type { SerializedSaveBody } from "./serialize";
 import { sortValue } from "./stableJson";
 import type { MigrationStepLog, SaveFileHeader } from "./types";
@@ -18,7 +19,7 @@ export interface MigrationResult {
   readonly steps: readonly MigrationStepLog[];
 }
 
-export const MIGRATIONS: readonly Migration[] = [migrationV1ToV2, migrationV2ToV3];
+export const MIGRATIONS: readonly Migration[] = [migrationV1ToV2, migrationV2ToV3, migrationV3ToV4];
 
 export function runMigrations(
   header: SaveFileHeader,

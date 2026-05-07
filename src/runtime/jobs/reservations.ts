@@ -85,3 +85,15 @@ export function buildingMaterialReservationKey(buildingId: number, reservationId
 export function buildingLaborSlotReservationKey(buildingId: number, laborSlot: number): string {
   return "building-labor:" + buildingId + ":" + laborSlot;
 }
+
+export function buildingInventoryReservationKey(buildingId: number, resourceId: string): string {
+  return "building-inventory:" + buildingId + ":" + resourceId;
+}
+
+export function buildingFuelReservationKey(buildingId: number): string {
+  return "building-fuel:" + buildingId;
+}
+
+export function buildingWorkSlotReservationKey(buildingId: number, workSlot: number): string {
+  return "building-work:" + buildingId + ":" + workSlot;
+}

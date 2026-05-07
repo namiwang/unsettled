@@ -49,7 +49,7 @@ export class HomeSystem extends EntitySystem {
     const movement = entity.getComponent(Movement);
     const work = entity.getComponent(Work);
     const home = entity.getComponent(Home);
-    if (!identity || !position || !movement || !work || !home) return;
+    if (!identity || !position || !movement || !work || !home || identity.lifeStage === "dead") return;
 
     if (home.homeId !== null && !this.buildings.get(home.homeId)) home.homeId = null;
     if (home.homeId === null) {

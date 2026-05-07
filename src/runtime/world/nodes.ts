@@ -3,7 +3,7 @@ import { TILE_FOREST } from "./costGrid";
 import { TILE_GRASS } from "./generator";
 import type { World } from "./index";
 
-export const RESOURCE_NODE_KINDS = ["tree", "berryBush"] as const;
+export const RESOURCE_NODE_KINDS = ["tree", "berryBush", "sapling"] as const;
 export type ResourceNodeKind = (typeof RESOURCE_NODE_KINDS)[number];
 
 export interface ResourceNodeSnapshot {
@@ -15,6 +15,8 @@ export interface ResourceNodeSnapshot {
   readonly maxHits: number;
   readonly dropResource: string;
   readonly dropCount: number;
+  readonly createdTick: number;
+  readonly matureTick: number | null;
 }
 
 export class ResourceNodeRegistry {
@@ -22,8 +24,16 @@ export class ResourceNodeRegistry {
   private readonly nodesById = new Map<number, ResourceNodeSnapshot>();
   private readonly nodeIdByTile = new Map<string, number>();
 
-  create(input: Omit<ResourceNodeSnapshot, "id">): ResourceNodeSnapshot {
-    const node: ResourceNodeSnapshot = { ...input, id: this.nextNodeId++ };
+  create(
+    input: Omit<ResourceNodeSnapshot, "id" | "createdTick" | "matureTick"> &
+      Partial<Pick<ResourceNodeSnapshot, "createdTick" | "matureTick">>,
+  ): ResourceNodeSnapshot {
+    const node: ResourceNodeSnapshot = {
+      ...input,
+      id: this.nextNodeId++,
+      createdTick: input.createdTick ?? 0,
+      matureTick: input.matureTick ?? null,
+    };
     this.nodesById.set(node.id, node);
     this.nodeIdByTile.set(tileKey(node.tileX, node.tileY), node.id);
     return node;
@@ -48,7 +58,11 @@ export class ResourceNodeRegistry {
     this.clear();
     let maxNodeId = 0;
     for (const node of [...nodes].sort((left, right) => left.id - right.id)) {
-      this.nodesById.set(node.id, { ...node });
+      this.nodesById.set(node.id, {
+        ...node,
+        createdTick: node.createdTick ?? 0,
+        matureTick: node.matureTick ?? null,
+      });
       this.nodeIdByTile.set(tileKey(node.tileX, node.tileY), node.id);
       maxNodeId = Math.max(maxNodeId, node.id);
     }
@@ -65,6 +79,25 @@ export class ResourceNodeRegistry {
       if (node.kind === kind) count += 1;
     }
     return count;
+  }
+
+  matureSaplings(tick: number): number {
+    let matured = 0;
+    for (const node of this.all()) {
+      if (node.kind !== "sapling" || node.matureTick === null || tick < node.matureTick) continue;
+      const next: ResourceNodeSnapshot = {
+        ...node,
+        kind: "tree",
+        hits: 6,
+        maxHits: 6,
+        dropResource: RESOURCE_LOG,
+        dropCount: 1,
+        matureTick: null,
+      };
+      this.nodesById.set(node.id, next);
+      matured += 1;
+    }
+    return matured;
   }
 
   damage(nodeId: number, hits: number): ResourceNodeSnapshot | null {
@@ -103,6 +136,8 @@ export function createResourceNodeRegistry(world: World): ResourceNodeRegistry {
         maxHits: 6,
         dropResource: RESOURCE_LOG,
         dropCount: 1,
+        createdTick: 0,
+        matureTick: null,
       });
       return;
     }
@@ -115,6 +150,8 @@ export function createResourceNodeRegistry(world: World): ResourceNodeRegistry {
         maxHits: 3,
         dropResource: RESOURCE_BERRY,
         dropCount: 2,
+        createdTick: 0,
+        matureTick: null,
       });
     }
   });

@@ -3,7 +3,7 @@ import type { Entity } from "@esengine/ecs-framework";
 import type { SnapshotCitizen } from "../../engine/snapshot";
 import { Work } from "../jobs/work";
 import { Carry, Home } from "./components";
-import { Identity } from "./identity";
+import { Identity, type LifeStage } from "./identity";
 import { Movement } from "./movement";
 import { Needs } from "./needs";
 import { Position } from "./position";
@@ -11,6 +11,7 @@ import { Position } from "./position";
 export interface CitizenRenderSnapshot extends SnapshotCitizen {
   readonly name: string;
   readonly ageYears: number;
+  readonly lifeStage: LifeStage;
   readonly hunger: number;
   readonly cold: number;
   readonly carryResourceId: string | null;
@@ -33,6 +34,7 @@ export function citizenSnapshotFromEntity(entity: Entity): CitizenRenderSnapshot
     id: identity.citizenId,
     name: identity.name,
     ageYears: identity.ageYears,
+    lifeStage: identity.lifeStage,
     tileX: position.tileX,
     tileY: position.tileY,
     prevTileX: movement.prevTileX,

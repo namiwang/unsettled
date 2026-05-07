@@ -170,5 +170,7 @@ function parseRuntimeState(bytes: Uint8Array): SnapshotRuntimeState {
     citizenWork: parsed.citizenWork ?? [],
     jobs: parsed.jobs ?? [],
     reservations: parsed.reservations ?? [],
+    notifications: parsed.notifications ?? [],
+    notificationSnoozes: parsed.notificationSnoozes ?? [],
   };
 }

@@ -1,0 +1,35 @@
+{
+  "id": "scenario.first_winter",
+  "name": "First Winter",
+  "contentVersion": "0.9.9",
+  "seed": "11",
+  "width": 64,
+  "height": 64,
+  "citizens": 5,
+  "startTick": 5040,
+  "snapshot": {
+    "saveSchemaVersion": 3
+  },
+  "startingStock": {
+    "resource.log": 64,
+    "resource.firewood": 500,
+    "resource.berry": 60
+  },
+  "startingNeeds": {
+    "hunger": 0,
+    "cold": 0
+  },
+  "requiredBuildings": [
+    "building.timber_cottage",
+    "building.woodcutter",
+    "building.forager",
+    "building.fisher",
+    "building.forester",
+    "building.crop_field",
+    "building.granary"
+  ],
+  "success": {
+    "surviveDays": 336,
+    "minimumLivingCitizens": 5
+  }
+}

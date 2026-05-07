@@ -2,15 +2,18 @@ import type { Entity } from "@esengine/ecs-framework";
 import { EntitySystem, Matcher } from "@esengine/ecs-framework";
 
 import type { BuildingRegistry } from "../buildings";
+import { TICKS_PER_YEAR } from "../calendar";
 import { Carry } from "../citizens/components";
 import { Identity } from "../citizens/identity";
 import { Movement } from "../citizens/movement";
 import { HUNGRY_THRESHOLD, Needs } from "../citizens/needs";
+import type { NotificationCenter } from "../citizens/notifications";
 import { Position } from "../citizens/position";
 import type { LooseItemRegistry } from "../items";
 import { pickupLooseItem } from "../items";
 import type { PathfindingService } from "../pathfinding";
 import type { ResourceCatalog } from "../resources";
+import { RESOURCE_FIREWOOD } from "../resources";
 import type { ResourceNodeRegistry } from "../world";
 import type { StockpileRegistry } from "../zones";
 import type { JobQueue } from "./queue";
@@ -28,6 +31,7 @@ export interface WorkSystemOptions {
   readonly pathfinding: PathfindingService;
   readonly getTick: () => number;
   readonly buildings?: BuildingRegistry;
+  readonly notifications?: NotificationCenter;
 }
 
 const CHOP_TICKS_PER_HIT = 4;
@@ -45,6 +49,7 @@ export class WorkSystem extends EntitySystem {
   private readonly pathfinding: PathfindingService;
   private readonly getTick: () => number;
   private readonly buildings: BuildingRegistry | null;
+  private readonly notifications: NotificationCenter | null;
 
   constructor(options: WorkSystemOptions) {
     super(Matcher.all(Identity, Position, Movement, Carry, Work, Needs));
@@ -57,6 +62,7 @@ export class WorkSystem extends EntitySystem {
     this.pathfinding = options.pathfinding;
     this.getTick = options.getTick;
     this.buildings = options.buildings ?? null;
+    this.notifications = options.notifications ?? null;
   }
 
   protected override process(entities: readonly Entity[]): void {
@@ -73,6 +79,11 @@ export class WorkSystem extends EntitySystem {
     const needs = entity.getComponent(Needs);
     const work = entity.getComponent(Work);
     if (!identity || !work || work.currentJobId === null) return;
+    if (identity.lifeStage === "dead") {
+      const job = this.jobs.get(work.currentJobId);
+      if (job) this.failJob(entity, job);
+      return;
+    }
     const job = this.jobs.get(work.currentJobId);
     if (!job || job.status !== "claimed" || job.claimedBy !== identity.citizenId) {
       work.clear();
@@ -102,6 +113,18 @@ export class WorkSystem extends EntitySystem {
         return;
       case "eat":
         this.processEatJob(entity, job);
+        return;
+      case "buildingHaul":
+        this.processBuildingHaulJob(entity, job);
+        return;
+      case "workplaceWork":
+        this.processWorkplaceWorkJob(entity, job);
+        return;
+      case "buildingGather":
+        this.processBuildingGatherJob(entity, job);
+        return;
+      case "eatFromBuilding":
+        this.processEatFromBuildingJob(entity, job);
         return;
     }
   }
@@ -234,14 +257,193 @@ export class WorkSystem extends EntitySystem {
     if (!this.ensureAt(entity, job.workTileX, job.workTileY)) return;
 
     work.stage = "working";
+    const before = this.buildings.get(job.buildingId);
     const updated = this.buildings.addLabor(job.buildingId, 1);
     if (!updated) {
       this.failJob(entity, job);
       return;
     }
     if (updated.state === "built" || !this.buildings.canLabor(job.buildingId)) {
+      if (before?.state !== "built" && updated.state === "built") {
+        this.notifications?.emit({
+          kind: "building-complete",
+          eventKind: "building-complete",
+          severity: "info",
+          buildingId: updated.id,
+          tileX: updated.deliveryTileX,
+          tileY: updated.deliveryTileY,
+          tick: this.getTick(),
+          message: updated.name + " complete",
+        });
+      }
       this.completeJob(entity, job);
     }
+  }
+
+
+  private processBuildingHaulJob(entity: Entity, job: Extract<JobSnapshot, { kind: "buildingHaul" }>): void {
+    const carry = entity.getComponent(Carry);
+    const work = entity.getComponent(Work);
+    if (!carry || !work || !this.buildings) {
+      this.failJob(entity, job);
+      return;
+    }
+
+    if (work.stage === "toSource") {
+      if (!this.ensureAt(entity, job.fromTileX, job.fromTileY)) return;
+      if (job.fromEndpoint === "stockpile") {
+        if (job.fromZoneId === null || job.fromSlotIndex === null) {
+          this.failJob(entity, job);
+          return;
+        }
+        const taken = this.stockpiles.take(job.fromZoneId, job.fromSlotIndex, job.amount);
+        if (!taken || taken.resourceId !== job.resourceId || !carry.take(taken.resourceId, taken.count)) {
+          this.failJob(entity, job);
+          return;
+        }
+      } else {
+        if (job.fromBuildingId === null) {
+          this.failJob(entity, job);
+          return;
+        }
+        const taken = this.buildings.takeInternal(job.fromBuildingId, job.resourceId, job.amount);
+        if (!taken || !carry.take(taken.resourceId, taken.count)) {
+          this.failJob(entity, job);
+          return;
+        }
+      }
+      work.stage = "toDest";
+      work.clearPathRequest();
+    }
+
+    if (work.stage === "toDest") {
+      if (!this.ensureAt(entity, job.toTileX, job.toTileY)) return;
+      if (carry.resourceId !== job.resourceId || carry.count <= 0) {
+        this.failJob(entity, job);
+        return;
+      }
+      let stored = false;
+      if (job.toEndpoint === "stockpile") {
+        stored =
+          job.toZoneId !== null &&
+          job.toSlotIndex !== null &&
+          this.stockpiles.store(job.toZoneId, job.toSlotIndex, carry.resourceId, carry.count, this.resourceCatalog);
+      } else if (job.toEndpoint === "homeFuel") {
+        stored = job.toBuildingId !== null && this.buildings.addFuel(job.toBuildingId, carry.count);
+      } else {
+        stored =
+          job.toBuildingId !== null &&
+          this.buildings.storeInternal(job.toBuildingId, carry.resourceId, carry.count, this.resourceCatalog);
+      }
+      if (!stored) {
+        this.failJob(entity, job);
+        return;
+      }
+      carry.clear();
+      this.completeJob(entity, job);
+    }
+  }
+
+  private processWorkplaceWorkJob(entity: Entity, job: Extract<JobSnapshot, { kind: "workplaceWork" }>): void {
+    const work = entity.getComponent(Work);
+    if (!work || !this.buildings) {
+      this.failJob(entity, job);
+      return;
+    }
+    if (!this.ensureAt(entity, job.workTileX, job.workTileY)) return;
+
+    work.stage = "working";
+    if (work.workTicksRemaining <= 0) work.workTicksRemaining = Math.max(1, job.workTicks);
+    work.workTicksRemaining -= 1;
+    const doneTicks = Math.max(0, job.workTicks - work.workTicksRemaining);
+    this.buildings.setProductionProgress(job.buildingId, Math.floor((doneTicks * 100) / Math.max(1, job.workTicks)));
+    this.buildings.setStatus(job.buildingId, "working");
+    if (work.workTicksRemaining > 0) return;
+
+    let completed = false;
+    if (job.recipe === "woodcutter") completed = this.buildings.completeWoodcutterRecipe(job.buildingId, this.resourceCatalog);
+    else if (job.recipe === "foresterPlant") completed = this.completeForesterPlant(job);
+    else if (job.outputResourceId !== null) {
+      completed = this.buildings.completeOutputRecipe(
+        job.buildingId,
+        job.outputResourceId,
+        job.outputCount,
+        this.resourceCatalog,
+        job.recipe === "cropHarvest" ? "crop harvested" : "output ready",
+      );
+      if (completed && job.recipe === "cropHarvest") this.buildings.setCropPhase(job.buildingId, "fallow");
+    }
+
+    if (!completed) {
+      this.failJob(entity, job);
+      return;
+    }
+    this.completeJob(entity, job);
+  }
+
+  private processBuildingGatherJob(entity: Entity, job: Extract<JobSnapshot, { kind: "buildingGather" }>): void {
+    const work = entity.getComponent(Work);
+    if (!work || !this.buildings) {
+      this.failJob(entity, job);
+      return;
+    }
+    const node = this.nodes.get(job.nodeId);
+    if (!node) {
+      this.failJob(entity, job);
+      return;
+    }
+    if (!this.ensureAt(entity, job.workTileX, job.workTileY)) return;
+
+    work.stage = "working";
+    if (work.workTicksRemaining <= 0) work.workTicksRemaining = GATHER_TICKS_PER_HIT;
+    work.workTicksRemaining -= 1;
+    if (work.workTicksRemaining > 0) return;
+
+    const damaged = this.nodes.damage(node.id, 1);
+    if (!damaged || damaged.hits > 0) {
+      work.workTicksRemaining = GATHER_TICKS_PER_HIT;
+      return;
+    }
+
+    this.nodes.remove(node.id);
+    if (!this.buildings.storeInternal(job.buildingId, job.outputResourceId, job.outputCount, this.resourceCatalog)) {
+      this.failJob(entity, job);
+      return;
+    }
+    this.buildings.setStatus(job.buildingId, "food gathered");
+    this.completeJob(entity, job);
+  }
+
+  private processEatFromBuildingJob(entity: Entity, job: Extract<JobSnapshot, { kind: "eatFromBuilding" }>): void {
+    const needs = entity.getComponent(Needs);
+    if (!needs || !this.buildings) return;
+    if (!this.ensureAt(entity, job.fromTileX, job.fromTileY)) return;
+    const taken = this.buildings.takeInternal(job.buildingId, job.resourceId, 1);
+    if (!taken || !this.resourceCatalog.isEdible(taken.resourceId)) {
+      this.failJob(entity, job);
+      return;
+    }
+    needs.eat(EAT_HUNGER_RECOVERY);
+    this.completeJob(entity, job);
+  }
+
+  private completeForesterPlant(job: Extract<JobSnapshot, { kind: "workplaceWork" }>): boolean {
+    if (job.plantTileX === null || job.plantTileY === null) return false;
+    if (this.nodes.getAtTile(job.plantTileX, job.plantTileY)) return false;
+    this.nodes.create({
+      kind: "sapling",
+      tileX: job.plantTileX,
+      tileY: job.plantTileY,
+      hits: 1,
+      maxHits: 1,
+      dropResource: RESOURCE_FIREWOOD,
+      dropCount: 0,
+      createdTick: this.getTick(),
+      matureTick: this.getTick() + TICKS_PER_YEAR,
+    });
+    this.buildings?.setProductionProgress(job.buildingId, 0);
+    this.buildings?.setStatus(job.buildingId, "sapling planted");
+    return true;
   }
 
   private processEatJob(entity: Entity, job: Extract<JobSnapshot, { kind: "eat" }>): void {

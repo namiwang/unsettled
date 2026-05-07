@@ -2,12 +2,15 @@ import type { ContentBundle, RawMaterialFlag, ResourceDef } from "../../engine/c
 
 export const RESOURCE_LOG = "resource.log";
 export const RESOURCE_BERRY = "resource.berry";
+export const RESOURCE_FIREWOOD = "resource.firewood";
+export const RESOURCE_FISH = "resource.fish";
+export const RESOURCE_GRAIN = "resource.grain";
 
 const FALLBACK_RESOURCES: readonly ResourceDef[] = [
   {
     id: RESOURCE_LOG,
     schemaVersion: 1,
-    contentVersion: "0.5.8",
+    contentVersion: "0.9.9",
     name: "Log",
     flags: ["Wood", "Construction"],
     subFlags: [],
@@ -17,10 +20,40 @@ const FALLBACK_RESOURCES: readonly ResourceDef[] = [
   {
     id: RESOURCE_BERRY,
     schemaVersion: 1,
-    contentVersion: "0.5.8",
+    contentVersion: "0.9.9",
     name: "Berry",
     flags: ["Edible", "Fruit"],
-    subFlags: [],
+    subFlags: ["Fruit"],
+    stackSize: 25,
+    weight: 1,
+  },
+  {
+    id: RESOURCE_FIREWOOD,
+    schemaVersion: 1,
+    contentVersion: "0.9.9",
+    name: "Firewood",
+    flags: ["Fuel", "WoodFuel"],
+    subFlags: ["WoodFuel"],
+    stackSize: 25,
+    weight: 2,
+  },
+  {
+    id: RESOURCE_FISH,
+    schemaVersion: 1,
+    contentVersion: "0.9.9",
+    name: "Fish",
+    flags: ["Edible", "Protein"],
+    subFlags: ["Protein"],
+    stackSize: 25,
+    weight: 1,
+  },
+  {
+    id: RESOURCE_GRAIN,
+    schemaVersion: 1,
+    contentVersion: "0.9.9",
+    name: "Grain",
+    flags: ["Edible", "Grain"],
+    subFlags: ["Grain"],
     stackSize: 25,
     weight: 1,
   },
@@ -49,6 +82,10 @@ export class ResourceCatalog {
 
   isEdible(resourceId: string): boolean {
     return this.flagsFor(resourceId).includes("Edible");
+  }
+
+  isFuel(resourceId: string): boolean {
+    return this.flagsFor(resourceId).includes("Fuel");
   }
 
   stackSize(resourceId: string): number {

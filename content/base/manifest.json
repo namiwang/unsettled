@@ -1,13 +1,19 @@
 {
-  "contentVersion": "0.6.8",
+  "contentVersion": "0.9.9",
   "schemaVersions": {
     "resource": 1,
     "building": 1,
     "profession": 1
   },
   "files": {
-    "resources": ["resources.json"],
-    "buildings": ["buildings.json"],
-    "professions": ["professions.json"]
+    "resources": [
+      "resources.json"
+    ],
+    "buildings": [
+      "buildings.json"
+    ],
+    "professions": [
+      "professions.json"
+    ]
   }
 }

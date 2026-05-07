@@ -6,12 +6,13 @@ import {
   createBuildingRegistry,
   validateBuildingPlacement,
 } from "../../runtime/buildings";
-import { calendarFromTick, type CalendarSnapshot } from "../../runtime/calendar";
+import { calendarFromTick, type CalendarSnapshot, TICKS_PER_DAY } from "../../runtime/calendar";
 import {
   Carry,
   type CitizenNotification,
   type CitizenRenderSnapshot,
   citizenSnapshotFromEntity,
+  COLD_UPDATE_TICKS,
   createCitizenRegistry,
   Home,
   HomeSystem,
@@ -45,7 +46,8 @@ import {
   PathfindingSystem,
 } from "../../runtime/pathfinding";
 import type { SimCommand, TileCoord } from "../../runtime/protocol";
-import { createResourceCatalog } from "../../runtime/resources";
+import { createResourceCatalog, RESOURCE_FIREWOOD } from "../../runtime/resources";
+import { BUILDING_CROP_FIELD, BUILDING_FORAGER, BUILDING_GRANARY, type WarningKind } from "../../runtime/survival";
 import {
   COST_IMPASSABLE,
   COST_ROAD,
@@ -124,6 +126,10 @@ export interface Sim {
   commandDemolishBuilding(buildingId: number): boolean;
   getPathfindingDiagnostics(): PathfindingDiagnostics;
   getLatestNotification(): CitizenNotification | null;
+  getNotifications(): CitizenNotification[];
+  getWarnings(): CitizenNotification[];
+  commandSetBuildingWorkers(buildingId: number, workers: number): boolean;
+  commandSnoozeWarning(warningKind: WarningKind): boolean;
   takeSnapshot(): SimSnapshot;
   dispose(): void;
 }
@@ -184,6 +190,7 @@ export function createSim(options: SimOptions = {}): Sim {
   const shouldCreateDefaultStockpile = options.defaultStockpile ?? autonomousJobs;
   let tick = initialSnapshot?.tick ?? 0;
   let coldWarningEmitted = initialSnapshot?.runtime.environment?.coldWarningEmitted ?? false;
+  let lastSeason = calendarFromTick(tick).season;
   let disposed = false;
 
   if (initialSnapshot) {
@@ -200,6 +207,7 @@ export function createSim(options: SimOptions = {}): Sim {
       reservations,
       buildingCatalog,
       pathfinding,
+      notifications,
     });
     trace.ticks = tick;
   } else {
@@ -246,6 +254,7 @@ export function createSim(options: SimOptions = {}): Sim {
     pathfinding,
     getTick: () => tick,
     buildings,
+    notifications,
   });
   workSystem.updateOrder = PHASE_FOURTH - 5;
   const homeSystem = new HomeSystem({
@@ -276,6 +285,158 @@ export function createSim(options: SimOptions = {}): Sim {
       })
       .filter((citizen): citizen is CitizenRenderSnapshot => citizen !== null);
 
+
+  const runSurvivalDailyTick = (nextTick: number): void => {
+    const nextCalendar = calendarFromTick(nextTick);
+    const temperatureC = temperatureAtTick(nextTick);
+    if (nextTick !== 0 && nextTick % COLD_UPDATE_TICKS === 0 && temperatureC < 0) {
+      buildings.consumeHomeFuelForColdTick();
+    }
+    const matured = resourceNodes.matureSaplings(nextTick);
+    if (matured > 0) {
+      notifications.emit({
+        kind: "sapling-matured",
+        eventKind: "sapling-matured",
+        severity: "info",
+        tick: nextTick,
+        message: String(matured) + " sapling" + (matured === 1 ? "" : "s") + " matured",
+      });
+    }
+    if (nextCalendar.season !== lastSeason) {
+      lastSeason = nextCalendar.season;
+      notifications.emit({
+        kind: "season-change",
+        eventKind: "season-change",
+        severity: "info",
+        tick: nextTick,
+        message: nextCalendar.season + " begins",
+      });
+    }
+    if (nextTick !== 0 && nextTick % TICKS_PER_DAY === 0) {
+      updateCropFields(nextCalendar.month);
+      regrowForage(nextTick);
+      emitDailyWarnings(nextTick, absoluteDayFromTick(nextTick), temperatureC);
+    }
+  };
+
+  const updateCropFields = (month: number): void => {
+    for (const building of buildings.all()) {
+      if (building.defId !== BUILDING_CROP_FIELD || building.state !== "built") continue;
+      const phase =
+        month >= 7 && month <= 9
+          ? "harvestable"
+          : month >= 2 && month <= 6
+            ? "growing"
+            : month === 1
+              ? "planted"
+              : "fallow";
+      buildings.setCropPhase(building.id, phase);
+    }
+  };
+
+  const regrowForage = (nextTick: number): void => {
+    if (nextTick % (TICKS_PER_DAY * 7) !== 0) return;
+    const season = calendarFromTick(nextTick).season;
+    if (season === "Winter") return;
+    for (const building of buildings.all()) {
+      if (building.defId !== BUILDING_FORAGER || building.state !== "built") continue;
+      const existing = resourceNodes
+        .byKind("berryBush")
+        .filter((node) => manhattan(node.tileX, node.tileY, building.deliveryTileX, building.deliveryTileY) <= building.radius)
+        .length;
+      if (existing >= 8) continue;
+      for (let offsetY = -building.radius; offsetY <= building.radius; offsetY++) {
+        let planted = false;
+        for (let offsetX = -building.radius; offsetX <= building.radius; offsetX++) {
+          if (Math.abs(offsetX) + Math.abs(offsetY) > building.radius) continue;
+          const tileX = building.deliveryTileX + offsetX;
+          const tileY = building.deliveryTileY + offsetY;
+          if (!world.costGrid.isWalkable(tileX, tileY)) continue;
+          if (resourceNodes.getAtTile(tileX, tileY) || buildings.getAtTile(tileX, tileY) || stockpiles.atTile(tileX, tileY)) continue;
+          resourceNodes.create({
+            kind: "berryBush",
+            tileX,
+            tileY,
+            hits: 1,
+            maxHits: 1,
+            dropResource: "resource.berry",
+            dropCount: 2,
+            createdTick: nextTick,
+            matureTick: nextTick,
+          });
+          planted = true;
+          break;
+        }
+        if (planted) break;
+      }
+    }
+  };
+
+  const emitDailyWarnings = (nextTick: number, absoluteDay: number, temperatureC: number): void => {
+    const livingCitizens = readCitizens().filter((citizen) => citizen.lifeStage !== "dead");
+    const population = livingCitizens.length;
+    const food = stockpiles.countEdible(resourceCatalog) + buildings.countInternalEdible(resourceCatalog);
+    const firewood =
+      stockpiles.countResource(RESOURCE_FIREWOOD) +
+      buildings.countInternalResource(RESOURCE_FIREWOOD) +
+      buildings.countFuelOnHand();
+    const buildingList = buildings.all();
+    const stockpileList = sim.getStockpiles();
+    const homes = buildingList.filter((building) => building.capacity > 0 && building.state === "built");
+    const housedCapacity = homes.reduce((sum, building) => sum + building.capacity, 0);
+    const noFuelHomes = homes.filter((building) => building.fuelCapacity > 0 && building.fuelOnHand <= 0);
+    const assignedBuilding = buildingList.find((building) => building.assignedWorkers > 0) ?? null;
+    const activeWork = jobs.active().some((job) => job.kind === "workplaceWork" || job.kind === "buildingGather");
+    const blockedStorage = buildingList.find((building) => building.status === "storage blocked") ?? null;
+
+    if (population > 0 && food < population * 5) {
+      emitWarning(
+        "low-food",
+        absoluteDay,
+        nextTick,
+        "food stores are low",
+        foodWarningSource(livingCitizens, buildingList, stockpileList, resourceCatalog),
+      );
+    }
+    if (homes.length > 0 && temperatureC < 5 && (firewood < Math.max(1, homes.length * 2) || noFuelHomes.length > 0)) {
+      emitWarning("low-fuel", absoluteDay, nextTick, "fuel stores are low", buildingWarningSource(noFuelHomes[0] ?? homes[0]));
+    }
+    if (temperatureC < 0 && noFuelHomes.length > 0) {
+      emitWarning("no-fuel", absoluteDay, nextTick, "homes have no fuel", buildingWarningSource(noFuelHomes[0]));
+    }
+    if (population > housedCapacity) {
+      emitWarning("homeless", absoluteDay, nextTick, "housing is short", citizenWarningSource(firstHomelessCitizen(livingCitizens)));
+    }
+    if (assignedBuilding && !activeWork) {
+      emitWarning("idle-workers", absoluteDay, nextTick, "assigned workers are idle", buildingWarningSource(assignedBuilding));
+    }
+    if (blockedStorage) {
+      emitWarning("blocked-storage", absoluteDay, nextTick, "storage is blocked", buildingWarningSource(blockedStorage));
+    }
+  };
+
+  const emitWarning = (
+    warningKind: WarningKind,
+    absoluteDay: number,
+    tickForWarning: number,
+    message: string,
+    source: WarningSource = {},
+  ): void => {
+    if (notifications.isSnoozed(warningKind, absoluteDay)) return;
+    const duplicate = notifications.all().some((notification) => {
+      if (notification.warningKind !== warningKind) return false;
+      return absoluteDayFromTick(notification.tick) === absoluteDay;
+    });
+    if (duplicate) return;
+    notifications.emit({
+      kind: warningKind,
+      warningKind,
+      tick: tickForWarning,
+      message,
+      ...source,
+    });
+  };
+
   const sim: Sim = {
     tickOnce(): void {
       if (disposed) return;
@@ -286,11 +447,14 @@ export function createSim(options: SimOptions = {}): Sim {
         coldWarningEmitted = true;
         notifications.emit({
           kind: "cold",
+          eventKind: "system",
+          severity: "yellow",
           citizenId: null,
           tick: nextTick,
           message: "temperature below freezing (" + formatTemperatureC(temperatureC) + ")",
         });
       }
+      runSurvivalDailyTick(nextTick);
       tick = nextTick;
       trace.ticks = tick;
     },
@@ -381,6 +545,10 @@ export function createSim(options: SimOptions = {}): Sim {
           return sim.commandPlaceBuilding(command);
         case "demolishBuilding":
           return sim.commandDemolishBuilding(command.buildingId);
+        case "setBuildingWorkers":
+          return sim.commandSetBuildingWorkers(command.buildingId, command.workers);
+        case "snoozeWarning":
+          return sim.commandSnoozeWarning(command.warningKind);
       }
     },
     getResourceNodes(): ResourceNodeSnapshot[] {
@@ -490,6 +658,19 @@ export function createSim(options: SimOptions = {}): Sim {
     getLatestNotification(): CitizenNotification | null {
       return notifications.latest();
     },
+    getNotifications(): CitizenNotification[] {
+      return [...notifications.all()];
+    },
+    getWarnings(): CitizenNotification[] {
+      return [...notifications.warnings()];
+    },
+    commandSetBuildingWorkers(buildingId: number, workers: number): boolean {
+      return buildings.setAssignedWorkers(buildingId, workers) !== null;
+    },
+    commandSnoozeWarning(warningKind: WarningKind): boolean {
+      notifications.snooze(warningKind, absoluteDayFromTick(tick), 30);
+      return true;
+    },
     takeSnapshot(): SimSnapshot {
       const citizenSnapshots = readCitizens();
       return takeSnapshot({
@@ -508,6 +689,7 @@ export function createSim(options: SimOptions = {}): Sim {
           reservations,
           tick,
           coldWarningEmitted,
+          notifications,
         ),
       });
     },
@@ -562,6 +744,7 @@ function restoreSimState(options: {
   readonly reservations: ReservationLedger;
   readonly buildingCatalog: ReturnType<typeof createBuildingCatalog>;
   readonly pathfinding: PathfindingService;
+  readonly notifications: NotificationCenter;
 }): void {
   const runtime = options.snapshot.runtime;
   options.resourceNodes.restore(runtime.resourceNodes as readonly ResourceNodeSnapshot[]);
@@ -571,6 +754,10 @@ function restoreSimState(options: {
   restoreBuildingCosts(options.world, options.buildings.all(), options.buildingCatalog);
   options.jobs.restore(runtime.jobs as unknown as readonly JobSnapshot[]);
   options.reservations.restore(runtime.reservations);
+  options.notifications.restore(
+    runtime.notifications as unknown as readonly CitizenNotification[],
+    runtime.notificationSnoozes as never,
+  );
 
   const identityByCitizen = new Map(
     runtime.citizenIdentities.map((entry) => [entry.citizenId, entry]),
@@ -589,6 +776,7 @@ function restoreSimState(options: {
       name: identity?.name ?? "Citizen " + citizen.id,
     });
     spawned.identity.ageYears = identity?.ageYears ?? spawned.identity.ageYears;
+    spawned.identity.lifeStage = (identity?.lifeStage ?? spawned.identity.lifeStage) as typeof spawned.identity.lifeStage;
     spawned.position.tileX = citizen.tileX;
     spawned.position.tileY = citizen.tileY;
     spawned.movement.prevTileX = citizen.prevTileX;
@@ -699,6 +887,84 @@ function nodeOrigin(node: ResourceNodeSnapshot | null): { x: number; y: number }
   return node ? { x: node.tileX, y: node.tileY } : null;
 }
 
+function absoluteDayFromTick(tick: number): number {
+  return Math.trunc(Math.max(0, tick) / TICKS_PER_DAY) + 1;
+}
+
+interface WarningSource {
+  readonly citizenId?: number | null;
+  readonly buildingId?: number | null;
+  readonly tileX?: number | null;
+  readonly tileY?: number | null;
+}
+
+function foodWarningSource(
+  citizens: readonly CitizenRenderSnapshot[],
+  buildings: readonly BuildingSnapshot[],
+  stockpiles: readonly StockpileZoneSnapshot[],
+  resourceCatalog: ReturnType<typeof createResourceCatalog>,
+): WarningSource {
+  const foodBuilding = buildings.find((building) =>
+    building.internalInventory.some((line) => line.count > 0 && resourceCatalog.isEdible(line.resourceId)),
+  );
+  if (foodBuilding) return buildingWarningSource(foodBuilding);
+
+  const granary = buildings.find((building) => building.defId === BUILDING_GRANARY && building.state === "built");
+  if (granary) return buildingWarningSource(granary);
+
+  const stockpileTile = firstFoodStockpileTile(stockpiles, resourceCatalog) ?? firstStockpileTile(stockpiles);
+  if (stockpileTile) return { tileX: stockpileTile.x, tileY: stockpileTile.y };
+
+  return citizenWarningSource(citizens[0] ?? null);
+}
+
+function buildingWarningSource(building: BuildingSnapshot | null | undefined): WarningSource {
+  return building
+    ? { buildingId: building.id, tileX: building.deliveryTileX, tileY: building.deliveryTileY }
+    : {};
+}
+
+function citizenWarningSource(citizen: CitizenRenderSnapshot | null | undefined): WarningSource {
+  return citizen ? { citizenId: citizen.id, tileX: citizen.tileX, tileY: citizen.tileY } : {};
+}
+
+function firstHomelessCitizen(
+  citizens: readonly CitizenRenderSnapshot[],
+): CitizenRenderSnapshot | null {
+  return citizens.find((citizen) => citizen.homeId === null) ?? citizens[0] ?? null;
+}
+
+function firstFoodStockpileTile(
+  stockpiles: readonly StockpileZoneSnapshot[],
+  resourceCatalog: ReturnType<typeof createResourceCatalog>,
+): { readonly x: number; readonly y: number } | null {
+  for (const stockpile of stockpiles) {
+    for (let slotIndex = 0; slotIndex < stockpile.slots.length; slotIndex += 1) {
+      const slot = stockpile.slots[slotIndex];
+      if (!slot?.resourceId || slot.count <= 0 || !resourceCatalog.isEdible(slot.resourceId)) continue;
+      return stockpileSlotTile(stockpile, slotIndex);
+    }
+  }
+  return null;
+}
+
+function firstStockpileTile(
+  stockpiles: readonly StockpileZoneSnapshot[],
+): { readonly x: number; readonly y: number } | null {
+  const stockpile = stockpiles[0];
+  return stockpile ? { x: stockpile.x, y: stockpile.y } : null;
+}
+
+function stockpileSlotTile(
+  stockpile: StockpileZoneSnapshot,
+  slotIndex: number,
+): { readonly x: number; readonly y: number } {
+  return {
+    x: stockpile.x + (slotIndex % stockpile.w),
+    y: stockpile.y + Math.trunc(slotIndex / stockpile.w),
+  };
+}
+
 function runtimeSnapshot(
   resourceNodes: readonly ResourceNodeSnapshot[],
   looseItems: readonly LooseItemSnapshot[],
@@ -710,6 +976,7 @@ function runtimeSnapshot(
   reservations: ReservationLedger,
   tick: number,
   coldWarningEmitted: boolean,
+  notifications: NotificationCenter,
 ): SnapshotRuntimeState {
   const citizenIds = citizenRegistry.ids();
   return {
@@ -737,8 +1004,8 @@ function runtimeSnapshot(
       .map((citizenId) => {
         const identity = citizenRegistry.getEntity(citizenId)?.getComponent(Identity);
         return identity
-          ? { citizenId, name: identity.name, ageYears: identity.ageYears }
-          : { citizenId, name: "Citizen " + citizenId, ageYears: 2 };
+          ? { citizenId, name: identity.name, ageYears: identity.ageYears, lifeStage: identity.lifeStage }
+          : { citizenId, name: "Citizen " + citizenId, ageYears: 2, lifeStage: "child" };
       })
       .sort((left, right) => left.citizenId - right.citizenId),
     citizenCarry: citizenIds
@@ -767,6 +1034,8 @@ function runtimeSnapshot(
       .sort((left, right) => left.citizenId - right.citizenId),
     jobs: jobs.map((job) => ({ ...job })),
     reservations: reservations.all(),
+    notifications: notifications.all().map((notification) => ({ ...notification })),
+    notificationSnoozes: notifications.snoozes().map((snooze) => ({ ...snooze })),
   };
 }
 
@@ -794,4 +1063,8 @@ function cancelConstructionJobs(
     jobs.fail(job.id);
     reservations.releaseOwner(job.id);
   }
+}
+
+function manhattan(leftX: number, leftY: number, rightX: number, rightY: number): number {
+  return Math.abs(leftX - rightX) + Math.abs(leftY - rightY);
 }

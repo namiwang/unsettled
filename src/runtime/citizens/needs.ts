@@ -81,9 +81,12 @@ export class NeedsSystem extends EntitySystem {
     for (const entity of sorted) {
       const identity = entity.getComponent(Identity);
       const needs = entity.getComponent(Needs);
-      if (!identity || !needs) continue;
+      if (!identity || !needs || identity.lifeStage === "dead") continue;
       if (shouldUpdateCold) this.updateCold(entity, needs, nextTick);
-      if (!shouldUpdateHunger) continue;
+      if (!shouldUpdateHunger) {
+        this.killIfTerminal(identity, needs, nextTick);
+        continue;
+      }
       const previous = needs.hunger;
       needs.addHunger(1);
       if (previous < HUNGRY_THRESHOLD && needs.hunger >= HUNGRY_THRESHOLD) {
@@ -102,6 +105,7 @@ export class NeedsSystem extends EntitySystem {
           message: "citizen #" + identity.citizenId + " is starving",
         });
       }
+      this.killIfTerminal(identity, needs, nextTick);
     }
   }
 
@@ -109,11 +113,38 @@ export class NeedsSystem extends EntitySystem {
     const position = entity.getComponent(Position);
     const home = entity.getComponent(Home);
     if (!position || !home) return;
-    if (this.isIndoors(position, home)) {
+    const temperatureC = this.getTemperatureC(tick);
+    const hasHeatedHome = home.homeId !== null && this.buildings.homeHasHeat(home.homeId);
+    if (temperatureC < 0 && hasHeatedHome) {
       needs.recoverCold(2);
       return;
     }
-    if (this.getTemperatureC(tick) < 0) needs.addCold(1);
+    if (this.isIndoors(position, home)) {
+      if (temperatureC >= 0 || home.homeId === null || this.buildings.homeHasHeat(home.homeId)) {
+        needs.recoverCold(2);
+      } else {
+        needs.addCold(2);
+      }
+      return;
+    }
+    if (temperatureC < 0) needs.addCold(1);
+  }
+
+  private killIfTerminal(identity: Identity, needs: Needs, tick: number): void {
+    if (identity.lifeStage === "dead") return;
+    if (needs.hunger < HUNGER_MAX && needs.cold < COLD_MAX) return;
+    identity.lifeStage = "dead";
+    this.notifications.emit({
+      kind: "citizen-died",
+      eventKind: "citizen-died",
+      severity: "red",
+      citizenId: identity.citizenId,
+      tick,
+      message:
+        needs.hunger >= HUNGER_MAX
+          ? "citizen #" + identity.citizenId + " died of starvation"
+          : "citizen #" + identity.citizenId + " froze to death",
+    });
   }
 
   private isIndoors(position: Position, home: Home): boolean {

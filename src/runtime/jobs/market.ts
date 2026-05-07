@@ -1,7 +1,8 @@
 import type { Entity } from "@esengine/ecs-framework";
 import { EntitySystem, Matcher } from "@esengine/ecs-framework";
 
-import { type BuildingRegistry, stockpileSlotHasResource } from "../buildings";
+import { type BuildingRegistry, type BuildingSnapshot, stockpileSlotHasResource } from "../buildings";
+import { calendarFromTick } from "../calendar";
 import { Carry, Home } from "../citizens/components";
 import { isNightTick } from "../citizens/home";
 import { Identity } from "../citizens/identity";
@@ -10,21 +11,26 @@ import { HUNGRY_THRESHOLD, Needs } from "../citizens/needs";
 import { Position } from "../citizens/position";
 import type { LooseItemRegistry } from "../items";
 import type { ResourceCatalog } from "../resources";
-import { RESOURCE_BERRY, RESOURCE_LOG } from "../resources";
+import { RESOURCE_BERRY, RESOURCE_FIREWOOD, RESOURCE_FISH, RESOURCE_GRAIN, RESOURCE_LOG } from "../resources";
+import { BUILDING_CROP_FIELD, BUILDING_FISHER, BUILDING_FORAGER, BUILDING_FORESTER, BUILDING_WOODCUTTER } from "../survival";
 import type { CostGrid, ResourceNodeRegistry } from "../world";
 import { nearestResourceNode } from "../world";
 import type { StockpileRegistry } from "../zones";
 import { enqueueChopJob, enqueueGatherJob } from "./commands";
 import type { JobQueue } from "./queue";
 import {
+  buildingFuelReservationKey,
+  buildingInventoryReservationKey,
   buildingLaborSlotReservationKey,
   buildingMaterialReservationKey,
+  buildingWorkSlotReservationKey,
   createReservationLedger,
   looseItemReservationKey,
   nodeReservationKey,
   type ReservationLedger,
   slotReservationKey,
 } from "./reservations";
+import { findAdjacentWorkTile } from "./targets";
 import type { JobSnapshot } from "./types";
 import { Work } from "./work";
 
@@ -43,6 +49,9 @@ export interface JobMarketSystemOptions {
 
 const BUILD_HAUL_PRIORITY = 80;
 const LABOR_PRIORITY = 70;
+const SURVIVAL_HAUL_PRIORITY = 68;
+const SURVIVAL_WORK_PRIORITY = 58;
+const HOME_FUEL_PRIORITY = 95;
 const MAX_LABOR_SLOTS = 2;
 
 export class JobMarketSystem extends EntitySystem {
@@ -77,6 +86,7 @@ export class JobMarketSystem extends EntitySystem {
     this.emitHaulJobs();
     this.emitBuildHaulJobs();
     this.emitLaborJobs();
+    this.emitSurvivalJobs(sortedEntities);
     this.emitEatJobs(sortedEntities);
     if (this.enableAutonomousStarterJobs) this.emitStarterJobs(sortedEntities);
     this.assignJobs(sortedEntities);
@@ -164,13 +174,341 @@ export class JobMarketSystem extends EntitySystem {
     }
   }
 
+
+  private emitSurvivalJobs(entities: readonly Entity[]): void {
+    if (!this.buildings) return;
+    this.emitHomeFuelJobs();
+    this.emitBuildingOutputJobs();
+    this.emitWoodcutterInputJobs();
+    this.emitForagerJobs(entities);
+    this.emitWorkplaceJobs();
+  }
+
+  private emitHomeFuelJobs(): void {
+    if (!this.buildings) return;
+    const temperatureC = calendarFromTick(this.getTick()).season === "Winter" ? 0 : 8;
+    if (temperatureC > 4) return;
+    const home = this.buildings.findHomeNeedingFuel();
+    if (!home) return;
+    if (this.jobs.hasActive((job) => job.kind === "buildingHaul" && job.mode === "fuel" && job.toBuildingId === home.buildingId)) return;
+    const source = this.findStockpileResource(RESOURCE_FIREWOOD, { x: home.tileX, y: home.tileY });
+    if (!source) return;
+    this.jobs.enqueue({
+      kind: "buildingHaul",
+      mode: "fuel",
+      priority: HOME_FUEL_PRIORITY,
+      createdTick: this.getTick(),
+      resourceId: RESOURCE_FIREWOOD,
+      amount: 1,
+      fromEndpoint: "stockpile",
+      fromZoneId: source.zoneId,
+      fromSlotIndex: source.slotIndex,
+      fromBuildingId: null,
+      fromTileX: source.tileX,
+      fromTileY: source.tileY,
+      toEndpoint: "homeFuel",
+      toZoneId: null,
+      toSlotIndex: null,
+      toBuildingId: home.buildingId,
+      toTileX: home.tileX,
+      toTileY: home.tileY,
+    });
+  }
+
+  private emitBuildingOutputJobs(): void {
+    if (!this.buildings) return;
+    for (const building of this.buildings.all()) {
+      if (building.state !== "built" || building.defId === "building.granary") continue;
+      for (const line of building.internalInventory) {
+        if (line.count <= 0) continue;
+        if (this.jobs.hasActive((job) => job.kind === "buildingHaul" && job.mode === "output" && job.fromBuildingId === building.id && job.resourceId === line.resourceId)) continue;
+        const origin = { x: building.deliveryTileX, y: building.deliveryTileY };
+        const granary = this.resourceCatalog.isEdible(line.resourceId)
+          ? this.buildings.findInternalStorageDestination(line.resourceId, this.resourceCatalog, origin)
+          : null;
+        if (granary && granary.buildingId !== building.id) {
+          this.jobs.enqueue({
+            kind: "buildingHaul",
+            mode: "output",
+            priority: SURVIVAL_HAUL_PRIORITY,
+            createdTick: this.getTick(),
+            resourceId: line.resourceId,
+            amount: 1,
+            fromEndpoint: "building",
+            fromZoneId: null,
+            fromSlotIndex: null,
+            fromBuildingId: building.id,
+            fromTileX: building.deliveryTileX,
+            fromTileY: building.deliveryTileY,
+            toEndpoint: "building",
+            toZoneId: null,
+            toSlotIndex: null,
+            toBuildingId: granary.buildingId,
+            toTileX: granary.tileX,
+            toTileY: granary.tileY,
+          });
+          continue;
+        }
+        const slot = this.stockpiles.findStorageSlot(
+          line.resourceId,
+          this.resourceCatalog,
+          (zoneId, slotIndex) => this.reservations.isReserved(slotReservationKey(zoneId, slotIndex)),
+          origin,
+        );
+        if (!slot) {
+          this.buildings.setStatus(building.id, "storage blocked");
+          continue;
+        }
+        this.jobs.enqueue({
+          kind: "buildingHaul",
+          mode: "output",
+          priority: SURVIVAL_HAUL_PRIORITY,
+          createdTick: this.getTick(),
+          resourceId: line.resourceId,
+          amount: 1,
+          fromEndpoint: "building",
+          fromZoneId: null,
+          fromSlotIndex: null,
+          fromBuildingId: building.id,
+          fromTileX: building.deliveryTileX,
+          fromTileY: building.deliveryTileY,
+          toEndpoint: "stockpile",
+          toZoneId: slot.zoneId,
+          toSlotIndex: slot.slotIndex,
+          toBuildingId: null,
+          toTileX: slot.tileX,
+          toTileY: slot.tileY,
+        });
+      }
+    }
+  }
+
+  private emitWoodcutterInputJobs(): void {
+    if (!this.buildings) return;
+    for (const building of this.buildings.all()) {
+      if (building.defId !== BUILDING_WOODCUTTER || building.state !== "built" || building.assignedWorkers <= 0) continue;
+      if (building.internalInventory.some((line) => line.resourceId === RESOURCE_LOG && line.count > 0)) continue;
+      if (this.jobs.hasActive((job) => job.kind === "buildingHaul" && job.mode === "input" && job.toBuildingId === building.id && job.resourceId === RESOURCE_LOG)) continue;
+      const source = this.findStockpileResource(RESOURCE_LOG, { x: building.deliveryTileX, y: building.deliveryTileY });
+      if (!source) {
+        this.buildings.setStatus(building.id, "missing logs");
+        continue;
+      }
+      this.jobs.enqueue({
+        kind: "buildingHaul",
+        mode: "input",
+        priority: SURVIVAL_HAUL_PRIORITY,
+        createdTick: this.getTick(),
+        resourceId: RESOURCE_LOG,
+        amount: 1,
+        fromEndpoint: "stockpile",
+        fromZoneId: source.zoneId,
+        fromSlotIndex: source.slotIndex,
+        fromBuildingId: null,
+        fromTileX: source.tileX,
+        fromTileY: source.tileY,
+        toEndpoint: "building",
+        toZoneId: null,
+        toSlotIndex: null,
+        toBuildingId: building.id,
+        toTileX: building.deliveryTileX,
+        toTileY: building.deliveryTileY,
+      });
+    }
+  }
+
+  private emitForagerJobs(entities: readonly Entity[]): void {
+    if (!this.buildings) return;
+    const season = calendarFromTick(this.getTick()).season;
+    const outputCount = season === "Winter" ? 0 : season === "Autumn" ? 1 : 2;
+    if (outputCount <= 0) return;
+    const origin = firstCitizenPosition(entities);
+    if (!origin) return;
+    for (const building of this.buildings.all()) {
+      if (building.defId !== BUILDING_FORAGER || building.state !== "built" || building.assignedWorkers <= 0) continue;
+      const active = this.activeWorkplaceJobs(building.id);
+      if (active >= building.assignedWorkers) continue;
+      const bush = nearestResourceNode(
+        this.nodes
+          .byKind("berryBush")
+          .filter((node) => !this.reservations.isReserved(nodeReservationKey(node.id)) && distance(node.tileX, node.tileY, building.deliveryTileX, building.deliveryTileY) <= building.radius),
+        { x: building.deliveryTileX, y: building.deliveryTileY },
+      );
+      if (!bush) {
+        this.buildings.setStatus(building.id, "no berries in radius");
+        continue;
+      }
+      const workTile = findAdjacentWorkTile(this.costGrid, { x: bush.tileX, y: bush.tileY }, origin);
+      if (!workTile) continue;
+      this.jobs.enqueue({
+        kind: "buildingGather",
+        priority: SURVIVAL_WORK_PRIORITY,
+        createdTick: this.getTick(),
+        buildingId: building.id,
+        nodeId: bush.id,
+        workTileX: workTile.x,
+        workTileY: workTile.y,
+        toTileX: building.deliveryTileX,
+        toTileY: building.deliveryTileY,
+        outputResourceId: RESOURCE_BERRY,
+        outputCount,
+      });
+    }
+  }
+
+  private emitWorkplaceJobs(): void {
+    if (!this.buildings) return;
+    for (const building of this.buildings.all()) {
+      if (building.state !== "built" || building.assignedWorkers <= 0) continue;
+      const active = this.activeWorkplaceJobs(building.id);
+      if (active >= building.assignedWorkers) continue;
+      if (building.defId === BUILDING_WOODCUTTER) this.emitWoodcutterWork(building, active);
+      else if (building.defId === BUILDING_FISHER) this.emitFisherWork(building, active);
+      else if (building.defId === BUILDING_FORESTER) this.emitForesterWork(building, active);
+      else if (building.defId === BUILDING_CROP_FIELD) this.emitCropWork(building, active);
+    }
+  }
+
+  private emitWoodcutterWork(building: BuildingSnapshot, active: number): void {
+    if (!this.buildings) return;
+    if (active >= building.assignedWorkers) return;
+    if (this.buildings.internalCount(building.id, RESOURCE_LOG) <= 0) return;
+    if (!this.buildings.canStoreInternal(building.id, RESOURCE_FIREWOOD, 4, this.resourceCatalog)) return;
+    this.enqueueWorkplaceWork(building, active, "woodcutter", 30, RESOURCE_FIREWOOD, 4);
+  }
+
+  private emitFisherWork(building: BuildingSnapshot, active: number): void {
+    if (!this.buildings) return;
+    const season = calendarFromTick(this.getTick()).season;
+    const outputCount = season === "Winter" ? 1 : 3;
+    if (!this.buildings.canStoreInternal(building.id, RESOURCE_FISH, outputCount, this.resourceCatalog)) return;
+    this.enqueueWorkplaceWork(building, active, "fisher", 60, RESOURCE_FISH, outputCount);
+  }
+
+  private emitForesterWork(building: BuildingSnapshot, active: number): void {
+    const plantTile = this.findForesterPlantTile(building);
+    if (!plantTile) return;
+    this.enqueueWorkplaceWork(building, active, "foresterPlant", 20, null, 0, plantTile);
+  }
+
+  private emitCropWork(building: BuildingSnapshot, active: number): void {
+    if (!this.buildings || building.cropPhase !== "harvestable") return;
+    const tileCount = building.footprintTiles.length;
+    const month = calendarFromTick(this.getTick()).month;
+    const outputCount = Math.max(1, Math.floor(tileCount * 5 * (month >= 9 ? 0.5 : 1)));
+    if (!this.buildings.canStoreInternal(building.id, RESOURCE_GRAIN, outputCount, this.resourceCatalog)) return;
+    this.enqueueWorkplaceWork(building, active, "cropHarvest", 80, RESOURCE_GRAIN, outputCount);
+  }
+
+  private enqueueWorkplaceWork(
+    building: BuildingSnapshot,
+    active: number,
+    recipe: "woodcutter" | "fisher" | "foresterPlant" | "cropHarvest",
+    workTicks: number,
+    outputResourceId: string | null,
+    outputCount: number,
+    plantTile: { readonly x: number; readonly y: number } | null = null,
+  ): void {
+    const workSlot = active;
+    if (this.jobs.hasActive((job) => job.kind === "workplaceWork" && job.buildingId === building.id && job.workSlot === workSlot)) return;
+    this.jobs.enqueue({
+      kind: "workplaceWork",
+      priority: SURVIVAL_WORK_PRIORITY,
+      createdTick: this.getTick(),
+      buildingId: building.id,
+      workSlot,
+      recipe,
+      workTileX: plantTile?.x ?? building.deliveryTileX,
+      workTileY: plantTile?.y ?? building.deliveryTileY,
+      outputResourceId,
+      outputCount,
+      plantTileX: plantTile?.x ?? null,
+      plantTileY: plantTile?.y ?? null,
+      workTicks,
+    });
+  }
+
+  private activeWorkplaceJobs(buildingId: number): number {
+    return this.jobs.active().filter((job) => {
+      if (job.kind === "workplaceWork" || job.kind === "buildingGather") return job.buildingId === buildingId;
+      return false;
+    }).length;
+  }
+
+  private findStockpileResource(
+    resourceId: string,
+    origin: { readonly x: number; readonly y: number },
+  ): { zoneId: number; slotIndex: number; tileX: number; tileY: number; distance: number } | null {
+    let best: { zoneId: number; slotIndex: number; tileX: number; tileY: number; distance: number } | null = null;
+    for (const zone of this.stockpiles.all()) {
+      for (let slotIndex = 0; slotIndex < zone.slots.length; slotIndex++) {
+        const slot = zone.slots[slotIndex];
+        if (!slot || slot.resourceId !== resourceId || slot.count <= 0) continue;
+        if (this.reservations.isReserved(slotReservationKey(zone.id, slotIndex))) continue;
+        const tileX = zone.x + (slotIndex % zone.w);
+        const tileY = zone.y + Math.trunc(slotIndex / zone.w);
+        const slotDistance = Math.abs(tileX - origin.x) + Math.abs(tileY - origin.y);
+        if (!best || slotDistance < best.distance || (slotDistance === best.distance && (zone.id < best.zoneId || (zone.id === best.zoneId && slotIndex < best.slotIndex)))) {
+          best = { zoneId: zone.id, slotIndex, tileX, tileY, distance: slotDistance };
+        }
+      }
+    }
+    return best;
+  }
+
+  private findForesterPlantTile(building: BuildingSnapshot): { x: number; y: number } | null {
+    const candidates: { x: number; y: number; order: number }[] = [];
+    let order = 0;
+    for (let offsetY = -building.radius; offsetY <= building.radius; offsetY++) {
+      for (let offsetX = -building.radius; offsetX <= building.radius; offsetX++) {
+        const tileX = building.deliveryTileX + offsetX;
+        const tileY = building.deliveryTileY + offsetY;
+        if (Math.abs(offsetX) + Math.abs(offsetY) > building.radius) continue;
+        if (!this.costGrid.isWalkable(tileX, tileY)) continue;
+        if (this.nodes.getAtTile(tileX, tileY)) continue;
+        if (this.stockpiles.atTile(tileX, tileY)) continue;
+        if (this.buildings?.getAtTile(tileX, tileY)) continue;
+        candidates.push({ x: tileX, y: tileY, order });
+        order += 1;
+      }
+    }
+    if (candidates.length === 0) return null;
+    const start = (building.id + this.getTick()) % candidates.length;
+    candidates.sort((left, right) => ((left.order - start + candidates.length) % candidates.length) - ((right.order - start + candidates.length) % candidates.length));
+    const chosen = candidates[0];
+    return chosen ? { x: chosen.x, y: chosen.y } : null;
+  }
+
   private emitEatJobs(entities: readonly Entity[]): void {
     for (const entity of entities) {
       const identity = entity.getComponent(Identity);
       const needs = entity.getComponent(Needs);
       const position = entity.getComponent(Position);
-      if (!identity || !needs || !position || needs.hunger < HUNGRY_THRESHOLD) continue;
-      if (this.jobs.hasActive((job) => job.kind === "eat" && job.citizenId === identity.citizenId)) {
+      if (!identity || identity.lifeStage === "dead" || !needs || !position || needs.hunger < HUNGRY_THRESHOLD) continue;
+      if (
+        this.jobs.hasActive(
+          (job) =>
+            (job.kind === "eat" || job.kind === "eatFromBuilding") &&
+            job.citizenId === identity.citizenId,
+        )
+      ) {
+        continue;
+      }
+      const buildingFood = this.buildings?.findEdibleInternalSource(this.resourceCatalog, {
+        x: position.tileX,
+        y: position.tileY,
+      });
+      if (buildingFood) {
+        this.jobs.enqueue({
+          kind: "eatFromBuilding",
+          priority: 101,
+          createdTick: this.getTick(),
+          citizenId: identity.citizenId,
+          buildingId: buildingFood.buildingId,
+          resourceId: buildingFood.resourceId,
+          fromTileX: buildingFood.tileX,
+          fromTileY: buildingFood.tileY,
+        });
         continue;
       }
       const slot = this.stockpiles.findEdibleSlot(
@@ -227,7 +565,7 @@ export class JobMarketSystem extends EntitySystem {
       const carry = entity.getComponent(Carry);
       const home = entity.getComponent(Home);
       const work = entity.getComponent(Work);
-      if (!identity || !movement || !carry || !work) continue;
+      if (!identity || identity.lifeStage === "dead" || !movement || !carry || !work) continue;
       if (work.currentJobId !== null || movement.state !== "idle") continue;
       if (home?.homeId !== null && isNightTick(this.getTick())) continue;
 
@@ -246,8 +584,16 @@ export class JobMarketSystem extends EntitySystem {
   }
 
   private canClaim(job: JobSnapshot, citizenId: number, carry: Carry): boolean {
-    if (job.kind === "eat" && job.citizenId !== citizenId) return false;
-    if ((job.kind === "haul" || job.kind === "eat" || job.kind === "buildHaul") && !carry.isEmpty()) return false;
+    if ((job.kind === "eat" || job.kind === "eatFromBuilding") && job.citizenId !== citizenId) return false;
+    if (
+      (job.kind === "haul" ||
+        job.kind === "eat" ||
+        job.kind === "eatFromBuilding" ||
+        job.kind === "buildHaul" ||
+        job.kind === "buildingHaul") &&
+      !carry.isEmpty()
+    )
+      return false;
     if (job.kind === "chop" || job.kind === "gather") return this.nodes.get(job.nodeId) !== null;
     if (job.kind === "haul") return this.looseItems.get(job.looseItemId) !== null;
     if (job.kind === "buildHaul") {
@@ -257,6 +603,25 @@ export class JobMarketSystem extends EntitySystem {
       );
     }
     if (job.kind === "labor") return Boolean(this.buildings?.canLabor(job.buildingId));
+    if (job.kind === "buildingHaul") {
+      if (!this.buildings) return false;
+      if (job.fromEndpoint === "stockpile") {
+        if (job.fromZoneId === null || job.fromSlotIndex === null) return false;
+        if (!stockpileSlotHasResource(this.stockpiles, job.fromZoneId, job.fromSlotIndex, job.resourceId)) return false;
+      } else if (job.fromBuildingId === null || this.buildings.internalCount(job.fromBuildingId, job.resourceId) <= 0) {
+        return false;
+      }
+      if (job.toEndpoint === "stockpile") {
+        return job.toZoneId !== null && job.toSlotIndex !== null;
+      }
+      if (job.toEndpoint === "homeFuel") return job.toBuildingId !== null;
+      return job.toBuildingId !== null && this.buildings.canStoreInternal(job.toBuildingId, job.resourceId, job.amount, this.resourceCatalog);
+    }
+    if (job.kind === "workplaceWork") return Boolean(this.buildings?.get(job.buildingId));
+    if (job.kind === "buildingGather") return Boolean(this.buildings?.get(job.buildingId) && this.nodes.get(job.nodeId));
+    if (job.kind === "eatFromBuilding") {
+      return Boolean(this.buildings?.internalCount(job.buildingId, job.resourceId));
+    }
     if (job.kind === "eat") {
       const slot = this.stockpiles.peekSlot(job.zoneId, job.slotIndex);
       return Boolean(slot?.resourceId && slot.count > 0 && this.resourceCatalog.isEdible(slot.resourceId));
@@ -277,11 +642,32 @@ export class JobMarketSystem extends EntitySystem {
     else if (job.kind === "haul") {
       ok = reserve(looseItemReservationKey(job.looseItemId)) && reserve(slotReservationKey(job.zoneId, job.slotIndex));
     } else if (job.kind === "buildHaul") {
-      ok =
-        reserve(buildingMaterialReservationKey(job.buildingId, job.reservationId)) &&
-        reserve(slotReservationKey(job.zoneId, job.slotIndex));
+      ok = reserve(buildingMaterialReservationKey(job.buildingId, job.reservationId));
     } else if (job.kind === "labor") {
       ok = reserve(buildingLaborSlotReservationKey(job.buildingId, job.laborSlot));
+    } else if (job.kind === "buildingHaul") {
+      ok = true;
+      if (job.fromEndpoint === "stockpile" && job.fromZoneId !== null && job.fromSlotIndex !== null) {
+        ok = ok && reserve(slotReservationKey(job.fromZoneId, job.fromSlotIndex));
+      }
+      if (job.fromEndpoint === "building" && job.fromBuildingId !== null) {
+        ok = ok && reserve(buildingInventoryReservationKey(job.fromBuildingId, job.resourceId));
+      }
+      if (job.toEndpoint === "stockpile" && job.toZoneId !== null && job.toSlotIndex !== null) {
+        ok = ok && reserve(slotReservationKey(job.toZoneId, job.toSlotIndex));
+      }
+      if (job.toEndpoint === "building" && job.toBuildingId !== null) {
+        ok = ok && reserve(buildingInventoryReservationKey(job.toBuildingId, job.resourceId));
+      }
+      if (job.toEndpoint === "homeFuel" && job.toBuildingId !== null) {
+        ok = ok && reserve(buildingFuelReservationKey(job.toBuildingId));
+      }
+    } else if (job.kind === "workplaceWork") {
+      ok = reserve(buildingWorkSlotReservationKey(job.buildingId, job.workSlot));
+    } else if (job.kind === "buildingGather") {
+      ok = reserve(nodeReservationKey(job.nodeId)) && reserve(buildingInventoryReservationKey(job.buildingId, job.outputResourceId));
+    } else if (job.kind === "eatFromBuilding") {
+      ok = reserve(buildingInventoryReservationKey(job.buildingId, job.resourceId));
     } else {
       ok = reserve(slotReservationKey(job.zoneId, job.slotIndex));
     }
@@ -306,7 +692,13 @@ function initialStage(job: JobSnapshot): Work["stage"] {
     case "buildHaul":
       return "toSource";
     case "eat":
+    case "eatFromBuilding":
       return "toFood";
+    case "buildingHaul":
+      return "toSource";
+    case "buildingGather":
+      return "toNode";
+    case "workplaceWork":
     case "labor":
       return "toDest";
   }
@@ -324,4 +716,8 @@ function firstCitizenPosition(entities: readonly Entity[]): { x: number; y: numb
   const entity = entities[0];
   const position = entity?.getComponent(Position);
   return position ? { x: position.tileX, y: position.tileY } : null;
+}
+
+function distance(leftX: number, leftY: number, rightX: number, rightY: number): number {
+  return Math.abs(leftX - rightX) + Math.abs(leftY - rightY);
 }
