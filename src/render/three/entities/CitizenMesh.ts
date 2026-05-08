@@ -10,6 +10,7 @@ import {
 import type { InterpolatedPositionBuffer } from "../../../runtime/sim";
 import type { RenderSnapshotView } from "../../snapshot-decoder";
 import type { RendererFrameInput } from "../../types";
+import { DEFAULT_SEASON_MOOD, type SeasonMood, tintHexColorForMood } from "../lighting/season-mood";
 import { setThreePickEntries, type ThreeEntityPickEntry } from "./pickable";
 
 export const CITIZEN_MESH_CAPACITY = 500;
@@ -89,7 +90,11 @@ export class CitizenMesh {
     setThreePickEntries(mesh, this.pickEntries);
   }
 
-  update(snapshot: RenderSnapshotView, input: RendererFrameInput | null): void {
+  update(
+    snapshot: RenderSnapshotView,
+    input: RendererFrameInput | null,
+    mood: SeasonMood = DEFAULT_SEASON_MOOD,
+  ): void {
     const citizens = snapshot.citizens as readonly RenderCitizen[];
     const alpha = input?.runtime?.paused() ? 1 : (input?.tickAlpha ?? 1);
     const workerPositions = input?.runtime?.getInterpolatedPositions?.(alpha) ?? null;
@@ -116,7 +121,7 @@ export class CitizenMesh {
       this.dummy.rotation.set(0, citizenFacingRadians(citizen), 0);
       this.dummy.updateMatrix();
       this.mesh.setMatrixAt(count, this.dummy.matrix);
-      this.color.set(citizenColorHex(citizen));
+      this.color.set(tintHexColorForMood(citizenColorHex(citizen), mood, "citizen"));
       this.mesh.setColorAt(count, this.color);
       this.pickEntries[count] = {
         kind: "citizen",
@@ -170,13 +175,17 @@ export function citizenTilePosition(
   };
 }
 
-export function citizenColorHex(citizen: Pick<RenderCitizen, "lifeStage" | "professionId">): string {
+export function citizenColorHex(
+  citizen: Pick<RenderCitizen, "lifeStage" | "professionId">,
+): string {
   if (citizen.lifeStage === "child") return CITIZEN_CHILD;
   if (citizen.lifeStage === "elder") return CITIZEN_ELDER;
   if (citizen.lifeStage === "dead") return CITIZEN_DEAD;
   const professionId = citizen.professionId ?? DEFAULT_PROFESSION;
   if (professionId === DEFAULT_PROFESSION) return CITIZEN_ADULT;
-  return PROFESSION_PALETTE[professionHash(professionId) % PROFESSION_PALETTE.length] ?? CITIZEN_ADULT;
+  return (
+    PROFESSION_PALETTE[professionHash(professionId) % PROFESSION_PALETTE.length] ?? CITIZEN_ADULT
+  );
 }
 
 function citizenHeight(citizen: RenderCitizen): number {

@@ -3,6 +3,7 @@ import type { PlacementGhost } from "../ui/placement";
 import type { Camera, WorldPixelBounds } from "./camera";
 import { DEFAULT_MAP_TILES, RENDER_DPR_CAP, TILE_SIZE } from "./constants";
 import type { HoverTile, PickedTile } from "./picking";
+import type { ShadowQuality } from "./three/lighting/shadows";
 
 export interface RenderSurface {
   width: number;
@@ -24,6 +25,7 @@ export interface RendererFrameInput {
   tickAlpha: number;
   pathOverlayHeld: boolean;
   placementGhost: PlacementGhost | null;
+  shadowQuality?: ShadowQuality;
 }
 
 export function effectiveDpr(rawDpr: number): number {

@@ -4,6 +4,7 @@ import type { RenderSnapshotView } from "../../../src/render/snapshot-decoder";
 import { BuildingMeshes } from "../../../src/render/three/entities/BuildingMeshes";
 import { CitizenMesh, type RenderCitizen } from "../../../src/render/three/entities/CitizenMesh";
 import { ResourceMeshes } from "../../../src/render/three/entities/ResourceMeshes";
+import { BlobShadowLayer } from "../../../src/render/three/lighting/shadows";
 import type { BuildingSnapshot } from "../../../src/runtime/sim";
 import type { ResourceNodeSnapshot } from "../../../src/runtime/world";
 
@@ -33,17 +34,24 @@ describe("three entity frame-budget proxy", () => {
     const citizens = new CitizenMesh();
     const buildings = new BuildingMeshes();
     const resources = new ResourceMeshes();
+    const shadows = new BlobShadowLayer();
     try {
       const snapshot = stressSnapshot();
       citizens.update(snapshot, null);
       buildings.update(snapshot);
       resources.update(snapshot);
+      shadows.update(snapshot, null, "blob");
 
       const citizenDebug = citizens.getDebugInfo();
       const buildingDebug = buildings.getDebugInfo();
       const resourceDebug = resources.getDebugInfo();
+      const shadowDebug = shadows.getDebugInfo();
       const drawCalls =
-        1 + citizenDebug.drawCalls + buildingDebug.drawCalls + resourceDebug.drawCalls;
+        1 +
+        citizenDebug.drawCalls +
+        buildingDebug.drawCalls +
+        resourceDebug.drawCalls +
+        shadowDebug.drawCalls;
       const citizenMs = estimateCitizenPassMs(citizenDebug.visibleCount, citizenDebug.drawCalls);
       const buildingMs = estimateBuildingPassMs(
         buildingDebug.buildingCount,
@@ -53,19 +61,26 @@ describe("three entity frame-budget proxy", () => {
         resourceDebug.resourceNodes + resourceDebug.looseItems + resourceDebug.stockpileBoxes,
         resourceDebug.drawCalls,
       );
-      const frameMs = 1.5 + citizenMs + buildingMs + resourceMs;
+      const shadowMs = estimateBlobShadowPassMs(
+        shadowDebug.citizenShadows + shadowDebug.buildingShadows,
+        shadowDebug.drawCalls,
+      );
+      const frameMs = 1.5 + citizenMs + buildingMs + resourceMs + shadowMs;
 
       expect(citizenDebug.visibleCount).toBe(500);
       expect(buildingDebug.buildingCount).toBe(200);
       expect(resourceDebug.resourceNodes).toBe(300);
-      expect(drawCalls).toBeLessThan(50);
+      expect(shadowDebug.citizenShadows + shadowDebug.buildingShadows).toBe(700);
+      expect(drawCalls).toBeLessThan(52);
       expect(citizenMs).toBeLessThan(3);
       expect(buildingMs).toBeLessThan(4);
-      expect(frameMs).toBeLessThan(14);
+      expect(shadowMs).toBeLessThan(2);
+      expect(frameMs).toBeLessThan(16);
     } finally {
       citizens.dispose();
       buildings.dispose();
       resources.dispose();
+      shadows.dispose();
     }
   });
 });
@@ -80,6 +95,10 @@ function estimateBuildingPassMs(instances: number, drawCalls: number): number {
 
 function estimateResourcePassMs(instances: number, drawCalls: number): number {
   return instances * 0.004 + drawCalls * 0.05;
+}
+
+function estimateBlobShadowPassMs(instances: number, drawCalls: number): number {
+  return instances * 0.002 + drawCalls * 0.04;
 }
 
 function stressSnapshot(): RenderSnapshotView {

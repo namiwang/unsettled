@@ -15,6 +15,12 @@ import type { LooseItemSnapshot } from "../../../runtime/items";
 import type { ResourceNodeSnapshot } from "../../../runtime/world";
 import type { StockpileZoneSnapshot } from "../../../runtime/zones";
 import type { RenderSnapshotView } from "../../snapshot-decoder";
+import {
+  DEFAULT_SEASON_MOOD,
+  type SeasonMood,
+  type SeasonMoodTarget,
+  tintHexColorForMood,
+} from "../lighting/season-mood";
 import { setThreePickEntries, type ThreeEntityPickEntry } from "./pickable";
 
 export const RESOURCE_MESH_CAPACITY = 1_200;
@@ -30,8 +36,13 @@ export interface ResourceMeshDebugInfo {
 }
 
 interface MeshBucket {
-  readonly mesh: InstancedMesh;
+  readonly mesh: InstancedMesh<
+    BoxGeometry | ConeGeometry | CylinderGeometry | SphereGeometry,
+    MeshLambertMaterial
+  >;
   readonly pickEntries: ThreeEntityPickEntry[];
+  readonly baseColor: string;
+  readonly moodTarget: SeasonMoodTarget;
   count: number;
 }
 
@@ -67,48 +78,56 @@ export class ResourceMeshes {
     "resource-tree-trunks",
     new CylinderGeometry(0.055, 0.075, 0.36, 6),
     "#704a2f",
+    "tree",
     RESOURCE_MESH_CAPACITY,
   );
   private readonly treeCrowns = createBucket(
     "resource-tree-crowns",
     new ConeGeometry(0.28, 0.62, 7),
     "#2f5d3a",
+    "tree",
     RESOURCE_MESH_CAPACITY,
   );
   private readonly berryBushes = createBucket(
     "resource-berry-bushes",
     new SphereGeometry(0.24, 7, 5),
     "#67a65d",
+    "tree",
     RESOURCE_MESH_CAPACITY,
   );
   private readonly saplings = createBucket(
     "resource-saplings",
     new ConeGeometry(0.15, 0.36, 5),
     "#9ecf73",
+    "tree",
     RESOURCE_MESH_CAPACITY,
   );
   private readonly herbs = createBucket(
     "resource-herbs",
     new ConeGeometry(0.12, 0.24, 5),
     "#65b78a",
+    "tree",
     RESOURCE_MESH_CAPACITY,
   );
   private readonly looseItems = createBucket(
     "resource-loose-items",
     new BoxGeometry(0.3, 0.18, 0.3),
     "#9b6a3f",
+    "resource",
     RESOURCE_MESH_CAPACITY,
   );
   private readonly stockpileBases = createBucket(
     "resource-stockpile-bases",
     new BoxGeometry(1, 0.04, 1),
     "#c9a96e",
+    "resource",
     RESOURCE_MESH_CAPACITY,
   );
   private readonly stockpileBoxes = createBucket(
     "resource-stockpile-boxes",
     new BoxGeometry(0.26, 0.18, 0.26),
     "#b48654",
+    "resource",
     STOCKPILE_BOX_CAPACITY,
   );
 
@@ -131,16 +150,19 @@ export class ResourceMeshes {
     skippedOverCapacity: 0,
     drawCalls: 0,
   };
+  private currentMood: SeasonMood = DEFAULT_SEASON_MOOD;
 
   constructor() {
     this.object.name = "resources";
     for (const bucket of this.buckets) this.object.add(bucket.mesh);
   }
 
-  update(snapshot: RenderSnapshotView): void {
+  update(snapshot: RenderSnapshotView, mood: SeasonMood = DEFAULT_SEASON_MOOD): void {
+    this.currentMood = mood;
     for (const bucket of this.buckets) {
       bucket.count = 0;
       bucket.pickEntries.length = 0;
+      setBucketMaterialMood(bucket, mood);
     }
 
     let skippedOverCapacity = 0;
@@ -299,7 +321,8 @@ export class ResourceMeshes {
       const tileY = stockpile.y + Math.trunc(slotIndex / stockpile.w);
       const boxCount = stockpileVisualBoxCount(slot.count);
       for (let boxIndex = 0; boxIndex < boxCount; boxIndex += 1) {
-        const offset = STOCKPILE_OFFSETS[boxIndex % STOCKPILE_OFFSETS.length] ?? STOCKPILE_OFFSETS[0];
+        const offset =
+          STOCKPILE_OFFSETS[boxIndex % STOCKPILE_OFFSETS.length] ?? STOCKPILE_OFFSETS[0];
         const level = Math.trunc(boxIndex / STOCKPILE_OFFSETS.length);
         const entry: ThreeEntityPickEntry = {
           kind: "stockpile",
@@ -341,7 +364,7 @@ export class ResourceMeshes {
     this.dummy.updateMatrix();
     bucket.mesh.setMatrixAt(index, this.dummy.matrix);
     if (transform.color) {
-      this.color.set(transform.color);
+      this.color.set(tintHexColorForMood(transform.color, this.currentMood, "resource"));
       bucket.mesh.setColorAt(index, this.color);
     }
     bucket.pickEntries[index] = entry;
@@ -363,6 +386,7 @@ function createBucket(
   name: string,
   geometry: BoxGeometry | ConeGeometry | CylinderGeometry | SphereGeometry,
   color: string,
+  moodTarget: SeasonMoodTarget,
   capacity: number,
 ): MeshBucket {
   geometry.name = name + "-geometry";
@@ -375,5 +399,9 @@ function createBucket(
   mesh.instanceMatrix.setUsage(DynamicDrawUsage);
   const pickEntries: ThreeEntityPickEntry[] = [];
   setThreePickEntries(mesh, pickEntries);
-  return { mesh, pickEntries, count: 0 };
+  return { mesh, pickEntries, baseColor: color, moodTarget, count: 0 };
+}
+
+function setBucketMaterialMood(bucket: MeshBucket, mood: SeasonMood): void {
+  bucket.mesh.material.color.set(tintHexColorForMood(bucket.baseColor, mood, bucket.moodTarget));
 }

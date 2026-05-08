@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { BootResult } from "../../src/engine/content/loader";
 import type { PickedTile } from "../../src/render/picking";
 import type { RenderStatsSnapshot } from "../../src/render/stats";
+import type { ShadowQuality } from "../../src/render/three/lighting/shadows";
 import type { SimRuntime, SimRuntimeStats } from "../../src/runtime/sim";
 
 const mountedRoots: Array<{ unmount(): void }> = [];
@@ -21,6 +22,8 @@ async function mountPanel(props: {
   pickedTile?: PickedTile | null;
   useThree?: boolean;
   onUseThreeChange?: (useThree: boolean) => void;
+  shadowQuality?: ShadowQuality;
+  onShadowQualityChange?: (quality: ShadowQuality) => void;
 }) {
   const { createRoot } = await import("react-dom/client");
   const { flushSync } = await import("react-dom");
@@ -42,6 +45,10 @@ async function mountPanel(props: {
         pickedTile: props.pickedTile ?? null,
         useThree: props.useThree ?? false,
         ...(props.onUseThreeChange ? { onUseThreeChange: props.onUseThreeChange } : {}),
+        ...(props.shadowQuality ? { shadowQuality: props.shadowQuality } : {}),
+        ...(props.onShadowQualityChange
+          ? { onShadowQualityChange: props.onShadowQualityChange }
+          : {}),
       }),
     );
   });
@@ -216,13 +223,37 @@ describe("DevPanel", () => {
       onUseThreeChange,
     });
 
-    expect(container.querySelector('[data-testid="dev-panel-renderer"]')?.textContent).toBe("three");
+    expect(container.querySelector('[data-testid="dev-panel-renderer"]')?.textContent).toBe(
+      "three",
+    );
     const toggle = container.querySelector(
       '[data-testid="dev-panel-use-three"]',
     ) as HTMLButtonElement;
     expect(toggle.getAttribute("aria-pressed")).toBe("true");
     toggle.click();
     expect(onUseThreeChange).toHaveBeenCalledWith(false);
+    expect(runtime.pause).not.toHaveBeenCalled();
+  });
+
+  it("shows and toggles the three shadow quality flag without touching sim state", async () => {
+    const runtime = fakeRuntime({ tick: 0, tps: 4, speed: 1, paused: false });
+    const onShadowQualityChange = vi.fn();
+    const container = await mountPanel({
+      status: "ready",
+      boot: null,
+      runtime,
+      useThree: true,
+      shadowQuality: "blob",
+      onShadowQualityChange,
+    });
+
+    expect(container.querySelector('[data-testid="dev-panel-shadows"]')?.textContent).toBe("blob");
+    const maps = container.querySelector(
+      '[data-testid="dev-panel-shadows-maps"]',
+    ) as HTMLButtonElement;
+    expect(maps.getAttribute("aria-pressed")).toBe("false");
+    maps.click();
+    expect(onShadowQualityChange).toHaveBeenCalledWith("maps");
     expect(runtime.pause).not.toHaveBeenCalled();
   });
 });

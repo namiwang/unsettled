@@ -7,6 +7,12 @@ import type { PickedTile } from "../../render/picking";
 import { RENDERER_DEFAULT } from "../../render/Renderer";
 import { type MapFocusTarget, RenderRoot } from "../../render/RenderRoot";
 import type { RenderStatsSnapshot } from "../../render/stats";
+import {
+  DEFAULT_SHADOW_QUALITY,
+  readStoredShadowQuality,
+  type ShadowQuality,
+  writeStoredShadowQuality,
+} from "../../render/three/lighting/shadows";
 import { createSimRuntime, type SimRuntime } from "../../runtime/sim";
 import { BuildMenu } from "../BuildMenu";
 import { CalendarReadout } from "../CalendarReadout";
@@ -40,6 +46,9 @@ export function App() {
   const [runtime, setRuntime] = useState<SimRuntime | null>(null);
   const [useWorker, setUseWorker] = useState(true);
   const [useThree, setUseThree] = useState(RENDERER_DEFAULT === "three");
+  const [shadowQuality, setShadowQuality] = useState<ShadowQuality>(() =>
+    import.meta.env.DEV ? readStoredShadowQuality(window.localStorage) : DEFAULT_SHADOW_QUALITY,
+  );
   const [renderStats, setRenderStats] = useState<RenderStatsSnapshot | null>(null);
   const [pickedTile, setPickedTile] = useState<PickedTile | null>(null);
   const [mapFocusTarget, setMapFocusTarget] = useState<MapFocusTarget | null>(null);
@@ -107,6 +116,11 @@ export function App() {
     if (!import.meta.env.DEV) return;
     writeStoredOverlayMask(window.localStorage, overlayMask);
   }, [overlayMask]);
+
+  useEffect(() => {
+    if (!import.meta.env.DEV) return;
+    writeStoredShadowQuality(window.localStorage, shadowQuality);
+  }, [shadowQuality]);
 
   const handleRenderStats = useCallback((stats: RenderStatsSnapshot) => {
     setRenderStats(stats);
@@ -186,6 +200,7 @@ export function App() {
         onBuildingSelectionChange={setSelectedBuildingId}
         buildingDefinitions={buildingDefinitions}
         placement={placement}
+        shadowQuality={shadowQuality}
         onPlacementChange={setPlacement}
         onBuildMenuOpen={handleBuildMenuOpen}
       />
@@ -257,6 +272,8 @@ export function App() {
           onUseWorkerChange={setUseWorker}
           useThree={useThree}
           onUseThreeChange={setUseThree}
+          shadowQuality={shadowQuality}
+          onShadowQualityChange={setShadowQuality}
         />
       )}
     </div>

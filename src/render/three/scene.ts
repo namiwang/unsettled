@@ -1,11 +1,6 @@
-import {
-  AmbientLight,
-  Color,
-  PerspectiveCamera,
-  Scene,
-  SRGBColorSpace,
-  WebGLRenderer,
-} from "three";
+import { Color, PerspectiveCamera, Scene, SRGBColorSpace, WebGLRenderer } from "three";
+
+import { createSunLightingRig, type SunLightingRig } from "./lighting/sun";
 
 export const THREE_BACKGROUND = "#121821";
 export const THREE_CAMERA_FOV = 50;
@@ -14,7 +9,7 @@ export interface ThreeSceneGraph {
   readonly renderer: WebGLRenderer;
   readonly scene: Scene;
   readonly camera: PerspectiveCamera;
-  readonly ambientLight: AmbientLight;
+  readonly lighting: SunLightingRig;
 }
 
 export function createThreeScene(canvas: HTMLCanvasElement): ThreeSceneGraph {
@@ -33,8 +28,7 @@ export function createThreeScene(canvas: HTMLCanvasElement): ThreeSceneGraph {
   const camera = new PerspectiveCamera(THREE_CAMERA_FOV, 1, 0.1, 4096);
   camera.up.set(0, 0, -1);
 
-  const ambientLight = new AmbientLight(0xffffff, 0.85);
-  scene.add(ambientLight);
+  const lighting = createSunLightingRig(scene);
 
-  return { renderer, scene, camera, ambientLight };
+  return { renderer, scene, camera, lighting };
 }

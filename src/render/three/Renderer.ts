@@ -1,4 +1,10 @@
-import { type BufferGeometry, Mesh, type MeshLambertMaterial, type WebGLRenderer } from "three";
+import {
+  type BufferGeometry,
+  Color,
+  Mesh,
+  type MeshLambertMaterial,
+  type WebGLRenderer,
+} from "three";
 
 import type { Renderer, RendererPickInput } from "../Renderer";
 import {
@@ -14,6 +20,18 @@ import { ThreeCameraController } from "./Camera";
 import { BuildingMeshes, type BuildingMeshesDebugInfo } from "./entities/BuildingMeshes";
 import { CitizenMesh, type CitizenMeshDebugInfo } from "./entities/CitizenMesh";
 import { type ResourceMeshDebugInfo, ResourceMeshes } from "./entities/ResourceMeshes";
+import { type DayCycleSample, sampleDayCycle } from "./lighting/day-cycle";
+import { blendHexColors, type SeasonMood, seasonMoodForSeason } from "./lighting/season-mood";
+import {
+  type BlobShadowDebugInfo,
+  BlobShadowLayer,
+  configureObjectShadowFlags,
+  configureRendererShadowMaps,
+  configureSunShadowMap,
+  DEFAULT_SHADOW_QUALITY,
+  type ShadowQuality,
+} from "./lighting/shadows";
+import { applySunLighting } from "./lighting/sun";
 import { pickEntityOrTerrain } from "./picking";
 import { createThreeRafGate, type ThreeRafGate } from "./raf";
 import { createThreeScene, type ThreeSceneGraph } from "./scene";
@@ -45,6 +63,9 @@ export class ThreeRenderer implements Renderer {
   private buildingMeshes: BuildingMeshes | null = null;
   private resourceMeshes: ResourceMeshes | null = null;
   private selectionLayer: SelectionLayer | null = null;
+  private shadowLayer: BlobShadowLayer | null = null;
+  private shadowQuality: ShadowQuality = DEFAULT_SHADOW_QUALITY;
+  private lastLightingDebug: ThreeLightingDebugInfo | null = null;
   private readonly surface = {
     width: 1,
     height: 1,
@@ -140,14 +161,12 @@ export class ThreeRenderer implements Renderer {
     return { ...this.walkStats };
   }
 
-  getTerrainDebugInfo():
-    | {
-        readonly width: number;
-        readonly height: number;
-        readonly season: SeasonIndex;
-        readonly bufferBytes: number;
-      }
-    | null {
+  getTerrainDebugInfo(): {
+    readonly width: number;
+    readonly height: number;
+    readonly season: SeasonIndex;
+    readonly bufferBytes: number;
+  } | null {
     if (!this.terrainMesh) return null;
     return {
       width: this.terrainWidth,
@@ -157,34 +176,46 @@ export class ThreeRenderer implements Renderer {
     };
   }
 
-  getEntityDebugInfo():
-    | {
-        readonly citizens: CitizenMeshDebugInfo;
-        readonly buildings: BuildingMeshesDebugInfo;
-        readonly resources: ResourceMeshDebugInfo;
-        readonly selection: SelectionLayerDebugInfo;
-        readonly drawCalls: number;
-      }
-    | null {
-    if (!this.citizenMesh || !this.buildingMeshes || !this.resourceMeshes || !this.selectionLayer) {
+  getEntityDebugInfo(): {
+    readonly citizens: CitizenMeshDebugInfo;
+    readonly buildings: BuildingMeshesDebugInfo;
+    readonly resources: ResourceMeshDebugInfo;
+    readonly selection: SelectionLayerDebugInfo;
+    readonly shadows: BlobShadowDebugInfo;
+    readonly drawCalls: number;
+  } | null {
+    if (
+      !this.citizenMesh ||
+      !this.buildingMeshes ||
+      !this.resourceMeshes ||
+      !this.selectionLayer ||
+      !this.shadowLayer
+    ) {
       return null;
     }
     const citizens = this.citizenMesh.getDebugInfo();
     const buildings = this.buildingMeshes.getDebugInfo();
     const resources = this.resourceMeshes.getDebugInfo();
     const selection = this.selectionLayer.getDebugInfo();
+    const shadows = this.shadowLayer.getDebugInfo();
     return {
       citizens,
       buildings,
       resources,
       selection,
+      shadows,
       drawCalls:
         (this.terrainMesh ? 1 : 0) +
+        shadows.drawCalls +
         citizens.drawCalls +
         buildings.drawCalls +
         resources.drawCalls +
         (selection.visible ? 1 : 0),
     };
+  }
+
+  getLightingDebugInfo(): ThreeLightingDebugInfo | null {
+    return this.lastLightingDebug ? { ...this.lastLightingDebug } : null;
   }
 
   dispose(): void {
@@ -202,8 +233,10 @@ export class ThreeRenderer implements Renderer {
   }
 
   private syncScene(snapshot: RenderSnapshotView, input: RendererFrameInput | null): void {
+    const mood = this.syncLighting(snapshot, input);
     this.syncTerrain(snapshot);
-    this.syncEntityLayers(snapshot, input);
+    this.syncEntityLayers(snapshot, input, mood);
+    this.syncShadowQuality(snapshot);
   }
 
   private syncTerrain(snapshot: RenderSnapshotView): void {
@@ -231,6 +264,7 @@ export class ThreeRenderer implements Renderer {
       const mesh = new Mesh(built.geometry, createTerrainMaterial());
       mesh.name = "terrain";
       mesh.frustumCulled = false;
+      mesh.receiveShadow = this.shadowQuality === "maps";
       graph.scene.add(mesh);
       this.terrainMesh = mesh;
       this.terrainCells = terrain;
@@ -271,46 +305,147 @@ export class ThreeRenderer implements Renderer {
 
   private initializeEntityLayers(graph: ThreeSceneGraph): void {
     this.disposeEntityLayers();
+    this.shadowLayer = new BlobShadowLayer();
     this.resourceMeshes = new ResourceMeshes();
     this.buildingMeshes = new BuildingMeshes();
     this.citizenMesh = new CitizenMesh();
     this.selectionLayer = new SelectionLayer();
+    graph.scene.add(this.shadowLayer.object);
     graph.scene.add(this.resourceMeshes.object);
     graph.scene.add(this.buildingMeshes.object);
     graph.scene.add(this.citizenMesh.object);
     graph.scene.add(this.selectionLayer.object);
   }
 
-  private syncEntityLayers(snapshot: RenderSnapshotView, input: RendererFrameInput | null): void {
+  private syncEntityLayers(
+    snapshot: RenderSnapshotView,
+    input: RendererFrameInput | null,
+    mood: SeasonMood,
+  ): void {
     if (!this.graph) return;
-    this.resourceMeshes?.update(snapshot);
-    this.buildingMeshes?.update(snapshot);
-    this.citizenMesh?.update(snapshot, input);
+    this.resourceMeshes?.update(snapshot, mood);
+    this.buildingMeshes?.update(snapshot, mood);
+    this.citizenMesh?.update(snapshot, input, mood);
+    this.shadowLayer?.update(snapshot, input, this.shadowQuality);
     this.selectionLayer?.update(snapshot, input);
   }
 
   private disposeEntityLayers(): void {
     if (this.graph) {
+      if (this.shadowLayer) this.graph.scene.remove(this.shadowLayer.object);
       if (this.resourceMeshes) this.graph.scene.remove(this.resourceMeshes.object);
       if (this.buildingMeshes) this.graph.scene.remove(this.buildingMeshes.object);
       if (this.citizenMesh) this.graph.scene.remove(this.citizenMesh.object);
       if (this.selectionLayer) this.graph.scene.remove(this.selectionLayer.object);
     }
+    this.shadowLayer?.dispose();
     this.resourceMeshes?.dispose();
     this.buildingMeshes?.dispose();
     this.citizenMesh?.dispose();
     this.selectionLayer?.dispose();
+    this.shadowLayer = null;
     this.resourceMeshes = null;
     this.buildingMeshes = null;
     this.citizenMesh = null;
     this.selectionLayer = null;
   }
+
+  private syncLighting(snapshot: RenderSnapshotView, input: RendererFrameInput | null): SeasonMood {
+    const graph = this.graph;
+    const mood = seasonMoodForSeason(this.currentSeason);
+    const shadowQuality = input?.shadowQuality ?? this.shadowQuality;
+    this.shadowQuality = shadowQuality;
+    const day = sampleDayCycle({ tick: renderLightingTick(snapshot, input) });
+    if (graph) {
+      applySunLighting(graph.lighting, day, mood);
+      const background = blendHexColors(day.skyColor, mood.skyTint, 0.28);
+      graph.scene.background = new Color(background);
+      graph.renderer.setClearColor(background, 1);
+      configureRendererShadowMaps(graph.renderer, shadowQuality);
+      configureSunShadowMap(
+        graph.lighting.sunLight,
+        shadowQuality,
+        Math.max(snapshot.width, snapshot.height, 32),
+      );
+    }
+    this.lastLightingDebug = lightingDebugInfo(day, mood, shadowQuality);
+    return mood;
+  }
+
+  private syncShadowQuality(snapshot: RenderSnapshotView): void {
+    const graph = this.graph;
+    if (!graph) return;
+    configureRendererShadowMaps(graph.renderer, this.shadowQuality);
+    configureSunShadowMap(
+      graph.lighting.sunLight,
+      this.shadowQuality,
+      Math.max(snapshot.width, snapshot.height, 32),
+    );
+    if (this.terrainMesh) {
+      this.terrainMesh.castShadow = false;
+      this.terrainMesh.receiveShadow = this.shadowQuality === "maps";
+    }
+    if (this.citizenMesh) {
+      configureObjectShadowFlags(this.citizenMesh.object, this.shadowQuality, {
+        cast: true,
+        receive: true,
+      });
+    }
+    if (this.buildingMeshes) {
+      configureObjectShadowFlags(this.buildingMeshes.object, this.shadowQuality, {
+        cast: true,
+        receive: true,
+      });
+    }
+    if (this.resourceMeshes) {
+      configureObjectShadowFlags(this.resourceMeshes.object, this.shadowQuality, {
+        cast: true,
+        receive: false,
+      });
+    }
+  }
+}
+
+export interface ThreeLightingDebugInfo {
+  readonly season: SeasonIndex;
+  readonly seasonName: SeasonMood["name"];
+  readonly shadowQuality: ShadowQuality;
+  readonly dayProgress: number;
+  readonly sunElevationRadians: number;
+  readonly sunIntensity: number;
+  readonly ambientIntensity: number;
+  readonly skyColor: string;
 }
 
 function disposeRenderer(renderer: WebGLRenderer | null): void {
   if (!renderer) return;
   renderer.dispose();
   renderer.forceContextLoss();
+}
+
+function renderLightingTick(
+  snapshot: RenderSnapshotView,
+  input: RendererFrameInput | null,
+): number {
+  const baseTick = input?.runtime?.getTick() ?? snapshot.tick;
+  return Math.max(0, baseTick + (input?.tickAlpha ?? 0));
+}
+
+function lightingDebugInfo(
+  day: DayCycleSample,
+  mood: SeasonMood,
+  shadowQuality: ShadowQuality,
+): ThreeLightingDebugInfo {
+  return {
+    season: mood.season,
+    seasonName: mood.name,
+    shadowQuality,
+    dayProgress: day.progress,
+    sunElevationRadians: day.elevationRadians,
+    sunIntensity: day.intensity * mood.sunIntensity,
+    ambientIntensity: day.ambientIntensity * mood.ambientIntensity,
+    skyColor: blendHexColors(day.skyColor, mood.skyTint, 0.28),
+  };
 }
 
 interface CalendarLike {

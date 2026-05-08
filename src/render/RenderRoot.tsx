@@ -14,6 +14,7 @@ import type { HoverTile, PickedTile } from "./picking";
 import { TileRenderer } from "./primitives/TileRenderer";
 import type { Renderer } from "./Renderer";
 import { createRenderStatsSampler, type RenderStatsSnapshot } from "./stats";
+import type { ShadowQuality } from "./three/lighting/shadows";
 import { ThreeRenderer } from "./three/Renderer";
 import {
   type RendererFrameInput,
@@ -36,6 +37,7 @@ interface RenderRootProps {
   onBuildingSelectionChange: (buildingId: number | null) => void;
   buildingDefinitions: readonly BuildingDef[];
   placement: PlacementState;
+  shadowQuality: ShadowQuality;
   onPlacementChange: (placement: PlacementState) => void;
   onBuildMenuOpen: () => void;
 }
@@ -68,6 +70,7 @@ export function RenderRoot({
   onBuildingSelectionChange,
   buildingDefinitions,
   placement,
+  shadowQuality,
   onPlacementChange,
   onBuildMenuOpen,
 }: RenderRootProps) {
@@ -78,6 +81,7 @@ export function RenderRoot({
   const pickedRef = useRef<PickedTile | null>(null);
   const runtimeRef = useRef<SimRuntime | null>(runtime);
   const overlayRef = useRef(overlayMask);
+  const shadowQualityRef = useRef(shadowQuality);
   const selectedCitizenIdsRef = useRef<readonly number[]>(selectedCitizenIds);
   const selectedBuildingIdRef = useRef<number | null>(selectedBuildingId);
   const pathOverlayHeldRef = useRef(false);
@@ -95,6 +99,7 @@ export function RenderRoot({
 
   runtimeRef.current = runtime;
   overlayRef.current = overlayMask;
+  shadowQualityRef.current = shadowQuality;
   selectedCitizenIdsRef.current = selectedCitizenIds;
   selectedBuildingIdRef.current = selectedBuildingId;
 
@@ -114,6 +119,7 @@ export function RenderRoot({
       tickAlpha: runtimeRef.current?.getTickAlpha(rafNow) ?? 1,
       pathOverlayHeld: pathOverlayHeldRef.current,
       placementGhost: placementGhostRef.current,
+      shadowQuality: shadowQualityRef.current,
     }),
     [],
   );

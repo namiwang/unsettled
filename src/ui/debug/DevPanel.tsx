@@ -11,6 +11,11 @@ import type { AppStatus, BootResult } from "../../engine/content/loader";
 import { RAW_MATERIAL_FLAGS, type RawMaterialFlag } from "../../engine/content/schema";
 import type { PickedTile } from "../../render/picking";
 import type { RenderStatsSnapshot } from "../../render/stats";
+import {
+  DEFAULT_SHADOW_QUALITY,
+  SHADOW_QUALITIES,
+  type ShadowQuality,
+} from "../../render/three/lighting/shadows";
 import type { CitizenNotification } from "../../runtime/citizens";
 import type { PathfindingDiagnostics } from "../../runtime/pathfinding";
 import type { SimRuntime, SimRuntimeStats } from "../../runtime/sim";
@@ -37,6 +42,8 @@ interface Props {
   onUseWorkerChange?: (useWorker: boolean) => void;
   useThree?: boolean;
   onUseThreeChange?: (useThree: boolean) => void;
+  shadowQuality?: ShadowQuality;
+  onShadowQualityChange?: (quality: ShadowQuality) => void;
 }
 
 const ECS_FRAMEWORK_VERSION =
@@ -66,6 +73,8 @@ export function DevPanel({
   onUseWorkerChange,
   useThree = false,
   onUseThreeChange,
+  shadowQuality = DEFAULT_SHADOW_QUALITY,
+  onShadowQualityChange,
 }: Props) {
   const [collapsed, setCollapsed] = useState(false);
   const [stats, setStats] = useState<SimRuntimeStats | null>(runtime ? runtime.getStats() : null);
@@ -106,6 +115,10 @@ export function DevPanel({
     () => onUseThreeChange?.(!useThree),
     [onUseThreeChange, useThree],
   );
+  const onShadowQuality = useCallback(
+    (quality: ShadowQuality) => () => onShadowQualityChange?.(quality),
+    [onShadowQualityChange],
+  );
   const onSpeed = useCallback((speed: Speed) => () => runtime?.setSpeed(speed), [runtime]);
   const onOverlay = useCallback(
     (digit: number) => () => onOverlayMaskChange?.((mask) => overlayMaskFromDigit(mask, digit)),
@@ -128,11 +141,16 @@ export function DevPanel({
   const environment = readEnvironment(runtime);
   const selectedText =
     selectedCitizenIds.length > 0 ? selectedCitizenIds.map((id) => "#" + id).join(" · ") : "—";
-  const pickedNode = pickedTile && runtime ? runtime.sim.getResourceNodeAtTile(pickedTile.x, pickedTile.y) : null;
-  const pickedLooseItems = pickedTile && runtime ? runtime.sim.getLooseItemsAtTile(pickedTile.x, pickedTile.y) : [];
-  const pickedStockpile = pickedTile && runtime ? runtime.sim.getStockpileAtTile(pickedTile.x, pickedTile.y) : null;
+  const pickedNode =
+    pickedTile && runtime ? runtime.sim.getResourceNodeAtTile(pickedTile.x, pickedTile.y) : null;
+  const pickedLooseItems =
+    pickedTile && runtime ? runtime.sim.getLooseItemsAtTile(pickedTile.x, pickedTile.y) : [];
+  const pickedStockpile =
+    pickedTile && runtime ? runtime.sim.getStockpileAtTile(pickedTile.x, pickedTile.y) : null;
   const firstSelectedCitizen =
-    selectedCitizenIds.length > 0 && runtime ? runtime.sim.getCitizen(selectedCitizenIds[0] ?? 0) : null;
+    selectedCitizenIds.length > 0 && runtime
+      ? runtime.sim.getCitizen(selectedCitizenIds[0] ?? 0)
+      : null;
   const jobSummary = summarizeJobs(runtime);
 
   const onToggleStockpileFlag = useCallback(
@@ -141,7 +159,10 @@ export function DevPanel({
       const flags = new Set(pickedStockpile.acceptFlags);
       if (flags.has(flag)) flags.delete(flag);
       else flags.add(flag);
-      runtime.sim.commandSetStockpileFlags(pickedStockpile.id, Array.from(flags).sort() as RawMaterialFlag[]);
+      runtime.sim.commandSetStockpileFlags(
+        pickedStockpile.id,
+        Array.from(flags).sort() as RawMaterialFlag[],
+      );
     },
     [pickedStockpile, runtime],
   );
@@ -177,6 +198,11 @@ export function DevPanel({
         <span className="dev-panel__label">renderer</span>
         <span className="dev-panel__value" data-testid="dev-panel-renderer">
           {useThree ? "three" : "primitive"}
+        </span>
+
+        <span className="dev-panel__label">shadows</span>
+        <span className="dev-panel__value" data-testid="dev-panel-shadows">
+          {shadowQuality}
         </span>
 
         <span className="dev-panel__label">sim</span>
@@ -364,6 +390,18 @@ export function DevPanel({
           >
             {useThree ? "three on" : "three off"}
           </button>
+          {SHADOW_QUALITIES.map((quality) => (
+            <button
+              key={quality}
+              type="button"
+              onClick={onShadowQuality(quality)}
+              data-testid={`dev-panel-shadows-${quality}`}
+              aria-pressed={shadowQuality === quality}
+              className={shadowQuality === quality ? "is-active" : undefined}
+            >
+              shadows {quality}
+            </button>
+          ))}
           <button
             type="button"
             onClick={onPause}
@@ -443,7 +481,11 @@ export function DevPanel({
           </button>
           {pickedStockpile && (
             <>
-              <button type="button" onClick={onDeleteStockpile} data-testid="dev-panel-delete-stockpile">
+              <button
+                type="button"
+                onClick={onDeleteStockpile}
+                data-testid="dev-panel-delete-stockpile"
+              >
                 delete zone
               </button>
               {RAW_MATERIAL_FLAGS.map((flag) => (

@@ -10,6 +10,7 @@ import {
 
 import type { BuildingSnapshot } from "../../../runtime/sim";
 import type { RenderSnapshotView } from "../../snapshot-decoder";
+import { DEFAULT_SEASON_MOOD, type SeasonMood, tintHexColorForMood } from "../lighting/season-mood";
 import { setThreePickEntries, type ThreeEntityPickEntry } from "./pickable";
 
 export const BUILDING_MESH_TYPE_CAPACITY = 256;
@@ -238,7 +239,7 @@ export class BuildingMeshes {
     }
   }
 
-  update(snapshot: RenderSnapshotView): void {
+  update(snapshot: RenderSnapshotView, mood: SeasonMood = DEFAULT_SEASON_MOOD): void {
     const buildings = snapshot.buildings as readonly BuildingSnapshot[];
     for (const typeMesh of this.meshesByType.values()) {
       typeMesh.count = 0;
@@ -247,7 +248,9 @@ export class BuildingMeshes {
 
     let skippedOverCapacity = 0;
     for (const building of buildings) {
-      const typeMesh = this.meshesByType.get(building.defId) ?? this.createTypeMesh(buildingMeshSpec(building.defId));
+      const typeMesh =
+        this.meshesByType.get(building.defId) ??
+        this.createTypeMesh(buildingMeshSpec(building.defId));
       if (typeMesh.count >= typeMesh.mesh.instanceMatrix.count) {
         skippedOverCapacity += 1;
         continue;
@@ -255,12 +258,16 @@ export class BuildingMeshes {
       const index = typeMesh.count;
       const visual = buildingStateVisual(building);
       const height = Math.max(0.03, typeMesh.spec.height * visual.heightScale);
-      this.dummy.position.set(building.x + building.w / 2, height / 2 + 0.02, building.y + building.h / 2);
+      this.dummy.position.set(
+        building.x + building.w / 2,
+        height / 2 + 0.02,
+        building.y + building.h / 2,
+      );
       this.dummy.rotation.set(0, rotationRadians(building.rotation), 0);
       this.dummy.scale.set(Math.max(0.12, building.w), height, Math.max(0.12, building.h));
       this.dummy.updateMatrix();
       typeMesh.mesh.setMatrixAt(index, this.dummy.matrix);
-      this.color.set(visual.color);
+      this.color.set(tintHexColorForMood(visual.color, mood, "building"));
       typeMesh.mesh.setColorAt(index, this.color);
       typeMesh.pickEntries[index] = {
         kind: "building",
@@ -313,10 +320,7 @@ export class BuildingMeshes {
     this.object.clear();
   }
 
-  private createTypeMesh(
-    spec: BuildingMeshSpec,
-    capacity = BUILDING_MESH_TYPE_CAPACITY,
-  ): TypeMesh {
+  private createTypeMesh(spec: BuildingMeshSpec, capacity = BUILDING_MESH_TYPE_CAPACITY): TypeMesh {
     const geometry = createBuildingGeometry(spec);
     const material = new MeshLambertMaterial({ color: 0xffffff, flatShading: true });
     material.name = `building-${spec.defId}`;
@@ -346,7 +350,9 @@ export function missingBuildingMeshTypes(defIds: readonly string[]): readonly st
   return [...defIds].sort().filter((defId) => !registered.has(defId));
 }
 
-export function buildingStateVisual(building: Pick<BuildingSnapshot, "state" | "cropPhase" | "defId">): BuildingStateVisual {
+export function buildingStateVisual(
+  building: Pick<BuildingSnapshot, "state" | "cropPhase" | "defId">,
+): BuildingStateVisual {
   const stateVisual = BUILDING_STATE_VISUALS[building.state];
   if (building.state !== "built") return stateVisual;
   if (building.cropPhase) {
