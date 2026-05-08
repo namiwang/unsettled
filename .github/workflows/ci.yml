@@ -27,7 +27,8 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm lint
       - run: pnpm typecheck
-      - run: pnpm test -- --maxWorkers=2 --minWorkers=1
+      - run: pnpm test -- --maxWorkers=2 --minWorkers=1 --shard=1/2
+      - run: pnpm test -- --maxWorkers=2 --minWorkers=1 --shard=2/2
       - run: pnpm build
 
   release-gates:
