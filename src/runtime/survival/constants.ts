@@ -6,6 +6,10 @@ export const BUILDING_FISHER = "building.fisher";
 export const BUILDING_FORESTER = "building.forester";
 export const BUILDING_CROP_FIELD = "building.crop_field";
 export const BUILDING_GRANARY = "building.granary";
+export const BUILDING_SAWMILL = "building.sawmill";
+export const BUILDING_BLACKSMITH = "building.blacksmith";
+export const BUILDING_TOOLMAKER = "building.toolmaker";
+export const BUILDING_MARKET = "building.market";
 
 export const SURVIVAL_WORKPLACE_IDS = [
   BUILDING_WOODCUTTER,
@@ -13,6 +17,10 @@ export const SURVIVAL_WORKPLACE_IDS = [
   BUILDING_FISHER,
   BUILDING_FORESTER,
   BUILDING_CROP_FIELD,
+  BUILDING_SAWMILL,
+  BUILDING_BLACKSMITH,
+  BUILDING_TOOLMAKER,
+  BUILDING_MARKET,
 ] as const;
 
 export type SurvivalWorkplaceId = (typeof SURVIVAL_WORKPLACE_IDS)[number];
@@ -50,6 +58,10 @@ export const BUILDING_WORK_RADIUS: Record<SurvivalWorkplaceId, number> = {
   [BUILDING_FISHER]: 0,
   [BUILDING_FORESTER]: 16,
   [BUILDING_CROP_FIELD]: 0,
+  [BUILDING_SAWMILL]: 0,
+  [BUILDING_BLACKSMITH]: 0,
+  [BUILDING_TOOLMAKER]: 0,
+  [BUILDING_MARKET]: 16,
 };
 
 export function isSurvivalWorkplace(defId: string): defId is SurvivalWorkplaceId {

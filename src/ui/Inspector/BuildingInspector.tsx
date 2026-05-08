@@ -131,6 +131,22 @@ export function BuildingInspector({ runtime, buildingId, onClose }: BuildingInsp
             <dd>{inventoryText(building)}</dd>
           </>
         )}
+        {building.recipe && (
+          <>
+            <dt>Recipe</dt>
+            <dd>{recipeText(building)}</dd>
+            <dt>Inputs</dt>
+            <dd>{recipeInventoryText(building.recipe.inputs, building)}</dd>
+            <dt>Outputs</dt>
+            <dd>{recipeInventoryText(building.recipe.outputs, building)}</dd>
+          </>
+        )}
+        {building.defId === "building.market" && (
+          <>
+            <dt>Stock</dt>
+            <dd>{stockBreakdownText(building)}</dd>
+          </>
+        )}
         {building.fuelCapacity > 0 && (
           <>
             <dt>Fuel</dt>
@@ -232,4 +248,33 @@ function inventoryText(building: BuildingSnapshot): string {
   return building.internalInventory
     .map((line) => line.resourceId.replace("resource.", "") + " " + line.count)
     .join(" · ");
+}
+
+function recipeText(building: BuildingSnapshot): string {
+  if (!building.recipe) return "none";
+  const inputs = building.recipe.inputs.map(formatRecipeLine).join(" + ") || "none";
+  const outputs = building.recipe.outputs.map(formatRecipeLine).join(" + ") || "none";
+  return inputs + " -> " + outputs + " · " + building.recipe.workTicks + " ticks";
+}
+
+function recipeInventoryText(
+  lines: NonNullable<BuildingSnapshot["recipe"]>["inputs"],
+  building: BuildingSnapshot,
+): string {
+  if (lines.length === 0) return "none";
+  return lines
+    .map((line) => {
+      const held = building.internalInventory.find((entry) => entry.resourceId === line.resourceId)?.count ?? 0;
+      return line.resourceId.replace("resource.", "") + " " + held + "/" + line.count;
+    })
+    .join(" · ");
+}
+
+function stockBreakdownText(building: BuildingSnapshot): string {
+  if (building.stockBreakdown.length === 0) return "empty";
+  return building.stockBreakdown.map((line) => line.category + " " + line.count).join(" · ");
+}
+
+function formatRecipeLine(line: NonNullable<BuildingSnapshot["recipe"]>["inputs"][number]): string {
+  return line.count + " " + line.resourceId.replace("resource.", "");
 }

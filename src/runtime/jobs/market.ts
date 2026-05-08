@@ -13,7 +13,17 @@ import { Position } from "../citizens/position";
 import type { LooseItemRegistry } from "../items";
 import type { ResourceCatalog } from "../resources";
 import { RESOURCE_BERRY, RESOURCE_FIREWOOD, RESOURCE_FISH, RESOURCE_GRAIN, RESOURCE_LOG } from "../resources";
-import { BUILDING_CROP_FIELD, BUILDING_FISHER, BUILDING_FORAGER, BUILDING_FORESTER, BUILDING_WOODCUTTER } from "../survival";
+import {
+  BUILDING_BLACKSMITH,
+  BUILDING_CROP_FIELD,
+  BUILDING_FISHER,
+  BUILDING_FORAGER,
+  BUILDING_FORESTER,
+  BUILDING_MARKET,
+  BUILDING_SAWMILL,
+  BUILDING_TOOLMAKER,
+  BUILDING_WOODCUTTER,
+} from "../survival";
 import type { CostGrid, ResourceNodeRegistry } from "../world";
 import { nearestResourceNode } from "../world";
 import type { StockpileRegistry } from "../zones";
@@ -52,6 +62,7 @@ export interface JobMarketSystemOptions {
 const BUILD_HAUL_PRIORITY = 80;
 const LABOR_PRIORITY = 70;
 const SURVIVAL_HAUL_PRIORITY = 68;
+const MARKET_HAUL_PRIORITY = 69;
 const SURVIVAL_WORK_PRIORITY = 58;
 const HOME_FUEL_PRIORITY = 95;
 const MAX_LABOR_SLOTS = 2;
@@ -61,6 +72,9 @@ const WORKPLACE_RECIPE_PROFESSIONS: Record<WorkplaceRecipeKind, string> = {
   cropHarvest: "profession.farmer",
   fisher: "profession.fisher",
   foresterPlant: "profession.forester",
+  sawmill: "profession.woodcutter",
+  smith: "profession.blacksmith",
+  toolmaker: "profession.toolmaker",
   woodcutter: "profession.woodcutter",
 };
 
@@ -192,6 +206,8 @@ export class JobMarketSystem extends EntitySystem {
   private emitSurvivalJobs(entities: readonly Entity[]): void {
     if (!this.buildings) return;
     this.emitHomeFuelJobs();
+    this.emitRecipeInputJobs();
+    this.emitMarketVendorJobs();
     this.emitBuildingOutputJobs();
     this.emitWoodcutterInputJobs();
     this.emitForagerJobs(entities);
@@ -205,6 +221,30 @@ export class JobMarketSystem extends EntitySystem {
     const home = this.buildings.findHomeNeedingFuel();
     if (!home) return;
     if (this.jobs.hasActive((job) => job.kind === "buildingHaul" && job.mode === "fuel" && job.toBuildingId === home.buildingId)) return;
+    const marketSource = this.buildings.findMarketSource(this.resourceCatalog, { x: home.tileX, y: home.tileY }, "fuel");
+    if (marketSource) {
+      this.jobs.enqueue({
+        kind: "buildingHaul",
+        mode: "fuel",
+        priority: HOME_FUEL_PRIORITY,
+        createdTick: this.getTick(),
+        resourceId: marketSource.resourceId,
+        amount: 1,
+        fromEndpoint: "building",
+        fromZoneId: null,
+        fromSlotIndex: null,
+        fromBuildingId: marketSource.buildingId,
+        fromTileX: marketSource.tileX,
+        fromTileY: marketSource.tileY,
+        toEndpoint: "homeFuel",
+        toZoneId: null,
+        toSlotIndex: null,
+        toBuildingId: home.buildingId,
+        toTileX: home.tileX,
+        toTileY: home.tileY,
+      });
+      return;
+    }
     const source = this.findStockpileResource(RESOURCE_FIREWOOD, { x: home.tileX, y: home.tileY });
     if (!source) return;
     this.jobs.enqueue({
@@ -229,13 +269,124 @@ export class JobMarketSystem extends EntitySystem {
     });
   }
 
+  private emitRecipeInputJobs(): void {
+    if (!this.buildings) return;
+    for (const building of this.buildings.all()) {
+      if (building.state !== "built" || building.assignedWorkers <= 0 || !building.recipe) continue;
+      if (this.activeWorkplaceJobs(building.id) > 0) continue;
+      for (const input of building.recipe.inputs) {
+        const held = this.buildings.internalCount(building.id, input.resourceId);
+        const inbound = this.activeInputAmount(building.id, input.resourceId);
+        if (held + inbound >= input.count) continue;
+        const source = this.findStockpileResource(input.resourceId, {
+          x: building.deliveryTileX,
+          y: building.deliveryTileY,
+        });
+        if (!source) {
+          this.buildings.setStatus(building.id, "missing " + input.resourceId.replace("resource.", ""));
+          continue;
+        }
+        this.jobs.enqueue({
+          kind: "buildingHaul",
+          mode: "input",
+          priority: SURVIVAL_HAUL_PRIORITY,
+          createdTick: this.getTick(),
+          resourceId: input.resourceId,
+          amount: 1,
+          fromEndpoint: "stockpile",
+          fromZoneId: source.zoneId,
+          fromSlotIndex: source.slotIndex,
+          fromBuildingId: null,
+          fromTileX: source.tileX,
+          fromTileY: source.tileY,
+          toEndpoint: "building",
+          toZoneId: null,
+          toSlotIndex: null,
+          toBuildingId: building.id,
+          toTileX: building.deliveryTileX,
+          toTileY: building.deliveryTileY,
+        });
+      }
+    }
+  }
+
+  private emitMarketVendorJobs(): void {
+    if (!this.buildings) return;
+    const markets = this.buildings
+      .all()
+      .filter((building) => building.defId === BUILDING_MARKET && building.state === "built" && building.assignedWorkers > 0);
+    for (const market of markets) {
+      const active = this.jobs.active().filter((job) => job.kind === "buildingHaul" && job.mode === "market" && job.toBuildingId === market.id).length;
+      if (active >= market.assignedWorkers) continue;
+      const candidate = this.findVendorHaulCandidate(market);
+      if (!candidate) continue;
+      this.jobs.enqueue({
+        kind: "buildingHaul",
+        mode: "market",
+        priority: MARKET_HAUL_PRIORITY,
+        createdTick: this.getTick(),
+        resourceId: candidate.resourceId,
+        amount: 1,
+        fromEndpoint: "building",
+        fromZoneId: null,
+        fromSlotIndex: null,
+        fromBuildingId: candidate.fromBuildingId,
+        fromTileX: candidate.fromTileX,
+        fromTileY: candidate.fromTileY,
+        toEndpoint: "building",
+        toZoneId: null,
+        toSlotIndex: null,
+        toBuildingId: market.id,
+        toTileX: market.deliveryTileX,
+        toTileY: market.deliveryTileY,
+      });
+    }
+  }
+
+  private findVendorHaulCandidate(market: BuildingSnapshot): {
+    readonly fromBuildingId: number;
+    readonly resourceId: string;
+    readonly fromTileX: number;
+    readonly fromTileY: number;
+    readonly distance: number;
+  } | null {
+    if (!this.buildings) return null;
+    let best: {
+      fromBuildingId: number;
+      resourceId: string;
+      fromTileX: number;
+      fromTileY: number;
+      distance: number;
+    } | null = null;
+    for (const producer of this.buildings.all()) {
+      if (producer.state !== "built" || producer.id === market.id || producer.defId === BUILDING_MARKET) continue;
+      const distance = Math.abs(producer.deliveryTileX - market.deliveryTileX) + Math.abs(producer.deliveryTileY - market.deliveryTileY);
+      if (market.radius > 0 && distance > market.radius) continue;
+      for (const line of producer.internalInventory) {
+        if (line.count <= 0) continue;
+        if (!this.buildings.canStoreInternal(market.id, line.resourceId, 1, this.resourceCatalog)) continue;
+        if (this.jobs.hasActive((job) => job.kind === "buildingHaul" && job.fromBuildingId === producer.id && job.resourceId === line.resourceId)) continue;
+        if (!best || distance < best.distance || (distance === best.distance && (producer.id < best.fromBuildingId || (producer.id === best.fromBuildingId && line.resourceId.localeCompare(best.resourceId) < 0)))) {
+          best = {
+            fromBuildingId: producer.id,
+            resourceId: line.resourceId,
+            fromTileX: producer.deliveryTileX,
+            fromTileY: producer.deliveryTileY,
+            distance,
+          };
+        }
+      }
+    }
+    return best;
+  }
+
   private emitBuildingOutputJobs(): void {
     if (!this.buildings) return;
     for (const building of this.buildings.all()) {
-      if (building.state !== "built" || building.defId === "building.granary") continue;
+      if (building.state !== "built" || building.defId === "building.granary" || building.defId === BUILDING_MARKET) continue;
       for (const line of building.internalInventory) {
         if (line.count <= 0) continue;
-        if (this.jobs.hasActive((job) => job.kind === "buildingHaul" && job.mode === "output" && job.fromBuildingId === building.id && job.resourceId === line.resourceId)) continue;
+        if (this.jobs.hasActive((job) => job.kind === "buildingHaul" && job.fromBuildingId === building.id && job.resourceId === line.resourceId)) continue;
         const origin = { x: building.deliveryTileX, y: building.deliveryTileY };
         const granary = this.resourceCatalog.isEdible(line.resourceId)
           ? this.buildings.findInternalStorageDestination(line.resourceId, this.resourceCatalog, origin)
@@ -380,6 +531,9 @@ export class JobMarketSystem extends EntitySystem {
       else if (building.defId === BUILDING_FISHER) this.emitFisherWork(building, active);
       else if (building.defId === BUILDING_FORESTER) this.emitForesterWork(building, active);
       else if (building.defId === BUILDING_CROP_FIELD) this.emitCropWork(building, active);
+      else if (building.defId === BUILDING_SAWMILL) this.emitProductionRecipeWork(building, active, "sawmill");
+      else if (building.defId === BUILDING_BLACKSMITH) this.emitProductionRecipeWork(building, active, "smith");
+      else if (building.defId === BUILDING_TOOLMAKER) this.emitProductionRecipeWork(building, active, "toolmaker");
     }
   }
 
@@ -414,10 +568,28 @@ export class JobMarketSystem extends EntitySystem {
     this.enqueueWorkplaceWork(building, active, "cropHarvest", 80, RESOURCE_GRAIN, outputCount);
   }
 
+  private emitProductionRecipeWork(
+    building: BuildingSnapshot,
+    active: number,
+    recipe: "sawmill" | "smith" | "toolmaker",
+  ): void {
+    if (!this.buildings || !building.recipe) return;
+    if (!this.buildings.canRunProductionRecipe(building.id, this.resourceCatalog)) return;
+    const output = building.recipe.outputs[0] ?? null;
+    this.enqueueWorkplaceWork(
+      building,
+      active,
+      recipe,
+      building.recipe.workTicks,
+      output?.resourceId ?? null,
+      output?.count ?? 0,
+    );
+  }
+
   private enqueueWorkplaceWork(
     building: BuildingSnapshot,
     active: number,
-    recipe: "woodcutter" | "fisher" | "foresterPlant" | "cropHarvest",
+    recipe: WorkplaceRecipeKind,
     workTicks: number,
     outputResourceId: string | null,
     outputCount: number,
@@ -447,6 +619,20 @@ export class JobMarketSystem extends EntitySystem {
       if (job.kind === "workplaceWork" || job.kind === "buildingGather") return job.buildingId === buildingId;
       return false;
     }).length;
+  }
+
+  private activeInputAmount(buildingId: number, resourceId: string): number {
+    return this.jobs.active().reduce((sum, job) => {
+      if (
+        job.kind === "buildingHaul" &&
+        job.mode === "input" &&
+        job.toBuildingId === buildingId &&
+        job.resourceId === resourceId
+      ) {
+        return sum + job.amount;
+      }
+      return sum;
+    }, 0);
   }
 
   private findStockpileResource(
@@ -498,6 +684,7 @@ export class JobMarketSystem extends EntitySystem {
       const identity = entity.getComponent(Identity);
       const needs = entity.getComponent(Needs);
       const position = entity.getComponent(Position);
+      const home = entity.getComponent(Home);
       if (!identity || identity.lifeStage === "dead" || !needs || !position || needs.hunger < HUNGRY_THRESHOLD) continue;
       if (
         this.jobs.hasActive(
@@ -508,10 +695,9 @@ export class JobMarketSystem extends EntitySystem {
       ) {
         continue;
       }
-      const buildingFood = this.buildings?.findEdibleInternalSource(this.resourceCatalog, {
-        x: position.tileX,
-        y: position.tileY,
-      });
+      const homeTile = home?.homeId === null || home?.homeId === undefined ? null : this.buildings?.homeTile(home.homeId);
+      const pullOrigin = homeTile ?? { x: position.tileX, y: position.tileY };
+      const buildingFood = this.buildings?.findEdibleInternalSource(this.resourceCatalog, pullOrigin);
       if (buildingFood) {
         this.jobs.enqueue({
           kind: "eatFromBuilding",
@@ -528,7 +714,7 @@ export class JobMarketSystem extends EntitySystem {
       const slot = this.stockpiles.findEdibleSlot(
         this.resourceCatalog,
         (zoneId, slotIndex) => this.reservations.isReserved(slotReservationKey(zoneId, slotIndex)),
-        { x: position.tileX, y: position.tileY },
+        pullOrigin,
       );
       if (!slot) continue;
       this.jobs.enqueue({
@@ -744,6 +930,7 @@ function professionHasJob(profession: ProfessionDef | undefined, kind: JobKind):
 function requiredProfessionForJob(job: JobSnapshot): string | null {
   if (job.kind === "workplaceWork") return WORKPLACE_RECIPE_PROFESSIONS[job.recipe];
   if (job.kind === "buildingGather") return "profession.gatherer";
+  if (job.kind === "buildingHaul" && job.mode === "market") return "profession.vendor";
   return null;
 }
 

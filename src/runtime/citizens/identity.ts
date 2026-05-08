@@ -1,5 +1,7 @@
 import { Component, ECSComponent } from "@esengine/ecs-framework";
 
+import { MAX_TOOL_DURABILITY } from "./tools";
+
 export const LIFE_STAGES = ["child", "adult", "elder", "dead"] as const;
 export type LifeStage = (typeof LIFE_STAGES)[number];
 
@@ -25,6 +27,7 @@ export class Identity extends Component {
   gestationStart: number | null = null;
   lastBirth: number | null = null;
   followCitizenId: number | null = null;
+  toolDurability = MAX_TOOL_DURABILITY;
 
   constructor(id = 0, name = "Citizen", ageYears = 2, lifeStage: LifeStage = "adult") {
     super();

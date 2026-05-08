@@ -82,6 +82,7 @@ function citizen(id: number, lifeStage: CitizenRenderSnapshot["lifeStage"]): Cit
     gestationStart: null,
     lastBirth: null,
     followCitizenId: null,
+    toolDurability: 24,
     tileX: id,
     tileY: id,
     prevTileX: id,

@@ -9,6 +9,11 @@ import { Movement } from "../citizens/movement";
 import { HUNGRY_THRESHOLD, Needs } from "../citizens/needs";
 import type { NotificationCenter } from "../citizens/notifications";
 import { Position } from "../citizens/position";
+import {
+  consumeToolUse as degradeToolUse,
+  resolveToolStateForWork,
+  type ToolWorkState,
+} from "../citizens/tools";
 import type { LooseItemRegistry } from "../items";
 import { pickupLooseItem } from "../items";
 import type { PathfindingService } from "../pathfinding";
@@ -162,7 +167,17 @@ export class WorkSystem extends EntitySystem {
 
     const depleted = this.nodes.remove(node.id);
     if (depleted) {
-      this.looseItems.create(depleted.dropResource, depleted.dropCount, depleted.tileX, depleted.tileY);
+      const toolState = this.resolveToolState(entity, job.id, job.kind === "chop");
+      const identity = entity.getComponent(Identity);
+      const outputCount = applyWorkYield(
+        depleted.dropCount,
+        identity?.lifeStage ?? "adult",
+        toolState,
+      );
+      if (outputCount > 0) {
+        this.looseItems.create(depleted.dropResource, outputCount, depleted.tileX, depleted.tileY);
+      }
+      this.consumeToolUse(entity, toolState);
     }
     this.completeJob(entity, job);
   }
@@ -369,19 +384,28 @@ export class WorkSystem extends EntitySystem {
     let completed = false;
     const identity = entity.getComponent(Identity);
     const lifeStage = identity?.lifeStage ?? "adult";
+    const toolState = this.resolveToolState(entity, job.id, recipeRequiresTool(job.recipe));
     if (job.recipe === "woodcutter") {
       completed = this.buildings.completeWoodcutterRecipe(
         job.buildingId,
         this.resourceCatalog,
-        applyWorkYield(4, lifeStage),
+        applyWorkYield(4, lifeStage, toolState),
       );
     }
     else if (job.recipe === "foresterPlant") completed = this.completeForesterPlant(job);
+    else if (job.recipe === "sawmill" || job.recipe === "smith" || job.recipe === "toolmaker") {
+      completed = this.buildings.completeProductionRecipe(
+        job.buildingId,
+        this.resourceCatalog,
+        workYieldModifier(lifeStage, toolState),
+        recipeStatus(job.recipe),
+      );
+    }
     else if (job.outputResourceId !== null) {
       completed = this.buildings.completeOutputRecipe(
         job.buildingId,
         job.outputResourceId,
-        applyWorkYield(job.outputCount, lifeStage),
+        applyWorkYield(job.outputCount, lifeStage, toolState),
         this.resourceCatalog,
         job.recipe === "cropHarvest" ? "crop harvested" : "output ready",
       );
@@ -392,6 +416,7 @@ export class WorkSystem extends EntitySystem {
       this.failJob(entity, job);
       return;
     }
+    this.consumeToolUse(entity, toolState);
     this.completeJob(entity, job);
   }
 
@@ -421,11 +446,13 @@ export class WorkSystem extends EntitySystem {
 
     this.nodes.remove(node.id);
     const identity = entity.getComponent(Identity);
-    const outputCount = applyWorkYield(job.outputCount, identity?.lifeStage ?? "adult");
+    const toolState = this.resolveToolState(entity, job.id, true);
+    const outputCount = applyWorkYield(job.outputCount, identity?.lifeStage ?? "adult", toolState);
     if (!this.buildings.storeInternal(job.buildingId, job.outputResourceId, outputCount, this.resourceCatalog)) {
       this.failJob(entity, job);
       return;
     }
+    this.consumeToolUse(entity, toolState);
     this.buildings.setStatus(job.buildingId, "food gathered");
     this.completeJob(entity, job);
   }
@@ -514,6 +541,25 @@ export class WorkSystem extends EntitySystem {
     return false;
   }
 
+  private resolveToolState(entity: Entity, ownerJobId: number, requiresTool: boolean): ToolWorkState {
+    if (!requiresTool) return "notRequired";
+    const identity = entity.getComponent(Identity);
+    const position = entity.getComponent(Position);
+    if (!identity || !position) return "missingTool";
+    return resolveToolStateForWork(identity, position, {
+      stockpiles: this.stockpiles,
+      resourceCatalog: this.resourceCatalog,
+      reservations: this.reservations,
+      ownerJobId,
+    });
+  }
+
+  private consumeToolUse(entity: Entity, toolState: ToolWorkState): void {
+    if (toolState !== "equipped") return;
+    const identity = entity.getComponent(Identity);
+    if (identity) degradeToolUse(identity);
+  }
+
   private completeJob(entity: Entity, job: JobSnapshot): void {
     const work = entity.getComponent(Work);
     this.jobs.complete(job.id);
@@ -541,4 +587,20 @@ function workTicksForCitizen(entity: Entity, baseTicks: number): number {
   const modifier = workYieldModifier(identity?.lifeStage ?? "adult");
   if (modifier <= 0) return Math.max(1, Math.trunc(baseTicks));
   return Math.max(1, Math.ceil(Math.trunc(baseTicks) / modifier));
+}
+
+function recipeRequiresTool(recipe: Extract<JobSnapshot, { kind: "workplaceWork" }>["recipe"]): boolean {
+  return recipe === "woodcutter" || recipe === "fisher" || recipe === "cropHarvest" || recipe === "sawmill" || recipe === "smith";
+}
+
+function recipeStatus(recipe: Extract<JobSnapshot, { kind: "workplaceWork" }>["recipe"]): string {
+  switch (recipe) {
+    case "sawmill":
+      return "planks ready";
+    case "smith":
+    case "toolmaker":
+      return "tools ready";
+    default:
+      return "output ready";
+  }
 }

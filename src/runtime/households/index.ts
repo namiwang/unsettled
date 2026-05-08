@@ -1,4 +1,14 @@
 export {
+  type DistributionCategory,
+  type DistributionSource,
+  isMarketBuilding,
+  selectFallbackBuildingSource,
+  selectHouseholdPullSource,
+  selectMarketSource,
+  stockBreakdownForInventory,
+  type StockBreakdownLine,
+} from "./distribution";
+export {
   GESTATION_TICKS,
   GestationSystem,
   type GestationSystemOptions,

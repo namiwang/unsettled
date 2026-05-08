@@ -8,6 +8,10 @@ export const BUILDING_FISHER = "building.fisher";
 export const BUILDING_FORESTER = "building.forester";
 export const BUILDING_CROP_FIELD = "building.crop_field";
 export const BUILDING_GRANARY = "building.granary";
+export const BUILDING_SAWMILL = "building.sawmill";
+export const BUILDING_BLACKSMITH = "building.blacksmith";
+export const BUILDING_TOOLMAKER = "building.toolmaker";
+export const BUILDING_MARKET = "building.market";
 
 export type BuildingRotation = 0 | 90 | 180 | 270;
 
@@ -25,6 +29,19 @@ export interface OrientedFootprint {
 export interface BuildingCostLine {
   readonly resourceId: string;
   readonly count: number;
+}
+
+export interface BuildingRecipeLine {
+  readonly resourceId: string;
+  readonly count: number;
+}
+
+export interface BuildingRecipeDefinition {
+  readonly recipeId: string;
+  readonly inputs: readonly BuildingRecipeLine[];
+  readonly outputs: readonly BuildingRecipeLine[];
+  readonly workTicks: number;
+  readonly professionId: string | null;
 }
 
 export class BuildingCatalog {
@@ -83,6 +100,26 @@ export class BuildingCatalog {
 
   storageFlags(definition: BuildingDef): readonly string[] {
     return definition.storage?.flags ?? [];
+  }
+
+  recipe(definition: BuildingDef): BuildingRecipeDefinition | null {
+    const produce = definition.produce;
+    if (!produce) return null;
+    return {
+      recipeId: produce.recipe,
+      inputs: produce.inputs
+        .map((line) => ({ resourceId: line.resource, count: line.count }))
+        .sort(compareRecipeLines),
+      outputs: produce.outputs
+        .map((line) => ({ resourceId: line.resource, count: line.count }))
+        .sort(compareRecipeLines),
+      workTicks: produce.workTicks,
+      professionId: produce.profession ?? null,
+    };
+  }
+
+  serviceRadius(definition: BuildingDef): number {
+    return definition.serviceRadius ?? 0;
   }
 
   hasTag(definition: BuildingDef, tag: string): boolean {
@@ -161,4 +198,8 @@ function rotateTile(
 
 function compareFootprintTiles(left: FootprintTile, right: FootprintTile): number {
   return left.offsetY - right.offsetY || left.offsetX - right.offsetX;
+}
+
+function compareRecipeLines(left: BuildingRecipeLine, right: BuildingRecipeLine): number {
+  return left.resourceId.localeCompare(right.resourceId);
 }

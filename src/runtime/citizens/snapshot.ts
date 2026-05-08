@@ -25,6 +25,7 @@ export interface CitizenRenderSnapshot extends SnapshotCitizen {
   readonly gestationStart: number | null;
   readonly lastBirth: number | null;
   readonly followCitizenId: number | null;
+  readonly toolDurability: number;
   readonly hunger: number;
   readonly cold: number;
   readonly hungerAccumulator: number;
@@ -64,6 +65,7 @@ export function citizenSnapshotFromEntity(entity: Entity): CitizenRenderSnapshot
     gestationStart: identity.gestationStart,
     lastBirth: identity.lastBirth,
     followCitizenId: identity.followCitizenId,
+    toolDurability: identity.toolDurability,
     tileX: position.tileX,
     tileY: position.tileY,
     prevTileX: movement.prevTileX,

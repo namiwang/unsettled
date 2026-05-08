@@ -97,7 +97,7 @@ describe("save serializer", () => {
       expect(decoded.snapshot.runtime.citizenNeeds.every((needs) => needs.cold === 0)).toBe(true);
       expect(
         decoded.migrationSteps.map((step) => `${step.fromVersion}->${step.toVersion}`),
-      ).toEqual(["2->3", "3->4", "4->5", "5->6"]);
+      ).toEqual(["2->3", "3->4", "4->5", "5->6", "6->7"]);
     } finally {
       sim.dispose();
     }

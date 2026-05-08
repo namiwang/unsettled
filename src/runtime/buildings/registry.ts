@@ -1,10 +1,20 @@
 import type { BuildingDef, RawMaterialFlag } from "../../engine/content/schema";
+import {
+  selectHouseholdPullSource,
+  selectMarketSource,
+  stockBreakdownForInventory,
+} from "../households";
 import type { LooseItemRegistry } from "../items";
-import type { ResourceCatalog } from "../resources";
+import { createResourceCatalog, type ResourceCatalog } from "../resources";
 import type { CostGrid } from "../world";
 import type { StockpileRegistry, StockpileZoneSnapshot } from "../zones";
 import { slotTile } from "../zones";
-import type { BuildingCatalog, BuildingCostLine, BuildingRotation } from "./catalog";
+import type {
+  BuildingCatalog,
+  BuildingCostLine,
+  BuildingRecipeDefinition,
+  BuildingRotation,
+} from "./catalog";
 import { type BuildingState, constructionStateForProgress } from "./lifecycle";
 import type { BuildingPlacementInput } from "./validation";
 import { findDeliveryTile, placementFootprintTiles } from "./validation";
@@ -30,6 +40,24 @@ export type BuildingCropPhase = (typeof BUILDING_CROP_PHASES)[number];
 
 export interface BuildingInventorySnapshot {
   readonly resourceId: string;
+  readonly count: number;
+}
+
+export interface BuildingRecipeLineSnapshot {
+  readonly resourceId: string;
+  readonly count: number;
+}
+
+export interface BuildingRecipeSnapshot {
+  readonly recipeId: string;
+  readonly inputs: readonly BuildingRecipeLineSnapshot[];
+  readonly outputs: readonly BuildingRecipeLineSnapshot[];
+  readonly workTicks: number;
+  readonly professionId: string | null;
+}
+
+export interface BuildingStockBreakdownSnapshot {
+  readonly category: string;
   readonly count: number;
 }
 
@@ -66,6 +94,8 @@ export interface BuildingSnapshot {
   readonly assignedWorkers: number;
   readonly internalInventory: readonly BuildingInventorySnapshot[];
   readonly internalCapacity: number;
+  readonly recipe: BuildingRecipeSnapshot | null;
+  readonly stockBreakdown: readonly BuildingStockBreakdownSnapshot[];
   readonly fuelOnHand: number;
   readonly fuelCapacity: number;
   readonly productionProgress: number;
@@ -165,7 +195,10 @@ export class BuildingRegistry {
   private nextBuildingId = 1;
   private readonly buildingsById = new Map<number, MutableBuilding>();
 
-  constructor(private readonly catalog: BuildingCatalog) {}
+  constructor(
+    private readonly catalog: BuildingCatalog,
+    private readonly resourceCatalog: ResourceCatalog = createResourceCatalog(),
+  ) {}
 
   create(input: BuildingPlacementInput, costGrid: CostGrid): BuildingSnapshot | null {
     const definition = this.catalog.get(input.defId);
@@ -214,25 +247,25 @@ export class BuildingRegistry {
     };
     updateConstructionState(building);
     this.buildingsById.set(building.id, building);
-    return snapshotBuilding(building);
+    return this.snapshotBuilding(building);
   }
 
   get(buildingId: number): BuildingSnapshot | null {
     const building = this.buildingsById.get(buildingId);
-    return building ? snapshotBuilding(building) : null;
+    return building ? this.snapshotBuilding(building) : null;
   }
 
   getAtTile(tileX: number, tileY: number): BuildingSnapshot | null {
     for (const building of this.sortedMutableBuildings()) {
       if (building.footprintTiles.some((tile) => tile.x === tileX && tile.y === tileY)) {
-        return snapshotBuilding(building);
+        return this.snapshotBuilding(building);
       }
     }
     return null;
   }
 
   all(): BuildingSnapshot[] {
-    return this.sortedMutableBuildings().map(snapshotBuilding);
+    return this.sortedMutableBuildings().map((building) => this.snapshotBuilding(building));
   }
 
   restore(buildings: readonly BuildingSnapshot[]): void {
@@ -385,14 +418,14 @@ export class BuildingRegistry {
       building.laborDone = 0;
       building.progress = 100;
       building.state = "built";
-      return snapshotBuilding(building);
+      return this.snapshotBuilding(building);
     }
     building.laborDone = Math.min(
       maxLaborDone,
       building.laborDone + Math.max(0, Math.trunc(ticks)),
     );
     updateConstructionState(building);
-    return snapshotBuilding(building);
+    return this.snapshotBuilding(building);
   }
 
   assignOccupant(buildingId: number, citizenId: number, allowOverCapacity = false): boolean {
@@ -428,7 +461,7 @@ export class BuildingRegistry {
   firstAvailableHome(): BuildingSnapshot | null {
     for (const building of this.sortedMutableBuildings()) {
       if (building.state !== "built" || building.capacity <= 0) continue;
-      if (building.occupantIds.length < building.capacity) return snapshotBuilding(building);
+      if (building.occupantIds.length < building.capacity) return this.snapshotBuilding(building);
     }
     return null;
   }
@@ -448,7 +481,7 @@ export class BuildingRegistry {
       Math.max(0, Math.trunc(count)),
     );
     building.status = building.assignedWorkers > 0 ? building.status : null;
-    return snapshotBuilding(building);
+    return this.snapshotBuilding(building);
   }
 
   setStatus(buildingId: number, status: string | null): void {
@@ -603,17 +636,66 @@ export class BuildingRegistry {
     catalog: ResourceCatalog,
     origin: { readonly x: number; readonly y: number },
   ): { buildingId: number; resourceId: string; tileX: number; tileY: number; distance: number } | null {
-    let best: { buildingId: number; resourceId: string; tileX: number; tileY: number; distance: number } | null = null;
-    for (const building of this.sortedMutableBuildings()) {
-      if (building.state !== "built") continue;
-      const edible = normalizeInventory(building.internalInventory).find((line) => catalog.isEdible(line.resourceId));
-      if (!edible) continue;
-      const distance = Math.abs(building.deliveryTileX - origin.x) + Math.abs(building.deliveryTileY - origin.y);
-      if (!best || distance < best.distance || (distance === best.distance && building.id < best.buildingId)) {
-        best = { buildingId: building.id, resourceId: edible.resourceId, tileX: building.deliveryTileX, tileY: building.deliveryTileY, distance };
+    const source = selectHouseholdPullSource(this.all(), catalog, origin, "food");
+    return source
+      ? {
+          buildingId: source.buildingId,
+          resourceId: source.resourceId,
+          tileX: source.tileX,
+          tileY: source.tileY,
+          distance: source.distance,
+        }
+      : null;
+  }
+
+  findFuelInternalSource(
+    catalog: ResourceCatalog,
+    origin: { readonly x: number; readonly y: number },
+  ): { buildingId: number; resourceId: string; tileX: number; tileY: number; distance: number } | null {
+    const source = selectHouseholdPullSource(this.all(), catalog, origin, "fuel");
+    return source
+      ? {
+          buildingId: source.buildingId,
+          resourceId: source.resourceId,
+          tileX: source.tileX,
+          tileY: source.tileY,
+          distance: source.distance,
+        }
+      : null;
+  }
+
+  findMarketDestination(
+    resourceId: string,
+    catalog: ResourceCatalog,
+    origin: { readonly x: number; readonly y: number },
+  ): { buildingId: number; tileX: number; tileY: number; distance: number } | null {
+    let best: { buildingId: number; tileX: number; tileY: number; distance: number } | null = null;
+    for (const market of this.all().filter((building) => building.defId === "building.market" && building.state === "built")) {
+      const distance = Math.abs(market.deliveryTileX - origin.x) + Math.abs(market.deliveryTileY - origin.y);
+      if (market.radius > 0 && distance > market.radius) continue;
+      if (!this.canStoreInternal(market.id, resourceId, 1, catalog)) continue;
+      if (!best || distance < best.distance || (distance === best.distance && market.id < best.buildingId)) {
+        best = { buildingId: market.id, tileX: market.deliveryTileX, tileY: market.deliveryTileY, distance };
       }
     }
     return best;
+  }
+
+  findMarketSource(
+    catalog: ResourceCatalog,
+    origin: { readonly x: number; readonly y: number },
+    category: "food" | "fuel",
+  ): { buildingId: number; resourceId: string; tileX: number; tileY: number; distance: number } | null {
+    const source = selectMarketSource(this.all(), catalog, origin, category);
+    return source
+      ? {
+          buildingId: source.buildingId,
+          resourceId: source.resourceId,
+          tileX: source.tileX,
+          tileY: source.tileY,
+          distance: source.distance,
+        }
+      : null;
   }
 
   completeWoodcutterRecipe(buildingId: number, catalog: ResourceCatalog, outputCount = 4): boolean {
@@ -625,6 +707,55 @@ export class BuildingRegistry {
     }
     this.setProductionProgress(buildingId, 0);
     this.setStatus(buildingId, "firewood ready");
+    return true;
+  }
+
+  canRunProductionRecipe(buildingId: number, catalog: ResourceCatalog): boolean {
+    const building = this.buildingsById.get(buildingId);
+    if (!building || building.state !== "built") return false;
+    const recipe = this.catalog.recipe(building.definition);
+    if (!recipe) return false;
+    if (!hasRecipeInputs(building, recipe)) return false;
+    return canStoreRecipeOutputs(this, building.id, recipe, catalog, 1);
+  }
+
+  completeProductionRecipe(
+    buildingId: number,
+    catalog: ResourceCatalog,
+    outputScale: number,
+    status: string,
+  ): boolean {
+    const building = this.buildingsById.get(buildingId);
+    if (!building || building.state !== "built") return false;
+    const recipe = this.catalog.recipe(building.definition);
+    if (!recipe || !hasRecipeInputs(building, recipe)) return false;
+    const scale = Math.max(0, outputScale);
+    if (!canStoreRecipeOutputs(this, buildingId, recipe, catalog, scale)) return false;
+
+    const consumed: { resourceId: string; count: number }[] = [];
+    for (const input of recipe.inputs) {
+      const taken = this.takeInternal(buildingId, input.resourceId, input.count);
+      if (!taken || taken.count !== input.count) {
+        for (const rollback of consumed) this.storeInternal(buildingId, rollback.resourceId, rollback.count, catalog);
+        return false;
+      }
+      consumed.push(taken);
+    }
+
+    const stored: { resourceId: string; count: number }[] = [];
+    for (const output of recipe.outputs) {
+      const count = scaledOutputCount(output.count, scale);
+      if (count <= 0) continue;
+      if (!this.storeInternal(buildingId, output.resourceId, count, catalog)) {
+        for (const rollback of stored) this.takeInternal(buildingId, rollback.resourceId, rollback.count);
+        for (const rollback of consumed) this.storeInternal(buildingId, rollback.resourceId, rollback.count, catalog);
+        return false;
+      }
+      stored.push({ resourceId: output.resourceId, count });
+    }
+
+    this.setProductionProgress(buildingId, 0);
+    this.setStatus(buildingId, status);
     return true;
   }
 
@@ -671,7 +802,7 @@ export class BuildingRegistry {
   demolish(buildingId: number): BuildingDemolishResult | null {
     const building = this.buildingsById.get(buildingId);
     if (!building) return null;
-    const snapshot = snapshotBuilding(building);
+    const snapshot = this.snapshotBuilding(building);
     const refundTiles =
       building.footprintTiles.length > 0
         ? building.footprintTiles
@@ -750,13 +881,24 @@ export class BuildingRegistry {
     return building?.reservations.find((reservation) => reservation.id === reservationId) ?? null;
   }
 
+  private snapshotBuilding(building: MutableBuilding): BuildingSnapshot {
+    return snapshotBuilding(
+      building,
+      this.catalog.recipe(building.definition),
+      this.resourceCatalog,
+    );
+  }
+
   private sortedMutableBuildings(): MutableBuilding[] {
     return Array.from(this.buildingsById.values()).sort((left, right) => left.id - right.id);
   }
 }
 
-export function createBuildingRegistry(catalog: BuildingCatalog): BuildingRegistry {
-  return new BuildingRegistry(catalog);
+export function createBuildingRegistry(
+  catalog: BuildingCatalog,
+  resourceCatalog?: ResourceCatalog,
+): BuildingRegistry {
+  return new BuildingRegistry(catalog, resourceCatalog);
 }
 
 export function buildingDeliveredCount(building: BuildingSnapshot): number {
@@ -800,7 +942,11 @@ function updateConstructionState(building: MutableBuilding): void {
   building.state = constructionStateForProgress(building.progress);
 }
 
-function snapshotBuilding(building: MutableBuilding): BuildingSnapshot {
+function snapshotBuilding(
+  building: MutableBuilding,
+  recipe: BuildingRecipeDefinition | null,
+  resourceCatalog: ResourceCatalog,
+): BuildingSnapshot {
   const reservations = building.reservations
     .map((reservation) => ({ ...reservation }))
     .sort((left, right) => left.id - right.id);
@@ -841,6 +987,11 @@ function snapshotBuilding(building: MutableBuilding): BuildingSnapshot {
     assignedWorkers: building.assignedWorkers,
     internalInventory: normalizeInventory(building.internalInventory),
     internalCapacity: building.internalCapacity,
+    recipe: recipe ? snapshotRecipe(recipe) : null,
+    stockBreakdown: stockBreakdownForInventory(
+      normalizeInventory(building.internalInventory),
+      resourceCatalog,
+    ),
     fuelOnHand: building.fuelOnHand,
     fuelCapacity: building.fuelCapacity,
     productionProgress: building.productionProgress,
@@ -906,9 +1057,46 @@ function internalLoad(building: MutableBuilding): number {
 }
 
 function radiusForDefinition(definition: BuildingDef): number {
+  if (definition.serviceRadius !== undefined) return definition.serviceRadius;
   if (definition.tags.includes("forager")) return 12;
   if (definition.tags.includes("forester")) return 16;
   return 0;
+}
+
+function snapshotRecipe(recipe: BuildingRecipeDefinition): BuildingRecipeSnapshot {
+  return {
+    recipeId: recipe.recipeId,
+    inputs: recipe.inputs.map((line) => ({ ...line })),
+    outputs: recipe.outputs.map((line) => ({ ...line })),
+    workTicks: recipe.workTicks,
+    professionId: recipe.professionId,
+  };
+}
+
+function hasRecipeInputs(building: MutableBuilding, recipe: BuildingRecipeDefinition): boolean {
+  return recipe.inputs.every((line) => {
+    const held = building.internalInventory.find((entry) => entry.resourceId === line.resourceId)?.count ?? 0;
+    return held >= line.count;
+  });
+}
+
+function canStoreRecipeOutputs(
+  registry: BuildingRegistry,
+  buildingId: number,
+  recipe: BuildingRecipeDefinition,
+  catalog: ResourceCatalog,
+  outputScale: number,
+): boolean {
+  return recipe.outputs.every((line) => {
+    const count = scaledOutputCount(line.count, outputScale);
+    return count <= 0 || registry.canStoreInternal(buildingId, line.resourceId, count, catalog);
+  });
+}
+
+function scaledOutputCount(count: number, outputScale: number): number {
+  const normalized = Math.max(0, Math.trunc(count));
+  if (normalized <= 0 || outputScale <= 0) return 0;
+  return Math.floor(normalized * outputScale);
 }
 
 function restoreCropPhase(value: unknown): BuildingCropPhase | null {

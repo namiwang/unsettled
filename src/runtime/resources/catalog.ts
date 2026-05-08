@@ -3,6 +3,9 @@ import type { ContentBundle, RawMaterialFlag, ResourceDef } from "../../engine/c
 export const RESOURCE_LOG = "resource.log";
 export const RESOURCE_BERRY = "resource.berry";
 export const RESOURCE_FIREWOOD = "resource.firewood";
+export const RESOURCE_PLANK = "resource.plank";
+export const RESOURCE_IRON_ORE = "resource.iron_ore";
+export const RESOURCE_TOOL = "resource.tool";
 export const RESOURCE_FISH = "resource.fish";
 export const RESOURCE_GRAIN = "resource.grain";
 
@@ -34,6 +37,36 @@ const FALLBACK_RESOURCES: readonly ResourceDef[] = [
     name: "Firewood",
     flags: ["Fuel", "WoodFuel"],
     subFlags: ["WoodFuel"],
+    stackSize: 25,
+    weight: 2,
+  },
+  {
+    id: RESOURCE_PLANK,
+    schemaVersion: 1,
+    contentVersion: "0.13.0",
+    name: "Planks",
+    flags: ["Wood", "Construction"],
+    subFlags: [],
+    stackSize: 50,
+    weight: 3,
+  },
+  {
+    id: RESOURCE_IRON_ORE,
+    schemaVersion: 1,
+    contentVersion: "0.13.0",
+    name: "Iron Ore",
+    flags: ["Iron", "Construction"],
+    subFlags: [],
+    stackSize: 50,
+    weight: 5,
+  },
+  {
+    id: RESOURCE_TOOL,
+    schemaVersion: 1,
+    contentVersion: "0.13.1",
+    name: "Tool",
+    flags: ["Tool"],
+    subFlags: [],
     stackSize: 25,
     weight: 2,
   },
@@ -86,6 +119,10 @@ export class ResourceCatalog {
 
   isFuel(resourceId: string): boolean {
     return this.flagsFor(resourceId).includes("Fuel");
+  }
+
+  isTool(resourceId: string): boolean {
+    return this.flagsFor(resourceId).includes("Tool");
   }
 
   stackSize(resourceId: string): number {

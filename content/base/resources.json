@@ -42,6 +42,41 @@
     "weight": 2
   },
   {
+    "id": "resource.plank",
+    "schemaVersion": 1,
+    "contentVersion": "0.13.0",
+    "name": "Planks",
+    "flags": [
+      "Wood",
+      "Construction"
+    ],
+    "stackSize": 50,
+    "weight": 3
+  },
+  {
+    "id": "resource.iron_ore",
+    "schemaVersion": 1,
+    "contentVersion": "0.13.0",
+    "name": "Iron Ore",
+    "flags": [
+      "Iron",
+      "Construction"
+    ],
+    "stackSize": 50,
+    "weight": 5
+  },
+  {
+    "id": "resource.tool",
+    "schemaVersion": 1,
+    "contentVersion": "0.13.1",
+    "name": "Tool",
+    "flags": [
+      "Tool"
+    ],
+    "stackSize": 25,
+    "weight": 2
+  },
+  {
     "id": "resource.fish",
     "schemaVersion": 1,
     "contentVersion": "0.9.9",

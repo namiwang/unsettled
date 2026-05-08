@@ -131,6 +131,7 @@ export interface SnapshotRuntimeState {
     readonly gestationStart?: number | null;
     readonly lastBirth?: number | null;
     readonly followCitizenId?: number | null;
+    readonly toolDurability?: number;
   }[];
   readonly citizenCarry: readonly {
     readonly citizenId: number;

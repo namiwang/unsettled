@@ -34,6 +34,19 @@ const BuildSchema = Schema.Struct({
   }),
 });
 
+const RecipeResourceLineSchema = Schema.Struct({
+  resource: IdSchema,
+  count: PositiveIntSchema,
+});
+
+const ProduceSchema = Schema.Struct({
+  recipe: IdSchema,
+  inputs: Schema.optionalWith(Schema.Array(RecipeResourceLineSchema), { default: () => [] }),
+  outputs: Schema.optionalWith(Schema.Array(RecipeResourceLineSchema), { default: () => [] }),
+  workTicks: PositiveIntSchema,
+  profession: Schema.optional(IdSchema),
+});
+
 const WorkSchema = Schema.Struct({
   default: Schema.optionalWith(NonNegativeIntSchema, { default: () => 0 }),
   min: Schema.optionalWith(NonNegativeIntSchema, { default: () => 0 }),
@@ -61,6 +74,8 @@ export const BuildingDefSchema = Schema.Struct({
   build: Schema.optional(BuildSchema),
   work: Schema.optional(WorkSchema),
   storage: Schema.optional(StorageSchema),
+  produce: Schema.optional(ProduceSchema),
+  serviceRadius: Schema.optional(NonNegativeIntSchema),
   capacity: Schema.optionalWith(NonNegativeIntSchema, { default: () => 0 }),
   depth: Schema.optionalWith(NonNegativeIntSchema, { default: () => 0 }),
   decorationOffsets: Schema.optionalWith(Schema.Array(DecorationOffsetSchema), {

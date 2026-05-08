@@ -70,7 +70,7 @@ export interface LaborJobSnapshot extends BaseJobSnapshot {
   readonly workTileY: number;
 }
 
-export type BuildingHaulMode = "input" | "output" | "fuel";
+export type BuildingHaulMode = "input" | "output" | "fuel" | "market";
 export type BuildingHaulSourceEndpoint = "stockpile" | "building";
 export type BuildingHaulDestinationEndpoint = "stockpile" | "building" | "homeFuel";
 
@@ -93,7 +93,14 @@ export interface BuildingHaulJobSnapshot extends BaseJobSnapshot {
   readonly toTileY: number;
 }
 
-export type WorkplaceRecipeKind = "woodcutter" | "fisher" | "foresterPlant" | "cropHarvest";
+export type WorkplaceRecipeKind =
+  | "woodcutter"
+  | "fisher"
+  | "foresterPlant"
+  | "cropHarvest"
+  | "sawmill"
+  | "smith"
+  | "toolmaker";
 
 export interface WorkplaceWorkJobSnapshot extends BaseJobSnapshot {
   readonly kind: "workplaceWork";

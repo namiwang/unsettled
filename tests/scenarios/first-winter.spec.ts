@@ -31,7 +31,7 @@ describe("first winter scenario", () => {
       (PHASE_CHECKPOINT_TICK - loaded.snapshot.tick) / TICKS_PER_DAY,
     );
     expect(loaded.manifest.success?.minimumLivingCitizens).toBe(5);
-    expect(loaded.decoded.migrationSteps.map((step) => `${step.fromVersion}->${step.toVersion}`)).toEqual(["3->4", "4->5", "5->6"]);
+    expect(loaded.decoded.migrationSteps.map((step) => `${step.fromVersion}->${step.toVersion}`)).toEqual(["3->4", "4->5", "5->6", "6->7"]);
     expect(stockpileCount(loaded.snapshot.runtime.stockpiles, "resource.firewood")).toBeGreaterThan(0);
     expect(loaded.manifest.requiredBuildings).toEqual(
       expect.arrayContaining([

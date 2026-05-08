@@ -43,6 +43,7 @@ export interface SerializedCitizen {
   readonly gestationStart?: number | null;
   readonly lastBirth?: number | null;
   readonly followCitizenId?: number | null;
+  readonly toolDurability?: number;
 }
 
 export interface SerializedSaveBody {
@@ -221,6 +222,7 @@ function serializeCitizen(
           gestationStart: extra.identity.gestationStart ?? null,
           lastBirth: extra.identity.lastBirth ?? null,
           followCitizenId: extra.identity.followCitizenId ?? null,
+          toolDurability: extra.identity.toolDurability ?? 0,
         }
       : {}),
   };

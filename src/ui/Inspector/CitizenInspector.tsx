@@ -63,6 +63,8 @@ export function CitizenInspector({ runtime, citizenId, onClose }: CitizenInspect
         <dd>{citizen.hunger}/25</dd>
         <dt>Cold</dt>
         <dd>{citizen.cold}/20</dd>
+        <dt>Tool</dt>
+        <dd>{citizen.toolDurability > 0 ? citizen.toolDurability + "/24" : "no tool"}</dd>
         <dt>Home</dt>
         <dd>{citizen.homeId === null ? "none" : "#" + citizen.homeId}</dd>
         <dt>Household</dt>

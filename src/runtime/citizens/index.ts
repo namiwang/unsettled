@@ -46,3 +46,13 @@ export {
 } from "./snapshot";
 export { respawnCitizen, spawnCitizen, type SpawnedCitizen, spawnInitialCitizens } from "./spawn";
 export { createStuckConfig, DEFAULT_STUCK_CONFIG, type StuckConfig } from "./stuck";
+export {
+  clampToolDurability,
+  consumeToolUse,
+  hasUsableTool,
+  MAX_TOOL_DURABILITY,
+  resolveToolStateForWork,
+  type ToolFetchContext,
+  type ToolWorkState,
+  tryFetchFreshTool,
+} from "./tools";

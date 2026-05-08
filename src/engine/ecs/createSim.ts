@@ -20,6 +20,7 @@ import {
   type CitizenNotification,
   type CitizenRenderSnapshot,
   citizenSnapshotFromEntity,
+  clampToolDurability,
   COLD_UPDATE_TICKS,
   createCitizenRegistry,
   Home,
@@ -209,7 +210,7 @@ export function createSim(options: SimOptions = {}): Sim {
   const pathfinding = createPathfindingService(world.costGrid);
   const resourceCatalog = createResourceCatalog(options.contentBundle);
   const buildingCatalog = createBuildingCatalog(options.contentBundle);
-  const buildings = createBuildingRegistry(buildingCatalog);
+  const buildings = createBuildingRegistry(buildingCatalog, resourceCatalog);
   const professions = new ProfessionAssignment(options.contentBundle ?? { contentVersion: "0.0.0", resources: [], buildings: [], professions: [] });
   const households = createHouseholdRegistry();
   const populationStats = createPopulationStatsRegistry();
@@ -931,6 +932,7 @@ function restoreSimState(options: {
     spawned.identity.gestationStart = identity?.gestationStart ?? null;
     spawned.identity.lastBirth = identity?.lastBirth ?? null;
     spawned.identity.followCitizenId = identity?.followCitizenId ?? null;
+    spawned.identity.toolDurability = clampToolDurability(identity?.toolDurability ?? spawned.identity.toolDurability);
     spawned.position.tileX = citizen.tileX;
     spawned.position.tileY = citizen.tileY;
     spawned.movement.prevTileX = citizen.prevTileX;
@@ -1273,6 +1275,7 @@ function runtimeSnapshot(
               gestationStart: identity.gestationStart,
               lastBirth: identity.lastBirth,
               followCitizenId: identity.followCitizenId,
+              toolDurability: identity.toolDurability,
             }
           : {
               citizenId,
@@ -1292,6 +1295,7 @@ function runtimeSnapshot(
               gestationStart: null,
               lastBirth: null,
               followCitizenId: null,
+              toolDurability: 0,
             };
       })
       .sort((left, right) => left.citizenId - right.citizenId),

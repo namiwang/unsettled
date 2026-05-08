@@ -35,4 +35,14 @@ describe("stockpile zones", () => {
     expect(stockpiles.store(zone!.id, 0, "resource.log", 50, catalog)).toBe(true);
     expect(stockpiles.store(zone!.id, 0, "resource.log", 1, catalog)).toBe(false);
   });
+
+  it("accepts planks anywhere Wood is accepted", () => {
+    const catalog = createResourceCatalog();
+    const stockpiles = createStockpileRegistry(8, 8);
+    const zone = stockpiles.create({ x: 0, y: 0, w: 1, h: 1, acceptFlags: ["Wood"] });
+
+    expect(zone).not.toBeNull();
+    expect(stockpiles.store(zone!.id, 0, "resource.plank", 4, catalog)).toBe(true);
+    expect(stockpiles.peekSlot(zone!.id, 0)).toEqual({ resourceId: "resource.plank", count: 4 });
+  });
 });

@@ -125,6 +125,37 @@ describe("content schemas", () => {
     expect(result.success).toBe(true);
   });
 
+  it("accepts production recipes and market service radius", () => {
+    const recipeResult = decodeForTest(BuildingDefSchema, {
+      id: "building.sawmill",
+      schemaVersion: 1,
+      contentVersion: "0.13.3",
+      name: "Sawmill",
+      footprint: { w: 3, h: 3, allowedTerrain: ["grass", "forest"] },
+      build: { workRequired: 0, buildRequirement: [] },
+      storage: { flags: ["Wood", "Construction"], volumeLimit: 20 },
+      produce: {
+        recipe: "recipe.planks_from_logs",
+        inputs: [{ resource: "resource.log", count: 2 }],
+        outputs: [{ resource: "resource.plank", count: 4 }],
+        workTicks: 60,
+        profession: "profession.woodcutter",
+      },
+    });
+    const marketResult = decodeForTest(BuildingDefSchema, {
+      id: "building.market",
+      schemaVersion: 1,
+      contentVersion: "0.13.3",
+      name: "Market",
+      footprint: { w: 4, h: 4, allowedTerrain: ["grass", "forest"] },
+      storage: { flags: ["Edible", "Fuel", "Tool"], volumeLimit: 16 },
+      serviceRadius: 16,
+    });
+
+    expect(recipeResult.success).toBe(true);
+    expect(marketResult.success).toBe(true);
+  });
+
   it("rejects invalid construction material counts", () => {
     const result = decodeForTest(BuildingDefSchema, {
       id: "building.bad_cottage",

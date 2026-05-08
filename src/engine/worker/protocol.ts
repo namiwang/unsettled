@@ -229,6 +229,7 @@ const CitizenSnapshotSchema = Schema.Struct({
   gestationStart: Schema.NullOr(U32Schema),
   lastBirth: Schema.NullOr(U32Schema),
   followCitizenId: Schema.NullOr(U32Schema),
+  toolDurability: U8Schema,
   tileX: U16Schema,
   tileY: U16Schema,
   prevTileX: U16Schema,
@@ -360,7 +361,7 @@ const LaborJobSnapshotSchema = Schema.Struct({
 const BuildingHaulJobSnapshotSchema = Schema.Struct({
   ...BaseJobFields,
   kind: Schema.Literal("buildingHaul"),
-  mode: Schema.Literal("fuel", "input", "output"),
+  mode: Schema.Literal("fuel", "input", "market", "output"),
   resourceId: Schema.String,
   amount: U16Schema,
   fromEndpoint: Schema.Literal("stockpile", "building"),
@@ -381,7 +382,7 @@ const WorkplaceWorkJobSnapshotSchema = Schema.Struct({
   kind: Schema.Literal("workplaceWork"),
   buildingId: U32Schema,
   workSlot: U8Schema,
-  recipe: Schema.Literal("woodcutter", "fisher", "foresterPlant", "cropHarvest"),
+  recipe: Schema.Literal("woodcutter", "fisher", "foresterPlant", "cropHarvest", "sawmill", "smith", "toolmaker"),
   workTileX: U16Schema,
   workTileY: U16Schema,
   outputResourceId: Schema.NullOr(Schema.String),
@@ -449,6 +450,21 @@ const BuildingInventorySnapshotSchema = Schema.Struct({
   resourceId: Schema.String,
   count: U16Schema,
 });
+const BuildingRecipeLineSnapshotSchema = Schema.Struct({
+  resourceId: Schema.String,
+  count: U16Schema,
+});
+const BuildingRecipeSnapshotSchema = Schema.Struct({
+  recipeId: Schema.String,
+  inputs: Schema.Array(BuildingRecipeLineSnapshotSchema),
+  outputs: Schema.Array(BuildingRecipeLineSnapshotSchema),
+  workTicks: U16Schema,
+  professionId: Schema.NullOr(Schema.String),
+});
+const BuildingStockBreakdownSnapshotSchema = Schema.Struct({
+  category: Schema.String,
+  count: U16Schema,
+});
 const BuildingCropPhaseSchema = Schema.Literal("fallow", "planted", "growing", "harvestable");
 const BuildingSnapshotSchema = Schema.Struct({
   id: U32Schema,
@@ -478,6 +494,8 @@ const BuildingSnapshotSchema = Schema.Struct({
   assignedWorkers: U16Schema,
   internalInventory: Schema.Array(BuildingInventorySnapshotSchema),
   internalCapacity: U16Schema,
+  recipe: Schema.NullOr(BuildingRecipeSnapshotSchema),
+  stockBreakdown: Schema.Array(BuildingStockBreakdownSnapshotSchema),
   fuelOnHand: U16Schema,
   fuelCapacity: U16Schema,
   productionProgress: U8Schema,
