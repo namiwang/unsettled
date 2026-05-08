@@ -7,12 +7,13 @@ and prints a diff report to stdout.
 
 `bench/baselines/v0.23.0.json` is a measured baseline, not a budget ceiling:
 the committed calibration evidence lives in `bench/results/v0.23.0.json`,
-including GitHub Actions ci runs 25564822238 and 25565644770 for CI-portable
-numbers. The baseline uses the max observed metric across those passes with a
-10% regression tolerance. Tick p95 is aggregated as the median of per-run p95
-values so a one-off GC pause does not fail the gate; sustained regressions
-across the three deterministic runs still fail. A sustained >10% regression
-in tick, render proxy, memory, or pathfinding-share metrics fails `pnpm bench`.
+including GitHub Actions ci runs 25564822238, 25565644770, and 25566226795 for
+CI-portable numbers. The baseline uses the max observed metric across those
+passes with a 10% regression tolerance. Tick p95 is aggregated as the median of
+per-run p95 values so a one-off GC pause does not fail the gate; sustained
+regressions across the three deterministic runs still fail. A sustained >10%
+regression in tick, render proxy, memory, or pathfinding-share metrics fails
+`pnpm bench`.
 
 ## v0.23.1 — SoA conversion
 

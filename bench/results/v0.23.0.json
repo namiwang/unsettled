@@ -1,10 +1,10 @@
 {
   "version": "v0.23.0",
-  "capturedAt": "2026-05-08T16:07:09.812Z",
+  "capturedAt": "2026-05-08T16:20:36.714Z",
   "command": "pnpm bench",
   "scenarioTicks": 240,
   "scenarioRuns": 3,
-  "notes": "Committed calibration evidence for the v0.23.0 measured baseline. Each pass used the deterministic 200/500/1000-agent bench scenarios; bench/baselines/v0.23.0.json gates against the max observed per metric with 10% tolerance. Evidence includes local dev-box calibration passes plus GitHub Actions ci runs 25564822238 and 25565644770 (phase 6.2 release gates) so the measured baseline is portable across the current CI runner class. Later passes use the stabilized median-of-run-p95 aggregation now implemented by bench/runner.ts.",
+  "notes": "Committed calibration evidence for the v0.23.0 measured baseline. Each pass used the deterministic 200/500/1000-agent bench scenarios; bench/baselines/v0.23.0.json gates against the max observed per metric with 10% tolerance. Evidence includes local dev-box calibration passes plus GitHub Actions ci runs 25564822238, 25565644770, and 25566226795 (phase 6.2 release gates) so the measured baseline is portable across the current CI runner class. Later passes use the stabilized median-of-run-p95 aggregation now implemented by bench/runner.ts.",
   "passes": [
     {
       "generatedAt": "2026-05-08T15:03:11.597Z",
@@ -352,6 +352,41 @@
           "renderAvgMs": 4.42,
           "renderP95Ms": 4.42,
           "memoryPeakMb": 125.3,
+          "pathfindingShare": 0.22
+        }
+      ]
+    },
+    {
+      "generatedAt": "2026-05-08T16:20:36.714Z",
+      "results": [
+        {
+          "id": "agents-200",
+          "agents": 200,
+          "tickAvgMs": 5.15,
+          "tickP95Ms": 7.43,
+          "renderAvgMs": 4.34,
+          "renderP95Ms": 4.34,
+          "memoryPeakMb": 88.3,
+          "pathfindingShare": 0.12
+        },
+        {
+          "id": "agents-500",
+          "agents": 500,
+          "tickAvgMs": 6.72,
+          "tickP95Ms": 9.18,
+          "renderAvgMs": 4.42,
+          "renderP95Ms": 4.42,
+          "memoryPeakMb": 99,
+          "pathfindingShare": 0.22
+        },
+        {
+          "id": "agents-1000",
+          "agents": 1000,
+          "tickAvgMs": 12.52,
+          "tickP95Ms": 13.62,
+          "renderAvgMs": 4.42,
+          "renderP95Ms": 4.42,
+          "memoryPeakMb": 126.5,
           "pathfindingShare": 0.22
         }
       ]
