@@ -6,11 +6,16 @@ import {
   createIndexedDbPersistenceAdapter,
   CURRENT_CODEC_VERSION,
   CURRENT_SAVE_SCHEMA_VERSION,
+  formatSavePackList,
   isPersistenceError,
+  isSavePackCompatibilityError,
   loadAutosavedSnapshot,
   loadSavedSnapshot,
+  normalizeSavePackReferences,
   type PersistenceAdapter,
   type SaveMeta,
+  type SavePackCompatibilityError,
+  type SavePackReference,
   serializeSnapshot,
   shouldAutosaveTick,
   type Thumbnail,
@@ -28,6 +33,8 @@ interface SavePanelProps {
   readonly onLoadSnapshot: (snapshot: SnapshotState) => void;
   readonly adapter?: PersistenceAdapter;
   readonly now?: () => number;
+  readonly activePacks?: readonly SavePackReference[];
+  readonly installedPacks?: readonly SavePackReference[];
 }
 
 type ConfirmState =
@@ -37,18 +44,25 @@ type ConfirmState =
   | null;
 
 type RecoveryState = { readonly item: SaveListItem; readonly message: string } | null;
+type PackCompatibilityState = {
+  readonly item: SaveListItem;
+  readonly error: SavePackCompatibilityError;
+} | null;
 
 type SaveListItem =
   | { readonly kind: "manual"; readonly save: SaveMeta }
   | { readonly kind: "autosave"; readonly autosave: AutosaveRecord };
 
 const defaultAdapter = createIndexedDbPersistenceAdapter();
+const EMPTY_PACKS: readonly SavePackReference[] = [];
 
 export function SavePanel({
   runtime,
   onLoadSnapshot,
   adapter = defaultAdapter,
   now = Date.now,
+  activePacks = EMPTY_PACKS,
+  installedPacks,
 }: SavePanelProps) {
   const [open, setOpen] = useState(false);
   const [title, setTitle] = useState(() => defaultSaveTitle(now()));
@@ -58,6 +72,7 @@ export function SavePanel({
   const [error, setError] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<ConfirmState>(null);
   const [recovery, setRecovery] = useState<RecoveryState>(null);
+  const [packCompatibility, setPackCompatibility] = useState<PackCompatibilityState>(null);
   const lastAutosaveMonth = useRef(0);
   const autosaveBusy = useRef(false);
 
@@ -93,14 +108,14 @@ export function SavePanel({
       autosaveBusy.current = true;
       void runtime
         .requestSnapshot()
-        .then((snapshot) => writeAutosave(adapter, snapshot, stats.tick, now()))
+        .then((snapshot) => writeAutosave(adapter, snapshot, stats.tick, now(), activePacks))
         .catch((err: unknown) => setError(errorMessage(err)))
         .finally(() => {
           autosaveBusy.current = false;
         });
     });
     return unsubscribe;
-  }, [adapter, now, runtime]);
+  }, [activePacks, adapter, now, runtime]);
 
   const save = useCallback(async () => {
     if (!runtime || busy) return;
@@ -108,7 +123,8 @@ export function SavePanel({
     setError(null);
     try {
       const snapshot = await runtime.requestSnapshot();
-      const payload = serializeSnapshot(snapshot.state);
+      const savePacks = normalizeSavePackReferences(activePacks);
+      const payload = serializeSnapshot(snapshot.state, { packs: savePacks });
       const header = unframeSave(payload).header;
       const timestamp = now();
       const saveId = `save-${timestamp}-${snapshot.state.tick}`;
@@ -123,6 +139,7 @@ export function SavePanel({
         engineVersion: header.engineVersion,
         activeSnapshotId: snapshotId,
         byteLength: payload.byteLength,
+        packs: header.packs,
         thumbnailId: saveId,
       };
       await adapter.saveSnapshot(
@@ -149,11 +166,38 @@ export function SavePanel({
     } finally {
       setBusy(false);
     }
-  }, [adapter, busy, now, refresh, runtime, title]);
+  }, [activePacks, adapter, busy, now, refresh, runtime, title]);
 
   const startRename = useCallback((saveMeta: SaveMeta) => {
     setConfirm({ kind: "rename", save: saveMeta, title: saveMeta.title });
   }, []);
+
+  const loadItem = useCallback(
+    async (
+      item: SaveListItem,
+      allowMajorPackVersionMismatch = false,
+    ): Promise<SnapshotState> => {
+      const packLoadOptions = {
+        ...(installedPacks !== undefined ? { installedPacks } : {}),
+        ...(allowMajorPackVersionMismatch ? { allowMajorPackVersionMismatch: true } : {}),
+      };
+      const decoded =
+        item.kind === "manual"
+          ? await loadSavedSnapshot(adapter, {
+              saveId: item.save.saveId,
+              now,
+              ...packLoadOptions,
+            })
+          : await loadAutosavedSnapshot(adapter, {
+              saveId: item.autosave.saveId,
+              sequence: item.autosave.sequence,
+              now,
+              ...packLoadOptions,
+            });
+      return decoded.snapshot;
+    },
+    [adapter, installedPacks, now],
+  );
 
   const confirmAction = useCallback(async () => {
     if (!confirm || busy) return;
@@ -162,17 +206,15 @@ export function SavePanel({
     try {
       if (confirm.kind === "load") {
         try {
-          const decoded =
-            confirm.item.kind === "manual"
-              ? await loadSavedSnapshot(adapter, { saveId: confirm.item.save.saveId, now })
-              : await loadAutosavedSnapshot(adapter, {
-                  saveId: confirm.item.autosave.saveId,
-                  sequence: confirm.item.autosave.sequence,
-                  now,
-                });
-          onLoadSnapshot(decoded.snapshot);
+          const snapshot = await loadItem(confirm.item);
+          onLoadSnapshot(snapshot);
           setOpen(false);
         } catch (err) {
+          if (isSavePackCompatibilityError(err)) {
+            setPackCompatibility({ item: confirm.item, error: err });
+            setConfirm(null);
+            return;
+          }
           if (isCorruptedSaveError(err)) {
             setRecovery({ item: confirm.item, message: errorMessage(err) });
             setConfirm(null);
@@ -197,7 +239,7 @@ export function SavePanel({
     } finally {
       setBusy(false);
     }
-  }, [adapter, busy, confirm, now, onLoadSnapshot, refresh]);
+  }, [adapter, busy, confirm, loadItem, now, onLoadSnapshot, refresh]);
 
   const tryAutosaveRecovery = useCallback(async () => {
     if (!recovery || recovery.item.kind !== "manual" || busy) return;
@@ -207,17 +249,45 @@ export function SavePanel({
       const decoded = await loadAutosavedSnapshot(adapter, {
         saveId: recovery.item.save.saveId,
         now,
+        ...(installedPacks !== undefined ? { installedPacks } : {}),
       });
       onLoadSnapshot(decoded.snapshot);
       setRecovery(null);
       setConfirm(null);
       setOpen(false);
     } catch (err) {
+      if (isSavePackCompatibilityError(err)) {
+        setPackCompatibility({ item: recovery.item, error: err });
+        setRecovery(null);
+        return;
+      }
       setError(errorMessage(err));
     } finally {
       setBusy(false);
     }
-  }, [adapter, busy, now, onLoadSnapshot, recovery]);
+  }, [adapter, busy, installedPacks, now, onLoadSnapshot, recovery]);
+
+  const continuePackMismatchLoad = useCallback(async () => {
+    if (!packCompatibility || busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const snapshot = await loadItem(packCompatibility.item, true);
+      onLoadSnapshot(snapshot);
+      setPackCompatibility(null);
+      setConfirm(null);
+      setOpen(false);
+    } catch (err) {
+      if (isCorruptedSaveError(err)) {
+        setRecovery({ item: packCompatibility.item, message: errorMessage(err) });
+        setPackCompatibility(null);
+        return;
+      }
+      setError(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  }, [busy, loadItem, onLoadSnapshot, packCompatibility]);
 
   return (
     <section className="save-panel" aria-label="save and load">
@@ -250,6 +320,7 @@ export function SavePanel({
                   <div>
                     <h3>{titleForItem(item)}</h3>
                     <p>{subtitleForItem(item)}</p>
+                    <p className="save-panel__packs">{packSummaryForItem(item)}</p>
                   </div>
                   <div className="save-panel__actions">
                     <button
@@ -327,6 +398,24 @@ export function SavePanel({
           </div>
         </Modal>
       )}
+      {packCompatibility && (
+        <Modal
+          title={packCompatibilityTitle(packCompatibility.error)}
+          onClose={() => setPackCompatibility(null)}
+        >
+          <p>{packCompatibility.error.message}</p>
+          <div className="modal__actions">
+            <button type="button" onClick={() => setPackCompatibility(null)}>
+              {t("tutorial.close")}
+            </button>
+            {canOverridePackCompatibility(packCompatibility.error) && (
+              <button type="button" onClick={continuePackMismatchLoad} disabled={busy}>
+                {t("save.packMismatchContinue")}
+              </button>
+            )}
+          </div>
+        </Modal>
+      )}
     </section>
   );
 }
@@ -371,8 +460,30 @@ function subtitleForItem(item: SaveListItem): string {
   return item.kind === "manual" ? savedAt : `Autosave · ${savedAt}`;
 }
 
+function packSummaryForItem(item: SaveListItem): string {
+  const packs = packsForItem(item);
+  if (packs.length === 0) return t("save.packs.none");
+  return t("save.packs.list", { packs: formatSavePackList(packs) });
+}
+
+function packsForItem(item: SaveListItem): readonly SavePackReference[] {
+  return normalizeSavePackReferences(
+    item.kind === "manual" ? item.save.packs : item.autosave.packs,
+  );
+}
+
 function updatedAtForItem(item: SaveListItem): number {
   return item.kind === "manual" ? item.save.updatedAt : item.autosave.createdAt;
+}
+
+function packCompatibilityTitle(error: SavePackCompatibilityError): string {
+  return error.missingPacks.length > 0
+    ? t("save.packMissingTitle")
+    : t("save.packMismatchTitle");
+}
+
+function canOverridePackCompatibility(error: SavePackCompatibilityError): boolean {
+  return error.missingPacks.length === 0 && error.majorVersionMismatches.length > 0;
 }
 
 function thumbnailForSnapshot(snapshot: SnapshotState): string {

@@ -36,7 +36,7 @@ import type { DietEntrySnapshot, HappinessDriverSnapshot } from "../../runtime/h
 import type { HealthDriverSnapshot } from "../../runtime/health";
 import type { GraphStatsSnapshot, PopulationStatsSnapshot } from "../../runtime/stats";
 import type { TradeStateSnapshot } from "../../runtime/trade";
-import type { EnvironmentSnapshot } from "../../runtime/world";
+import type { ClimateRegion, EnvironmentSnapshot } from "../../runtime/world";
 
 export const SNAPSHOT_MAGIC = new Uint8Array([0x55, 0x53, 0x49, 0x4d]); // "USIM"
 export const SNAPSHOT_MAGIC_BYTES = 4;
@@ -58,10 +58,18 @@ export interface SnapshotCitizen {
   readonly path: Uint8Array;
 }
 
+export interface ScenarioRuntimeSnapshot {
+  readonly id: string;
+  readonly name: string;
+  readonly seed: string;
+  readonly climate: ClimateRegion;
+}
+
 export interface SnapshotRuntimeState {
   readonly rngDraws: number;
   readonly calendar: CalendarSnapshot | null;
   readonly environment: EnvironmentSnapshot | null;
+  readonly scenario: ScenarioRuntimeSnapshot | null;
   readonly resourceNodes: readonly {
     readonly id: number;
     readonly kind: string;
@@ -195,6 +203,7 @@ export const EMPTY_RUNTIME_STATE: SnapshotRuntimeState = {
   rngDraws: 0,
   calendar: null,
   environment: null,
+  scenario: null,
   resourceNodes: [],
   looseItems: [],
   stockpiles: [],

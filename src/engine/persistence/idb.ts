@@ -2,6 +2,7 @@ import { type DBSchema, deleteDB, type IDBPDatabase, openDB } from "idb";
 
 import type {
   AutosaveRecord,
+  ContentPackRecord,
   MigrationLog,
   PersistenceAdapter,
   SaveMeta,
@@ -17,6 +18,11 @@ import {
 } from "./types";
 
 interface UnsettledDb extends DBSchema {
+  packs: {
+    key: string;
+    value: ContentPackRecord;
+    indexes: { id: string };
+  };
   saves: {
     key: string;
     value: SaveMeta;
@@ -57,6 +63,27 @@ export class IndexedDbPersistenceAdapter implements PersistenceAdapter {
   private dbPromise: Promise<IDBPDatabase<UnsettledDb>> | null = null;
 
   constructor(private readonly options: IndexedDbPersistenceOptions = {}) {}
+
+  async putPack(pack: ContentPackRecord): Promise<void> {
+    await this.run(() => this.db().then((db) => db.put("packs", pack)));
+  }
+
+  async getPack(packId: string): Promise<ContentPackRecord | null> {
+    return this.run(async () =>
+      (await this.db()).get("packs", packId).then((value) => value ?? null),
+    );
+  }
+
+  async listPacks(): Promise<ContentPackRecord[]> {
+    return this.run(async () => {
+      const packs = await (await this.db()).getAll("packs");
+      return packs.sort((left, right) => left.id.localeCompare(right.id));
+    });
+  }
+
+  async deletePack(packId: string): Promise<void> {
+    await this.run(() => this.db().then((db) => db.delete("packs", packId)));
+  }
 
   async putSaveMeta(meta: SaveMeta): Promise<void> {
     await this.run(() => this.db().then((db) => db.put("saves", meta)));
@@ -245,6 +272,10 @@ async function openUnsettledDb(
     options.version ?? PERSISTENCE_DB_VERSION,
     {
       upgrade(db) {
+        if (!db.objectStoreNames.contains("packs")) {
+          const store = db.createObjectStore("packs", { keyPath: "id" });
+          store.createIndex("id", "id", { unique: true });
+        }
         if (!db.objectStoreNames.contains("saves")) {
           const store = db.createObjectStore("saves", { keyPath: "saveId" });
           store.createIndex("updatedAt", "updatedAt");

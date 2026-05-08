@@ -1,5 +1,6 @@
 import { inflate } from "pako";
 
+import { normalizeClimateRegion } from "../../runtime/world";
 import {
   EMPTY_RUNTIME_STATE,
   type SnapshotCitizen,
@@ -8,6 +9,7 @@ import {
 } from "../snapshot";
 import { checksumBytes, checksumsEqual } from "./checksum";
 import { runMigrations } from "./migrations";
+import { readSavePackReferences } from "./packCompatibility";
 import { SAVE_MAGIC, type SerializedSaveBody } from "./serialize";
 import {
   CURRENT_CODEC_VERSION,
@@ -113,7 +115,10 @@ function validateSaveHeader(header: SaveFileHeader): SaveFileHeader {
   if (typeof header.checksum !== "string" || header.checksum.length === 0) {
     throw new PersistenceError("decode", "save header has an invalid checksum");
   }
-  return header;
+  return {
+    ...header,
+    packs: readSavePackReferences((header as { readonly packs?: unknown }).packs),
+  };
 }
 
 export function saveBodyToSnapshot(
@@ -158,6 +163,7 @@ export function saveBodyToSnapshot(
     professions: body.professions ?? { quotas: [] },
     trade: body.trade ?? EMPTY_RUNTIME_STATE.trade,
     resourceLimits: body.resourceLimits ?? EMPTY_RUNTIME_STATE.resourceLimits,
+    scenario: normalizeScenarioRuntime(body.scenario),
     notifications: [...body.notifications].sort(compareById),
     notificationSnoozes: [...body.notificationSnoozes].sort((left, right) =>
       left.warningKind.localeCompare(right.warningKind),
@@ -194,6 +200,7 @@ function normalizeBody(body: SerializedSaveBody): SerializedSaveBody {
     reservations: body.reservations ?? [],
     calendar: body.calendar ?? null,
     environment: body.environment ?? null,
+    scenario: normalizeScenarioRuntime(body.scenario),
     citizenHomes: body.citizenHomes ?? [],
     citizenNeeds: body.citizenNeeds ?? [],
     citizenIdentities: body.citizenIdentities ?? [],
@@ -213,6 +220,17 @@ function normalizeBody(body: SerializedSaveBody): SerializedSaveBody {
     notificationSnoozes: body.notificationSnoozes ?? [],
     populationStats: body.populationStats ?? null,
     graphStats: body.graphStats ?? null,
+  };
+}
+
+function normalizeScenarioRuntime(value: unknown): SnapshotRuntimeState["scenario"] {
+  if (!value || typeof value !== "object") return null;
+  const input = value as Record<string, unknown>;
+  return {
+    id: typeof input.id === "string" && input.id.length > 0 ? input.id : "scenario.unknown",
+    name: typeof input.name === "string" && input.name.length > 0 ? input.name : "Unknown scenario",
+    seed: typeof input.seed === "string" && input.seed.length > 0 ? input.seed : "0",
+    climate: normalizeClimateRegion(input.climate),
   };
 }
 

@@ -1,7 +1,9 @@
+import type { ContentPackRecord } from "../../content/packs/types";
 import type { SnapshotState } from "../snapshot";
+export type { ContentPackRecord } from "../../content/packs/types";
 
 export const PERSISTENCE_DB_NAME = "unsettled";
-export const PERSISTENCE_DB_VERSION = 1;
+export const PERSISTENCE_DB_VERSION = 2;
 export const CURRENT_SAVE_SCHEMA_VERSION = 10;
 export const CURRENT_CODEC_VERSION = 1;
 export const AUTOSAVE_SLOT_COUNT = 3;
@@ -10,7 +12,9 @@ export type PersistenceErrorCode =
   | "blocked"
   | "checksum-mismatch"
   | "decode"
+  | "missing-pack"
   | "not-found"
+  | "pack-version-mismatch"
   | "quota-exceeded"
   | "unsupported-codec"
   | "unknown-version";
@@ -30,10 +34,16 @@ export interface SaveFileHeader {
   readonly contentVersion: string;
   readonly engineVersion: string;
   readonly codecVersion: number;
+  readonly packs: readonly SavePackReference[];
   readonly tick: number;
   readonly seed: string;
   readonly checksum: string;
   readonly byteLength: number;
+}
+
+export interface SavePackReference {
+  readonly id: string;
+  readonly version: string;
 }
 
 export interface SaveMeta {
@@ -46,6 +56,7 @@ export interface SaveMeta {
   readonly engineVersion: string;
   readonly activeSnapshotId: string;
   readonly byteLength: number;
+  readonly packs?: readonly SavePackReference[];
   readonly thumbnailId?: string;
 }
 
@@ -71,6 +82,7 @@ export interface AutosaveRecord {
   readonly codecVersion: number;
   readonly checksum: string;
   readonly byteLength: number;
+  readonly packs?: readonly SavePackReference[];
   readonly payload: Uint8Array;
 }
 
@@ -109,6 +121,10 @@ export interface DecodedSave {
 }
 
 export interface PersistenceAdapter {
+  putPack(pack: ContentPackRecord): Promise<void>;
+  getPack(packId: string): Promise<ContentPackRecord | null>;
+  listPacks(): Promise<ContentPackRecord[]>;
+  deletePack(packId: string): Promise<void>;
   putSaveMeta(meta: SaveMeta): Promise<void>;
   getSaveMeta(saveId: string): Promise<SaveMeta | null>;
   listSaves(): Promise<SaveMeta[]>;

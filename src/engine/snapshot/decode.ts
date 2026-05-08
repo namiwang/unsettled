@@ -1,3 +1,4 @@
+import { normalizeClimateRegion } from "../../runtime/world";
 import {
   EMPTY_RUNTIME_STATE,
   SNAPSHOT_MAGIC,
@@ -160,6 +161,7 @@ function parseRuntimeState(bytes: Uint8Array): SnapshotRuntimeState {
     rngDraws: parsed.rngDraws ?? 0,
     calendar: parsed.calendar ?? null,
     environment: parsed.environment ?? null,
+    scenario: parseScenarioRuntime(parsed.scenario),
     resourceNodes: parsed.resourceNodes ?? [],
     looseItems: parsed.looseItems ?? [],
     stockpiles: parsed.stockpiles ?? [],
@@ -179,5 +181,16 @@ function parseRuntimeState(bytes: Uint8Array): SnapshotRuntimeState {
     notificationSnoozes: parsed.notificationSnoozes ?? [],
     populationStats: parsed.populationStats ?? null,
     graphStats: parsed.graphStats ?? null,
+  };
+}
+
+function parseScenarioRuntime(value: unknown): SnapshotRuntimeState["scenario"] {
+  if (!value || typeof value !== "object") return null;
+  const input = value as Record<string, unknown>;
+  return {
+    id: typeof input.id === "string" && input.id.length > 0 ? input.id : "scenario.unknown",
+    name: typeof input.name === "string" && input.name.length > 0 ? input.name : "Unknown scenario",
+    seed: typeof input.seed === "string" && input.seed.length > 0 ? input.seed : "0",
+    climate: normalizeClimateRegion(input.climate),
   };
 }

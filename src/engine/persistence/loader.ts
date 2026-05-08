@@ -1,17 +1,22 @@
 import { deserializeSnapshotSave } from "./deserialize";
-import type { DecodedSave, MigrationLog, PersistenceAdapter } from "./types";
+import { checkSavePackCompatibility } from "./packCompatibility";
+import type { DecodedSave, MigrationLog, PersistenceAdapter, SavePackReference } from "./types";
 import { PersistenceError } from "./types";
 
 export interface LoadSavedSnapshotOptions {
   readonly saveId: string;
   readonly snapshotId?: string;
   readonly now?: () => number;
+  readonly installedPacks?: readonly SavePackReference[];
+  readonly allowMajorPackVersionMismatch?: boolean;
 }
 
 export interface LoadAutosavedSnapshotOptions {
   readonly saveId?: string;
   readonly sequence?: number;
   readonly now?: () => number;
+  readonly installedPacks?: readonly SavePackReference[];
+  readonly allowMajorPackVersionMismatch?: boolean;
 }
 
 export async function loadSavedSnapshot(
@@ -20,6 +25,7 @@ export async function loadSavedSnapshot(
 ): Promise<DecodedSave> {
   const snapshot = await adapter.loadSnapshot(options.saveId, options.snapshotId);
   const decoded = deserializeSnapshotSave(snapshot.payload);
+  await checkDecodedSavePacks(adapter, decoded, options);
   await logMigrationSteps(adapter, {
     saveId: options.saveId,
     snapshotId: snapshot.snapshotId,
@@ -40,6 +46,7 @@ export async function loadAutosavedSnapshot(
       : (autosaves.find((candidate) => candidate.sequence === options.sequence) ?? null);
   if (!record) throw new PersistenceError("not-found", "autosave was not found");
   const decoded = deserializeSnapshotSave(record.payload);
+  await checkDecodedSavePacks(adapter, decoded, options);
   await logMigrationSteps(adapter, {
     saveId: record.saveId,
     snapshotId: record.snapshotId,
@@ -47,6 +54,23 @@ export async function loadAutosavedSnapshot(
     ...(options.now ? { now: options.now } : {}),
   });
   return decoded;
+}
+
+async function checkDecodedSavePacks(
+  adapter: PersistenceAdapter,
+  decoded: DecodedSave,
+  options: {
+    readonly installedPacks?: readonly SavePackReference[];
+    readonly allowMajorPackVersionMismatch?: boolean;
+  },
+): Promise<void> {
+  if (decoded.header.packs.length === 0) return;
+  const installedPacks = options.installedPacks ?? (await adapter.listPacks());
+  checkSavePackCompatibility(decoded.header.packs, installedPacks, {
+    ...(options.allowMajorPackVersionMismatch !== undefined
+      ? { allowMajorVersionMismatch: options.allowMajorPackVersionMismatch }
+      : {}),
+  });
 }
 
 async function logMigrationSteps(

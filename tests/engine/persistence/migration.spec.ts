@@ -94,6 +94,7 @@ function frameBody(
     contentVersion: body.contentVersion,
     engineVersion: "test",
     codecVersion: CURRENT_CODEC_VERSION,
+    packs: [],
     tick: body.tick,
     seed: "9",
     checksum: checksumBytes(compressed),

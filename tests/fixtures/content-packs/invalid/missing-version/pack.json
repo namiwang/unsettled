@@ -1,0 +1,7 @@
+{
+  "id": "pack.bad_manifest",
+  "name": "Bad Manifest",
+  "content": {
+    "resources": ["resources/bad.json"]
+  }
+}

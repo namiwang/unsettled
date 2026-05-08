@@ -1,0 +1,15 @@
+{
+  "id": "pack.maritime",
+  "version": "1.0.0",
+  "name": "Maritime Pack",
+  "dependsOn": {
+    "pack.base": "0.24.0"
+  },
+  "content": {
+    "resources": ["resources/fish.json"],
+    "buildings": ["buildings/fishing_pier.json"],
+    "professions": ["professions/fisher.json"],
+    "scenarios": ["scenarios/coast.json"]
+  },
+  "atlases": ["atlases/maritime.png", "atlases/maritime.json"]
+}

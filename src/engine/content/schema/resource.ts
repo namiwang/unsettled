@@ -11,6 +11,7 @@ export const ResourceDefSchema = Schema.Struct({
   schemaVersion: SchemaVersionSchema,
   contentVersion: ContentVersionSchema,
   name: Schema.NonEmptyString,
+  extends: Schema.optional(IdSchema),
   flags: NonEmptyFlagsSchema,
   subFlags: Schema.optionalWith(Schema.Array(RawMaterialSubFlagSchema), { default: () => [] }),
   stackSize: Schema.optionalWith(PositiveIntSchema, { default: () => 50 }),

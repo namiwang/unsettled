@@ -6,7 +6,9 @@ import {
   CURRENT_CODEC_VERSION,
   CURRENT_SAVE_SCHEMA_VERSION,
   type PersistenceAdapter,
+  type SavePackReference,
   serializeSnapshot,
+  unframeSave,
 } from "../../src/engine/persistence";
 import type { SnapshotState } from "../../src/engine/snapshot";
 import type { SimRuntime } from "../../src/runtime/sim";
@@ -78,6 +80,36 @@ describe("SavePanel", () => {
     sim.dispose();
   });
 
+  it("shows save pack lists and writes active packs into new saves", async () => {
+    const sim = createSim({ seed: 13n, autonomousJobs: false });
+    const snapshot = sim.takeSnapshot();
+    const packs = [{ id: "pack.maritime", version: "1.0.0" }] satisfies SavePackReference[];
+    const adapter = fakeAdapter(snapshot.state, { savePacks: packs });
+    const runtime = fakeRuntime(snapshot);
+    const container = await mountSavePanel({
+      runtime,
+      adapter,
+      activePacks: packs,
+      installedPacks: packs,
+    });
+
+    await openPanel(container);
+    expect(container.textContent).toContain("Packs: pack.maritime v1.0.0");
+
+    const saveButton = Array.from(container.querySelectorAll("button")).find(
+      (button) => button.textContent === "Save",
+    ) as HTMLButtonElement;
+    await act(async () => {
+      saveButton.click();
+      await settle();
+    });
+    await waitFor(() => vi.mocked(adapter.saveSnapshot).mock.calls.length === 1);
+    const [meta, savedSnapshot] = vi.mocked(adapter.saveSnapshot).mock.calls[0]!;
+    expect(meta.packs).toEqual(packs);
+    expect(unframeSave(savedSnapshot.payload).header.packs).toEqual(packs);
+    sim.dispose();
+  });
+
   it("confirms manual load and delete actions", async () => {
     const sim = createSim({ seed: 4n, autonomousJobs: false });
     const snapshot = sim.takeSnapshot();
@@ -100,6 +132,65 @@ describe("SavePanel", () => {
     await clickModalButton(container, "Delete");
     await waitFor(() => vi.mocked(adapter.deleteSave).mock.calls.length === 1);
     expect(adapter.deleteSave).toHaveBeenCalledWith("existing");
+    sim.dispose();
+  });
+
+  it("blocks loading when a required pack is missing", async () => {
+    const sim = createSim({ seed: 14n, autonomousJobs: false });
+    const snapshot = sim.takeSnapshot();
+    const savePacks = [{ id: "pack.maritime", version: "1.0.0" }] satisfies SavePackReference[];
+    const adapter = fakeAdapter(snapshot.state, { savePacks });
+    const runtime = fakeRuntime(snapshot);
+    const onLoadSnapshot = vi.fn();
+    const container = await mountSavePanel({
+      runtime,
+      adapter,
+      installedPacks: [],
+      onLoadSnapshot,
+    });
+
+    await openPanel(container);
+    await clickItemButton(container, "Existing Save", "Load");
+    await clickModalButton(container, "Load");
+    await waitFor(
+      () => container.textContent?.includes("this save needs pack pack.maritime v1.0.0; install?") ?? false,
+    );
+
+    expect(onLoadSnapshot).not.toHaveBeenCalled();
+    sim.dispose();
+  });
+
+  it("requires confirmation before loading with a major pack version mismatch", async () => {
+    const sim = createSim({ seed: 15n, autonomousJobs: false });
+    const snapshot = sim.takeSnapshot();
+    const savePacks = [{ id: "pack.maritime", version: "1.0.0" }] satisfies SavePackReference[];
+    const installedPacks = [
+      { id: "pack.maritime", version: "2.0.0" },
+    ] satisfies SavePackReference[];
+    const adapter = fakeAdapter(snapshot.state, { savePacks });
+    const runtime = fakeRuntime(snapshot);
+    const onLoadSnapshot = vi.fn();
+    const container = await mountSavePanel({
+      runtime,
+      adapter,
+      installedPacks,
+      onLoadSnapshot,
+    });
+
+    await openPanel(container);
+    await clickItemButton(container, "Existing Save", "Load");
+    await clickModalButton(container, "Load");
+    await waitFor(
+      () =>
+        container.textContent?.includes(
+          "installed v2.0.0 has a different major version. Continue?",
+        ) ?? false,
+    );
+    expect(onLoadSnapshot).not.toHaveBeenCalled();
+
+    await clickModalButton(container, "Continue");
+    await waitFor(() => onLoadSnapshot.mock.calls.length === 1);
+    expect(onLoadSnapshot.mock.calls[0]?.[0]).toMatchObject({ tick: snapshot.state.tick });
     sim.dispose();
   });
 
@@ -183,6 +274,8 @@ async function mountSavePanel(props: {
   runtime: SimRuntime;
   adapter: PersistenceAdapter;
   onLoadSnapshot?: (snapshot: SnapshotState) => void;
+  activePacks?: readonly SavePackReference[];
+  installedPacks?: readonly SavePackReference[];
 }) {
   const { createRoot } = await import("react-dom/client");
   const { SavePanel } = await import("../../src/ui/SavePanel");
@@ -198,6 +291,8 @@ async function mountSavePanel(props: {
       React.createElement(SavePanel, {
         runtime: props.runtime,
         adapter: props.adapter,
+        ...(props.activePacks !== undefined ? { activePacks: props.activePacks } : {}),
+        ...(props.installedPacks !== undefined ? { installedPacks: props.installedPacks } : {}),
         onLoadSnapshot: props.onLoadSnapshot ?? vi.fn(),
         now: () => 1_000,
       }),
@@ -232,9 +327,16 @@ function fakeRuntime(
   } as unknown as SimRuntime;
 }
 
-function fakeAdapter(snapshot: SnapshotState): PersistenceAdapter {
-  const payload = serializeSnapshot(snapshot);
+function fakeAdapter(
+  snapshot: SnapshotState,
+  options: { readonly savePacks?: readonly SavePackReference[] } = {},
+): PersistenceAdapter {
+  const payload = serializeSnapshot(snapshot, { packs: options.savePacks ?? [] });
   return {
+    putPack: vi.fn(),
+    getPack: vi.fn(() => Promise.resolve(null)),
+    listPacks: vi.fn(() => Promise.resolve([])),
+    deletePack: vi.fn(),
     putSaveMeta: vi.fn(),
     getSaveMeta: vi.fn(),
     listSaves: vi.fn(() =>
@@ -249,8 +351,9 @@ function fakeAdapter(snapshot: SnapshotState): PersistenceAdapter {
           engineVersion: "test",
           activeSnapshotId: "snap",
           byteLength: 10,
+          packs: options.savePacks ?? [],
         },
-      ]),
+        ]),
     ),
     deleteSave: vi.fn(),
     putSnapshot: vi.fn(),

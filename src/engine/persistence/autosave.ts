@@ -1,6 +1,7 @@
 import { TICKS_PER_MONTH } from "../../runtime/calendar";
 import type { SimSnapshot } from "../snapshot";
 import { checksumBytes } from "./checksum";
+import { normalizeSavePackReferences } from "./packCompatibility";
 import { serializeSnapshot } from "./serialize";
 import {
   AUTOSAVE_SLOT_COUNT,
@@ -8,6 +9,7 @@ import {
   CURRENT_CODEC_VERSION,
   CURRENT_SAVE_SCHEMA_VERSION,
   type PersistenceAdapter,
+  type SavePackReference,
 } from "./types";
 
 export const AUTOSAVE_SAVE_ID = "autosave";
@@ -18,9 +20,11 @@ export async function writeAutosave(
   snapshot: SimSnapshot,
   tick: number,
   now = Date.now(),
+  packs: readonly SavePackReference[] = [],
 ): Promise<AutosaveRecord> {
   const sequence = autosaveSequenceForTick(tick);
-  const payload = serializeSnapshot(snapshot.state);
+  const savePacks = normalizeSavePackReferences(packs);
+  const payload = serializeSnapshot(snapshot.state, { packs: savePacks });
   const record: AutosaveRecord = {
     saveId: AUTOSAVE_SAVE_ID,
     sequence,
@@ -33,6 +37,7 @@ export async function writeAutosave(
     codecVersion: CURRENT_CODEC_VERSION,
     checksum: checksumBytes(payload),
     byteLength: payload.byteLength,
+    packs: savePacks,
     payload,
   };
   await adapter.putAutosave(record);

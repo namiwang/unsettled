@@ -10,16 +10,29 @@ export { deserializeSnapshotSave, saveBodyToSnapshot, unframeSave } from "./dese
 export { createIndexedDbPersistenceAdapter, IndexedDbPersistenceAdapter } from "./idb";
 export { loadAutosavedSnapshot, loadSavedSnapshot } from "./loader";
 export { runMigrations } from "./migrations";
+export {
+  checkSavePackCompatibility,
+  formatSavePackList,
+  formatSavePackReference,
+  isSavePackCompatibilityError,
+  normalizeSavePackReferences,
+  readSavePackReferences,
+  SavePackCompatibilityError,
+  type SavePackCompatibilityOptions,
+  type SavePackVersionMismatch,
+} from "./packCompatibility";
 export type { SerializedSaveBody } from "./serialize";
 export { frameSave, serializeSnapshot, snapshotToSaveBody } from "./serialize";
 export { stableStringify } from "./stableJson";
 export type {
   AutosaveRecord,
+  ContentPackRecord,
   DecodedSave,
   MigrationLog,
   PersistenceAdapter,
   SaveFileHeader,
   SaveMeta,
+  SavePackReference,
   SettingsRecord,
   SnapshotPayload,
   Thumbnail,

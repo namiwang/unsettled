@@ -2,8 +2,14 @@ import { deflate } from "pako";
 
 import type { SnapshotCitizen, SnapshotRuntimeState, SnapshotState } from "../snapshot";
 import { checksumBytes } from "./checksum";
+import { normalizeSavePackReferences } from "./packCompatibility";
 import { stableStringify } from "./stableJson";
-import { CURRENT_CODEC_VERSION, CURRENT_SAVE_SCHEMA_VERSION, type SaveFileHeader } from "./types";
+import {
+  CURRENT_CODEC_VERSION,
+  CURRENT_SAVE_SCHEMA_VERSION,
+  type SaveFileHeader,
+  type SavePackReference,
+} from "./types";
 
 const TEXT_ENCODER = new TextEncoder();
 export const SAVE_MAGIC = new Uint8Array([0x55, 0x53, 0x41, 0x56]); // "USAV"
@@ -79,6 +85,7 @@ export interface SerializedSaveBody {
   readonly reservations: SnapshotRuntimeState["reservations"];
   readonly calendar: SnapshotRuntimeState["calendar"];
   readonly environment: SnapshotRuntimeState["environment"];
+  readonly scenario?: SnapshotRuntimeState["scenario"];
   readonly citizenHomes: SnapshotRuntimeState["citizenHomes"];
   readonly citizenNeeds: SnapshotRuntimeState["citizenNeeds"];
   readonly citizenIdentities: SnapshotRuntimeState["citizenIdentities"];
@@ -97,6 +104,7 @@ export interface SerializeOptions {
   readonly engineVersion?: string;
   readonly saveSchemaVersion?: number;
   readonly codecVersion?: number;
+  readonly packs?: readonly SavePackReference[];
 }
 
 export function serializeSnapshot(
@@ -106,6 +114,7 @@ export function serializeSnapshot(
   const saveSchemaVersion = options.saveSchemaVersion ?? CURRENT_SAVE_SCHEMA_VERSION;
   const codecVersion = options.codecVersion ?? CURRENT_CODEC_VERSION;
   const engineVersion = options.engineVersion ?? currentEngineVersion();
+  const packs = normalizeSavePackReferences(options.packs);
   const body = snapshotToSaveBody(state);
   const bodyBytes = TEXT_ENCODER.encode(stableStringify(body));
   const compressed = deflate(bodyBytes, { level: 6 });
@@ -114,6 +123,7 @@ export function serializeSnapshot(
     contentVersion: state.contentVersion,
     engineVersion,
     codecVersion,
+    packs,
     tick: state.tick,
     seed: state.seed.toString(),
     checksum: checksumBytes(compressed),
@@ -183,6 +193,7 @@ export function snapshotToSaveBody(state: SnapshotState): SerializedSaveBody {
     ),
     calendar: runtime.calendar,
     environment: runtime.environment,
+    scenario: runtime.scenario,
     citizenHomes: [...homes].sort((left, right) => left.citizenId - right.citizenId),
     citizenNeeds: [...needs].sort((left, right) => left.citizenId - right.citizenId),
     citizenIdentities: [...identities].sort((left, right) => left.citizenId - right.citizenId),

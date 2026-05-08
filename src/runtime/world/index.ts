@@ -34,10 +34,16 @@ export {
 } from "./nodes";
 export { createSpatial, DEFAULT_BUCKET_SIZE, type Spatial } from "./spatial";
 export {
+  CLIMATE_REGIONS,
+  type ClimateRegion,
+  DEFAULT_CLIMATE_REGION,
   environmentFromTick,
   type EnvironmentSnapshot,
   firstTickBelowTemperatureC,
   formatTemperatureC,
+  isClimateRegion,
+  monthlyTemperatureAnchors,
+  normalizeClimateRegion,
   temperatureAtTick,
   tileHeatAtTick,
 } from "./temperature";

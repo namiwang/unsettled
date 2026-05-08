@@ -121,6 +121,7 @@ import {
   environmentFromTick,
   type EnvironmentSnapshot,
   formatTemperatureC,
+  normalizeClimateRegion,
   type ResourceNodeSnapshot,
   temperatureAtTick,
   terrainCost,
@@ -283,6 +284,10 @@ export function createSim(options: SimOptions = {}): Sim {
   let tick = initialSnapshot?.tick ?? 0;
   let coldWarningEmitted = initialSnapshot?.runtime.environment?.coldWarningEmitted ?? false;
   let lastSeason = calendarFromTick(tick).season;
+  const runtimeScenario = initialSnapshot?.runtime.scenario ?? null;
+  const climateRegion = normalizeClimateRegion(runtimeScenario?.climate);
+  const scenarioRuntime =
+    runtimeScenario === null ? null : { ...runtimeScenario, climate: climateRegion };
   let disposed = false;
 
   const countResourceTotal = (resourceId: string): number => {
@@ -344,7 +349,7 @@ export function createSim(options: SimOptions = {}): Sim {
     notifications,
     buildings,
     getTick: () => tick,
-    getTemperatureC: temperatureAtTick,
+    getTemperatureC: (targetTick) => temperatureAtTick(targetTick, climateRegion),
   });
   needsSystem.updateOrder = PHASE_SECOND - 10;
   const lifecycleSystem = new LifecycleSystem({
@@ -477,7 +482,7 @@ export function createSim(options: SimOptions = {}): Sim {
 
   const runSurvivalDailyTick = (nextTick: number): void => {
     const nextCalendar = calendarFromTick(nextTick);
-    const temperatureC = temperatureAtTick(nextTick);
+    const temperatureC = temperatureAtTick(nextTick, climateRegion);
     if (nextTick !== 0 && nextTick % COLD_UPDATE_TICKS === 0 && temperatureC < 0) {
       buildings.consumeHomeFuelForColdTick();
     }
@@ -933,7 +938,7 @@ export function createSim(options: SimOptions = {}): Sim {
       if (disposed) return;
       installed.update(TICK_DURATION_S);
       const nextTick = (tick + 1) >>> 0;
-      const temperatureC = temperatureAtTick(nextTick);
+      const temperatureC = temperatureAtTick(nextTick, climateRegion);
       if (!coldWarningEmitted && temperatureC < 0) {
         coldWarningEmitted = true;
         notifications.emit({
@@ -980,10 +985,10 @@ export function createSim(options: SimOptions = {}): Sim {
       return calendarFromTick(tick);
     },
     getEnvironment(): EnvironmentSnapshot {
-      return environmentFromTick(tick, coldWarningEmitted);
+      return environmentFromTick(tick, coldWarningEmitted, climateRegion);
     },
     getTileHeat(tileX: number, tileY: number): number {
-      return tileHeatAtTick(tick, tileX, tileY);
+      return tileHeatAtTick(tick, tileX, tileY, climateRegion);
     },
     getCitizens(): CitizenRenderSnapshot[] {
       return readCitizens();
@@ -1264,6 +1269,7 @@ export function createSim(options: SimOptions = {}): Sim {
           world.rng.drawCount(),
           tick,
           coldWarningEmitted,
+          scenarioRuntime,
           notifications,
           populationStats,
           graphStats,
@@ -1734,6 +1740,7 @@ function runtimeSnapshot(
   rngDraws: number,
   tick: number,
   coldWarningEmitted: boolean,
+  scenario: SnapshotRuntimeState["scenario"],
   notifications: NotificationCenter,
   populationStats: ReturnType<typeof createPopulationStatsRegistry>,
   graphStats: ReturnType<typeof createGraphStatsRegistry>,
@@ -1744,7 +1751,8 @@ function runtimeSnapshot(
   const citizenIds = citizenRegistry.ids();
   return {
     calendar: calendarFromTick(tick),
-    environment: environmentFromTick(tick, coldWarningEmitted),
+    environment: environmentFromTick(tick, coldWarningEmitted, scenario?.climate),
+    scenario,
     resourceNodes,
     looseItems,
     stockpiles,
