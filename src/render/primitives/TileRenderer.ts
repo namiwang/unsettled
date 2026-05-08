@@ -2,7 +2,7 @@ import type { Terrain } from "../../runtime/world";
 import type { Camera } from "../camera";
 import { terrainColor } from "../colors";
 import { TILE_SIZE } from "../constants";
-import { pickTile } from "../picking";
+import { attachPickedEntity, pickTile } from "../picking";
 import type { Renderer, RendererPickInput } from "../Renderer";
 import {
   createRenderSnapshotWalkStats,
@@ -94,13 +94,14 @@ export class TileRenderer implements Renderer {
   pick(input: RendererPickInput) {
     const terrain = input.frame.runtime?.sim.getWorld().terrain;
     if (!terrain) return null;
-    return pickTile(
+    const picked = pickTile(
       input.screenX,
       input.screenY,
       input.frame.camera,
       input.frame.surface.dpr,
       terrain,
     );
+    return picked ? attachPickedEntity(picked, input.screenX, input.screenY, input.frame) : null;
   }
 
   dispose(): void {

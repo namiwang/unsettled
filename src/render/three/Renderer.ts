@@ -11,9 +11,13 @@ import {
 } from "../snapshot-decoder";
 import type { RendererFrameInput } from "../types";
 import { ThreeCameraController } from "./Camera";
-import { pickTerrainTile } from "./picking";
+import { BuildingMeshes, type BuildingMeshesDebugInfo } from "./entities/BuildingMeshes";
+import { CitizenMesh, type CitizenMeshDebugInfo } from "./entities/CitizenMesh";
+import { type ResourceMeshDebugInfo, ResourceMeshes } from "./entities/ResourceMeshes";
+import { pickEntityOrTerrain } from "./picking";
 import { createThreeRafGate, type ThreeRafGate } from "./raf";
 import { createThreeScene, type ThreeSceneGraph } from "./scene";
+import { SelectionLayer, type SelectionLayerDebugInfo } from "./SelectionLayer";
 import { createTerrainMaterial } from "./terrain/material";
 import {
   buildTerrainMeshGeometry,
@@ -37,6 +41,10 @@ export class ThreeRenderer implements Renderer {
   private terrainSeason: SeasonIndex = 0;
   private currentSeason: SeasonIndex = 0;
   private terrainBufferBytes = 0;
+  private citizenMesh: CitizenMesh | null = null;
+  private buildingMeshes: BuildingMeshes | null = null;
+  private resourceMeshes: ResourceMeshes | null = null;
+  private selectionLayer: SelectionLayer | null = null;
   private readonly surface = {
     width: 1,
     height: 1,
@@ -62,7 +70,10 @@ export class ThreeRenderer implements Renderer {
       this.graph = null;
       return false;
     }
+    const graph = this.graph;
+    if (!graph) return false;
     this.canvas = canvas;
+    this.initializeEntityLayers(graph);
     canvas.addEventListener("webglcontextlost", this.onContextLost);
     canvas.addEventListener("webglcontextrestored", this.onContextRestored);
     this.resize(this.surface.width, this.surface.height, this.surface.dpr);
@@ -85,7 +96,9 @@ export class ThreeRenderer implements Renderer {
 
   frame(_now: DOMHighResTimeStamp, input: RendererFrameInput): void {
     this.currentSeason = seasonIndexFromFrame(input);
-    this.render(updateRenderSnapshotFromFrame(input, this.snapshot));
+    const snapshot = updateRenderSnapshotFromFrame(input, this.snapshot);
+    walkRenderSnapshot(snapshot, this.walkStats);
+    this.syncScene(snapshot, input);
     const graph = this.graph;
     if (!graph || !this.rafGate.active()) return;
     this.camera.sync(graph.camera, input.camera, this.surface);
@@ -94,7 +107,7 @@ export class ThreeRenderer implements Renderer {
 
   render(snapshot: RenderSnapshotView): void {
     walkRenderSnapshot(snapshot, this.walkStats);
-    this.syncTerrain(snapshot);
+    this.syncScene(snapshot, null);
   }
 
   pick(input: RendererPickInput) {
@@ -102,10 +115,11 @@ export class ThreeRenderer implements Renderer {
     if (!graph) return null;
     this.currentSeason = seasonIndexFromFrame(input.frame);
     const snapshot = updateRenderSnapshotFromFrame(input.frame, this.snapshot);
-    this.render(snapshot);
+    walkRenderSnapshot(snapshot, this.walkStats);
+    this.syncScene(snapshot, input.frame);
     if (!this.terrainMesh || !snapshot.terrain) return null;
     this.camera.sync(graph.camera, input.frame.camera, input.frame.surface);
-    return pickTerrainTile({
+    return pickEntityOrTerrain({
       screenX: input.screenX,
       screenY: input.screenY,
       surface: input.frame.surface,
@@ -114,6 +128,11 @@ export class ThreeRenderer implements Renderer {
       width: snapshot.width,
       height: snapshot.height,
       terrain: snapshot.terrain,
+      entityObjects: [
+        ...(this.citizenMesh ? [this.citizenMesh.object] : []),
+        ...(this.buildingMeshes?.pickableObjects() ?? []),
+        ...(this.resourceMeshes?.pickableObjects() ?? []),
+      ],
     });
   }
 
@@ -138,6 +157,36 @@ export class ThreeRenderer implements Renderer {
     };
   }
 
+  getEntityDebugInfo():
+    | {
+        readonly citizens: CitizenMeshDebugInfo;
+        readonly buildings: BuildingMeshesDebugInfo;
+        readonly resources: ResourceMeshDebugInfo;
+        readonly selection: SelectionLayerDebugInfo;
+        readonly drawCalls: number;
+      }
+    | null {
+    if (!this.citizenMesh || !this.buildingMeshes || !this.resourceMeshes || !this.selectionLayer) {
+      return null;
+    }
+    const citizens = this.citizenMesh.getDebugInfo();
+    const buildings = this.buildingMeshes.getDebugInfo();
+    const resources = this.resourceMeshes.getDebugInfo();
+    const selection = this.selectionLayer.getDebugInfo();
+    return {
+      citizens,
+      buildings,
+      resources,
+      selection,
+      drawCalls:
+        (this.terrainMesh ? 1 : 0) +
+        citizens.drawCalls +
+        buildings.drawCalls +
+        resources.drawCalls +
+        (selection.visible ? 1 : 0),
+    };
+  }
+
   dispose(): void {
     const canvas = this.canvas;
     if (canvas) {
@@ -146,9 +195,15 @@ export class ThreeRenderer implements Renderer {
       this.canvas = null;
     }
     this.clearTerrainMesh();
+    this.disposeEntityLayers();
     disposeRenderer(this.graph?.renderer ?? null);
     this.graph = null;
     this.rafGate.resume();
+  }
+
+  private syncScene(snapshot: RenderSnapshotView, input: RendererFrameInput | null): void {
+    this.syncTerrain(snapshot);
+    this.syncEntityLayers(snapshot, input);
   }
 
   private syncTerrain(snapshot: RenderSnapshotView): void {
@@ -212,6 +267,43 @@ export class ThreeRenderer implements Renderer {
     this.terrainHeight = 0;
     this.terrainSeason = 0;
     this.terrainBufferBytes = 0;
+  }
+
+  private initializeEntityLayers(graph: ThreeSceneGraph): void {
+    this.disposeEntityLayers();
+    this.resourceMeshes = new ResourceMeshes();
+    this.buildingMeshes = new BuildingMeshes();
+    this.citizenMesh = new CitizenMesh();
+    this.selectionLayer = new SelectionLayer();
+    graph.scene.add(this.resourceMeshes.object);
+    graph.scene.add(this.buildingMeshes.object);
+    graph.scene.add(this.citizenMesh.object);
+    graph.scene.add(this.selectionLayer.object);
+  }
+
+  private syncEntityLayers(snapshot: RenderSnapshotView, input: RendererFrameInput | null): void {
+    if (!this.graph) return;
+    this.resourceMeshes?.update(snapshot);
+    this.buildingMeshes?.update(snapshot);
+    this.citizenMesh?.update(snapshot, input);
+    this.selectionLayer?.update(snapshot, input);
+  }
+
+  private disposeEntityLayers(): void {
+    if (this.graph) {
+      if (this.resourceMeshes) this.graph.scene.remove(this.resourceMeshes.object);
+      if (this.buildingMeshes) this.graph.scene.remove(this.buildingMeshes.object);
+      if (this.citizenMesh) this.graph.scene.remove(this.citizenMesh.object);
+      if (this.selectionLayer) this.graph.scene.remove(this.selectionLayer.object);
+    }
+    this.resourceMeshes?.dispose();
+    this.buildingMeshes?.dispose();
+    this.citizenMesh?.dispose();
+    this.selectionLayer?.dispose();
+    this.resourceMeshes = null;
+    this.buildingMeshes = null;
+    this.citizenMesh = null;
+    this.selectionLayer = null;
   }
 }
 

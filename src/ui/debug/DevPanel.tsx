@@ -119,7 +119,7 @@ export function DevPanel({
       : "ok"
     : "placeholder";
   const picked = pickedTile
-    ? `(${pickedTile.x}, ${pickedTile.y}) -> ${pickedTile.terrainName}`
+    ? `(${pickedTile.x}, ${pickedTile.y}) -> ${pickedTile.terrainName}${pickedTile.entity ? " · " + pickedTile.entity.kind + " #" + pickedTile.entity.id : ""}`
     : "—";
   const overlayText = overlaySummary(overlayMask);
   const diagnostics = readPathDiagnostics(runtime);

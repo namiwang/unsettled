@@ -183,6 +183,21 @@ export function InputController({
         onCitizenSelectionChange([]);
         return;
       }
+      if (picked.entity?.kind === "building") {
+        onBuildingSelectionChange(picked.entity.id);
+        onCitizenSelectionChange([]);
+        return;
+      }
+      if (picked.entity?.kind === "citizen") {
+        onBuildingSelectionChange(null);
+        selectCitizen(picked.entity.id, event.shiftKey, selectedCitizenIds, onCitizenSelectionChange);
+        return;
+      }
+      if (picked.entity) {
+        onBuildingSelectionChange(null);
+        onCitizenSelectionChange([]);
+        return;
+      }
       const building = runtime.sim.getBuildingAtTile(picked.x, picked.y);
       if (building) {
         onBuildingSelectionChange(building.id);
@@ -296,4 +311,20 @@ function citizensInScreenRect(
     }
   }
   return selected.sort((leftId, rightId) => leftId - rightId);
+}
+
+function selectCitizen(
+  citizenId: number,
+  shiftKey: boolean,
+  selectedCitizenIds: readonly number[],
+  onCitizenSelectionChange: (ids: readonly number[]) => void,
+): void {
+  if (!shiftKey) {
+    onCitizenSelectionChange([citizenId]);
+    return;
+  }
+  const existing = new Set(selectedCitizenIds);
+  if (existing.has(citizenId)) existing.delete(citizenId);
+  else existing.add(citizenId);
+  onCitizenSelectionChange(Array.from(existing).sort((leftId, rightId) => leftId - rightId));
 }

@@ -114,7 +114,7 @@ export function App() {
 
   const handlePick = useCallback((tile: PickedTile | null) => {
     setPickedTile(tile);
-    setTileInspectorOpen(false);
+    setTileInspectorOpen(isInspectableResourcePick(tile));
   }, []);
 
   const buildingDefinitions = boot && boot.ok ? boot.bundle.buildings : [];
@@ -260,5 +260,13 @@ export function App() {
         />
       )}
     </div>
+  );
+}
+
+function isInspectableResourcePick(tile: PickedTile | null): boolean {
+  return (
+    tile?.entity?.kind === "resource-node" ||
+    tile?.entity?.kind === "loose-item" ||
+    tile?.entity?.kind === "stockpile"
   );
 }
