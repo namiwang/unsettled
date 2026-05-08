@@ -1,17 +1,17 @@
 {
   "version": "v0.23.0",
   "baselineKind": "measured",
-  "capturedAt": "2026-05-08T15:48:48.797Z",
+  "capturedAt": "2026-05-08T16:07:09.812Z",
   "source": "bench/results/v0.23.0.json",
   "tolerance": 0.1,
-  "notes": "Phase 6.2 measured baseline calibrated from committed local passes plus GitHub Actions ci run 25564822238. Values are the max observed per metric across committed calibration passes, not broad budget ceilings; pnpm bench fails when current results exceed these measured values by more than 10%.",
+  "notes": "Phase 6.2 measured baseline calibrated from committed local passes plus GitHub Actions ci runs 25564822238 and 25565644770. Values are the max observed per metric across committed calibration passes, not broad budget ceilings; pnpm bench fails when current results exceed these measured values by more than 10%.",
   "scenarios": {
     "agents-200": {
-      "tickAvgMs": 2.95,
-      "tickP95Ms": 4.02,
+      "tickAvgMs": 4.23,
+      "tickP95Ms": 5.07,
       "renderAvgMs": 4.34,
       "renderP95Ms": 4.34,
-      "memoryPeakMb": 70.4,
+      "memoryPeakMb": 80.4,
       "pathfindingShare": 0.125
     },
     "agents-500": {
@@ -19,7 +19,7 @@
       "tickP95Ms": 10.15,
       "renderAvgMs": 4.42,
       "renderP95Ms": 4.42,
-      "memoryPeakMb": 101.9,
+      "memoryPeakMb": 112.6,
       "pathfindingShare": 0.221
     },
     "agents-1000": {
@@ -27,7 +27,7 @@
       "tickP95Ms": 15.97,
       "renderAvgMs": 4.42,
       "renderP95Ms": 4.42,
-      "memoryPeakMb": 121.2,
+      "memoryPeakMb": 125.3,
       "pathfindingShare": 0.221
     }
   }
