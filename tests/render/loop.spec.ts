@@ -19,9 +19,12 @@ const frameInput: RendererFrameInput = {
 
 function fakeRenderer(): Renderer {
   return {
-    init: vi.fn(),
+    kind: "primitive",
+    mount: vi.fn(() => true),
     resize: vi.fn(),
     frame: vi.fn(),
+    render: vi.fn(),
+    pick: vi.fn(() => null),
     dispose: vi.fn(),
   };
 }

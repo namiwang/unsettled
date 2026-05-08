@@ -24,6 +24,11 @@ const BASE_CONTENT: ContentBundle = {
 };
 const PHASE_CHECKPOINT_MONTH = 16;
 const PHASE_CHECKPOINT_TICK = (PHASE_CHECKPOINT_MONTH - 1) * TICKS_PER_MONTH;
+// These CPU-bound smoke replays still run their full tick counts and duplicate
+// determinism assertions, but need headroom when the full Vitest suite runs
+// many simulation files in parallel on the default worker pool.
+const SCENARIO_REPLAY_TIMEOUT_MS = 60_000;
+const FIVE_YEAR_POPULATION_SMOKE_TIMEOUT_MS = 120_000;
 
 describe("first winter scenario", () => {
   it("loads the scenario through the save decoder and migration runner", () => {
@@ -63,16 +68,20 @@ describe("first winter scenario", () => {
     ).toBe(true);
   });
 
-  it("keeps the no-extra-housing replay stable through the lifecycle grace period", () => {
-    const loaded = loadScenarioSnapshot(FIRST_WINTER, BASE_CONTENT);
-    const first = runScenarioReplay(loaded.snapshot, undefined, PHASE_CHECKPOINT_TICK);
-    const second = runScenarioReplay(loaded.snapshot, undefined, PHASE_CHECKPOINT_TICK);
+  it(
+    "keeps the no-extra-housing replay stable through the lifecycle grace period",
+    () => {
+      const loaded = loadScenarioSnapshot(FIRST_WINTER, BASE_CONTENT);
+      const first = runScenarioReplay(loaded.snapshot, undefined, PHASE_CHECKPOINT_TICK);
+      const second = runScenarioReplay(loaded.snapshot, undefined, PHASE_CHECKPOINT_TICK);
 
-    expect(second.snapshotBytes).toEqual(first.snapshotBytes);
-    expect(first.yearTwoDayOneLivingCitizens).toBeGreaterThanOrEqual(5);
-    expect(first.livingCitizens).toBeGreaterThanOrEqual(5);
-    expect(first.endCalendar).toMatchObject({ year: 2, month: 4, dayOfMonth: 1 });
-  });
+      expect(second.snapshotBytes).toEqual(first.snapshotBytes);
+      expect(first.yearTwoDayOneLivingCitizens).toBeGreaterThanOrEqual(5);
+      expect(first.livingCitizens).toBeGreaterThanOrEqual(5);
+      expect(first.endCalendar).toMatchObject({ year: 2, month: 4, dayOfMonth: 1 });
+    },
+    SCENARIO_REPLAY_TIMEOUT_MS,
+  );
 
   it("keeps the deterministic winning replay stable from the loaded snapshot", () => {
     const loaded = loadScenarioSnapshot(FIRST_WINTER, BASE_CONTENT);
@@ -87,7 +96,7 @@ describe("first winter scenario", () => {
       FIRST_WINTER.success?.minimumLivingCitizens ?? 5,
     );
     expect(first.endCalendar).toMatchObject({ year: 2, month: 4, dayOfMonth: 1 });
-  }, 10_000);
+  }, SCENARIO_REPLAY_TIMEOUT_MS);
 
   it("keeps the five-year population smoke stable and repeatable", () => {
     const loaded = loadScenarioSnapshot(FIRST_WINTER, BASE_CONTENT);
@@ -102,7 +111,7 @@ describe("first winter scenario", () => {
       FIRST_WINTER.success?.minimumLivingCitizens ?? 5,
     );
     expect(first.endCalendar).toMatchObject({ year: 6, month: 1, dayOfMonth: 1 });
-  }, 30_000);
+  }, FIVE_YEAR_POPULATION_SMOKE_TIMEOUT_MS);
 });
 
 function runScenarioReplay(

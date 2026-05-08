@@ -29,6 +29,12 @@ function mockContext(): CanvasRenderingContext2D {
   } as unknown as CanvasRenderingContext2D;
 }
 
+function mockCanvas(ctx: CanvasRenderingContext2D): HTMLCanvasElement {
+  const canvas = document.createElement("canvas");
+  vi.spyOn(canvas, "getContext").mockReturnValue(ctx);
+  return canvas;
+}
+
 describe("tile renderer", () => {
   it("has colors for every generated terrain id", () => {
     const terrain = generateTerrain(createRng(42n), { width: 64, height: 64 });
@@ -52,7 +58,7 @@ describe("tile renderer", () => {
     terrain.set(1, 1, TILE_GRASS);
     const ctx = mockContext();
     const renderer = new TileRenderer();
-    renderer.init(ctx);
+    expect(renderer.mount(mockCanvas(ctx))).toBe(true);
     renderer.resize(48, 48, 1);
     const input: RendererFrameInput = {
       runtime: {

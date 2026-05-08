@@ -2,7 +2,13 @@ import type { Terrain } from "../../runtime/world";
 import type { Camera } from "../camera";
 import { terrainColor } from "../colors";
 import { TILE_SIZE } from "../constants";
-import type { Renderer } from "../Renderer";
+import { pickTile } from "../picking";
+import type { Renderer, RendererPickInput } from "../Renderer";
+import {
+  createRenderSnapshotWalkStats,
+  type RenderSnapshotView,
+  walkRenderSnapshot,
+} from "../snapshot-decoder";
 import type { RendererFrameInput, RenderSurface } from "../types";
 import { drawAgents } from "./agents";
 import { BackgroundRenderer } from "./BackgroundRenderer";
@@ -21,16 +27,21 @@ export interface VisibleTileRange {
 const MAP_BACKGROUND = "#101418";
 
 export class TileRenderer implements Renderer {
+  readonly kind = "primitive" as const;
   private readonly background = new BackgroundRenderer();
+  private readonly walkStats = createRenderSnapshotWalkStats();
   private ctx: CanvasRenderingContext2D | null = null;
   private width = 1;
   private height = 1;
   private dpr = 1;
   dirty = true;
 
-  init(ctx: CanvasRenderingContext2D): void {
+  mount(canvas: HTMLCanvasElement): boolean {
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return false;
     this.ctx = ctx;
     this.background.init(ctx);
+    return true;
   }
 
   resize(width: number, height: number, dpr: number): void {
@@ -74,6 +85,22 @@ export class TileRenderer implements Renderer {
       drawDebugOverlays(ctx, input, terrain, range);
     }
     this.dirty = false;
+  }
+
+  render(snapshot: RenderSnapshotView): void {
+    walkRenderSnapshot(snapshot, this.walkStats);
+  }
+
+  pick(input: RendererPickInput) {
+    const terrain = input.frame.runtime?.sim.getWorld().terrain;
+    if (!terrain) return null;
+    return pickTile(
+      input.screenX,
+      input.screenY,
+      input.frame.camera,
+      input.frame.surface.dpr,
+      terrain,
+    );
   }
 
   dispose(): void {

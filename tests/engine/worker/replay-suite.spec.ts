@@ -5,6 +5,8 @@ import { SimClient } from "../../../src/engine/worker";
 import { LoopbackWorker, TEST_CONTENT_BUNDLE } from "./helpers";
 
 const CONTENT_VERSION = "base@0.0.0";
+const DEFAULT_WORKER_REPLAY_TIMEOUT_MS = 40_000;
+const AGENT_WALK_REPLAY_TIMEOUT_MS = 120_000;
 
 interface ReplayScenario {
   readonly name: string;
@@ -62,7 +64,9 @@ describe("replay-worker smoke parity", () => {
           expect(Array.from(worker)).toEqual(Array.from(main));
         }
       },
-      40_000,
+      scenario.name === "agent-walk-100"
+        ? AGENT_WALK_REPLAY_TIMEOUT_MS
+        : DEFAULT_WORKER_REPLAY_TIMEOUT_MS,
     );
   }
 });

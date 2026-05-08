@@ -4,6 +4,7 @@ import { type AppStatus, bootContent, type BootResult } from "../../engine/conte
 import type { SnapshotState } from "../../engine/snapshot";
 import { terrainName } from "../../render/colors";
 import type { PickedTile } from "../../render/picking";
+import { RENDERER_DEFAULT } from "../../render/Renderer";
 import { type MapFocusTarget, RenderRoot } from "../../render/RenderRoot";
 import type { RenderStatsSnapshot } from "../../render/stats";
 import { createSimRuntime, type SimRuntime } from "../../runtime/sim";
@@ -38,6 +39,7 @@ export function App() {
   const [boot, setBoot] = useState<BootResult | null>(null);
   const [runtime, setRuntime] = useState<SimRuntime | null>(null);
   const [useWorker, setUseWorker] = useState(true);
+  const [useThree, setUseThree] = useState(RENDERER_DEFAULT === "three");
   const [renderStats, setRenderStats] = useState<RenderStatsSnapshot | null>(null);
   const [pickedTile, setPickedTile] = useState<PickedTile | null>(null);
   const [mapFocusTarget, setMapFocusTarget] = useState<MapFocusTarget | null>(null);
@@ -167,6 +169,7 @@ export function App() {
     <div className="app-shell" role="main">
       <RenderRoot
         runtime={runtime}
+        useThree={useThree}
         focusTarget={mapFocusTarget}
         overlayMask={overlayMask}
         onOverlayMaskChange={setOverlayMask}
@@ -247,6 +250,8 @@ export function App() {
           onOverlayMaskChange={setOverlayMask}
           useWorker={useWorker}
           onUseWorkerChange={setUseWorker}
+          useThree={useThree}
+          onUseThreeChange={setUseThree}
         />
       )}
     </div>

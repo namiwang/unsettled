@@ -19,6 +19,8 @@ async function mountPanel(props: {
   runtime?: SimRuntime | null;
   renderStats?: RenderStatsSnapshot | null;
   pickedTile?: PickedTile | null;
+  useThree?: boolean;
+  onUseThreeChange?: (useThree: boolean) => void;
 }) {
   const { createRoot } = await import("react-dom/client");
   const { flushSync } = await import("react-dom");
@@ -38,6 +40,8 @@ async function mountPanel(props: {
         runtime: props.runtime ?? null,
         renderStats: props.renderStats ?? null,
         pickedTile: props.pickedTile ?? null,
+        useThree: props.useThree ?? false,
+        ...(props.onUseThreeChange ? { onUseThreeChange: props.onUseThreeChange } : {}),
       }),
     );
   });
@@ -199,5 +203,26 @@ describe("DevPanel", () => {
     ) as HTMLButtonElement;
     speed4.click();
     expect(runtime.setSpeed).toHaveBeenCalledWith(4);
+  });
+
+  it("shows and toggles the renderer mode without touching runtime controls", async () => {
+    const runtime = fakeRuntime({ tick: 0, tps: 4, speed: 1, paused: false });
+    const onUseThreeChange = vi.fn();
+    const container = await mountPanel({
+      status: "ready",
+      boot: null,
+      runtime,
+      useThree: true,
+      onUseThreeChange,
+    });
+
+    expect(container.querySelector('[data-testid="dev-panel-renderer"]')?.textContent).toBe("three");
+    const toggle = container.querySelector(
+      '[data-testid="dev-panel-use-three"]',
+    ) as HTMLButtonElement;
+    expect(toggle.getAttribute("aria-pressed")).toBe("true");
+    toggle.click();
+    expect(onUseThreeChange).toHaveBeenCalledWith(false);
+    expect(runtime.pause).not.toHaveBeenCalled();
   });
 });

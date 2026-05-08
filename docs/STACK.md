@@ -57,6 +57,7 @@ When adding a script to `package.json`, prefer to invoke it as `pnpm <script>` e
 | Content schemas | `effect` / Effect Schema | Phase 1 |
 | Persistence | `idb` | Phase 9 |
 | Save compression | `lz-string` | Phase 9 |
+| 3D renderer | `three` | Phase 5.1 |
 
 ESEngine packages are installed but **not imported at runtime** until phase 2 (sim skeleton). Type-only imports are tolerated until then.
 

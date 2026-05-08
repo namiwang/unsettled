@@ -1,4 +1,6 @@
 import {
+  CAMERA_EDGE_SCROLL_MARGIN_PX,
+  CAMERA_EDGE_SCROLL_SPEED_PX_PER_SECOND,
   CAMERA_KEY_PAN_PX,
   DEFAULT_MAP_TILES,
   TILE_SIZE,
@@ -25,6 +27,11 @@ export interface WorldPixelBounds {
 }
 
 export interface Point {
+  x: number;
+  y: number;
+}
+
+export interface EdgeScrollVelocity {
   x: number;
   y: number;
 }
@@ -152,6 +159,44 @@ export function panByArrowKey(key: string, camera: Camera): boolean {
   }
 }
 
+export function edgeScrollVelocity(
+  point: Point,
+  viewport: ViewportSize,
+  marginPx = CAMERA_EDGE_SCROLL_MARGIN_PX,
+  speedPxPerSecond = CAMERA_EDGE_SCROLL_SPEED_PX_PER_SECOND,
+): EdgeScrollVelocity {
+  if (
+    viewport.width <= 0 ||
+    viewport.height <= 0 ||
+    marginPx <= 0 ||
+    speedPxPerSecond <= 0 ||
+    point.x < 0 ||
+    point.y < 0 ||
+    point.x > viewport.width ||
+    point.y > viewport.height
+  ) {
+    return { x: 0, y: 0 };
+  }
+
+  return {
+    x: edgeAxisVelocity(point.x, viewport.width, marginPx, speedPxPerSecond),
+    y: edgeAxisVelocity(point.y, viewport.height, marginPx, speedPxPerSecond),
+  };
+}
+
 function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
+}
+
+function edgeAxisVelocity(
+  position: number,
+  size: number,
+  marginPx: number,
+  speedPxPerSecond: number,
+): number {
+  const margin = Math.min(marginPx, size / 2);
+  if (margin <= 0) return 0;
+  if (position < margin) return -speedPxPerSecond * ((margin - position) / margin);
+  if (position > size - margin) return speedPxPerSecond * ((position - (size - margin)) / margin);
+  return 0;
 }

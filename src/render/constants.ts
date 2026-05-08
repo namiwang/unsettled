@@ -10,6 +10,8 @@ export const MIN_ZOOM = ZOOM_STEPS[0];
 export const MAX_ZOOM = ZOOM_STEPS[ZOOM_STEPS.length - 1];
 
 export const CAMERA_KEY_PAN_PX = 50;
+export const CAMERA_EDGE_SCROLL_MARGIN_PX = 24;
+export const CAMERA_EDGE_SCROLL_SPEED_PX_PER_SECOND = 360;
 export const RENDER_STATS_REFRESH_MS = 250;
 export const RENDER_BUDGET_MS = 8;
 export const RENDER_BUDGET_FRAMES = 10;

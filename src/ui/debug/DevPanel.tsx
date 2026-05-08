@@ -35,6 +35,8 @@ interface Props {
   onOverlayMaskChange?: Dispatch<SetStateAction<OverlayMask>>;
   useWorker?: boolean;
   onUseWorkerChange?: (useWorker: boolean) => void;
+  useThree?: boolean;
+  onUseThreeChange?: (useThree: boolean) => void;
 }
 
 const ECS_FRAMEWORK_VERSION =
@@ -62,6 +64,8 @@ export function DevPanel({
   onOverlayMaskChange,
   useWorker = false,
   onUseWorkerChange,
+  useThree = false,
+  onUseThreeChange,
 }: Props) {
   const [collapsed, setCollapsed] = useState(false);
   const [stats, setStats] = useState<SimRuntimeStats | null>(runtime ? runtime.getStats() : null);
@@ -97,6 +101,10 @@ export function DevPanel({
   const onWorkerToggle = useCallback(
     () => onUseWorkerChange?.(!useWorker),
     [onUseWorkerChange, useWorker],
+  );
+  const onThreeToggle = useCallback(
+    () => onUseThreeChange?.(!useThree),
+    [onUseThreeChange, useThree],
   );
   const onSpeed = useCallback((speed: Speed) => () => runtime?.setSpeed(speed), [runtime]);
   const onOverlay = useCallback(
@@ -165,6 +173,11 @@ export function DevPanel({
 
         <span className="dev-panel__label">content</span>
         <span className="dev-panel__value">base@{contentVersion}</span>
+
+        <span className="dev-panel__label">renderer</span>
+        <span className="dev-panel__value" data-testid="dev-panel-renderer">
+          {useThree ? "three" : "primitive"}
+        </span>
 
         <span className="dev-panel__label">sim</span>
         <span
@@ -341,6 +354,15 @@ export function DevPanel({
             className={useWorker ? "is-active" : undefined}
           >
             {useWorker ? "worker on" : "worker off"}
+          </button>
+          <button
+            type="button"
+            onClick={onThreeToggle}
+            data-testid="dev-panel-use-three"
+            aria-pressed={useThree}
+            className={useThree ? "is-active" : undefined}
+          >
+            {useThree ? "three on" : "three off"}
           </button>
           <button
             type="button"

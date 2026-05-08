@@ -3,6 +3,7 @@ import { type MutableRefObject, type RefObject, useEffect } from "react";
 import {
   type Camera,
   clampCamera,
+  edgeScrollVelocity,
   nextZoomStep,
   panByArrowKey,
   panCamera,
@@ -20,6 +21,9 @@ interface CameraControllerProps {
   getWorldBounds: () => WorldPixelBounds;
 }
 
+const EDGE_SCROLL_DEFAULT_FRAME_SECONDS = 1 / 60;
+const EDGE_SCROLL_MAX_FRAME_SECONDS = 0.1;
+
 export function CameraController({
   canvasRef,
   cameraRef,
@@ -33,6 +37,9 @@ export function CameraController({
     let dragging = false;
     let lastX = 0;
     let lastY = 0;
+    let edgePoint: { x: number; y: number } | null = null;
+    let edgeFrameHandle: number | null = null;
+    let lastEdgeFrame: number | null = null;
 
     const viewport = (): ViewportSize => ({
       width: surfaceRef.current.width,
@@ -40,6 +47,72 @@ export function CameraController({
     });
 
     const clamp = () => clampCamera(cameraRef.current, getWorldBounds(), viewport());
+
+    const hasEdgeScrollVelocity = (point: { x: number; y: number }) => {
+      const velocity = edgeScrollVelocity(point, viewport());
+      return velocity.x !== 0 || velocity.y !== 0;
+    };
+
+    const cancelPendingEdgeFrame = () => {
+      if (edgeFrameHandle === null) return;
+      window.cancelAnimationFrame(edgeFrameHandle);
+      edgeFrameHandle = null;
+    };
+
+    const stopEdgeScroll = () => {
+      edgePoint = null;
+      lastEdgeFrame = null;
+      cancelPendingEdgeFrame();
+    };
+
+    const runEdgeScroll = (now: DOMHighResTimeStamp) => {
+      edgeFrameHandle = null;
+      if (!edgePoint || dragging) {
+        lastEdgeFrame = null;
+        return;
+      }
+
+      const velocity = edgeScrollVelocity(edgePoint, viewport());
+      if (velocity.x === 0 && velocity.y === 0) {
+        lastEdgeFrame = null;
+        return;
+      }
+
+      const elapsedSeconds =
+        lastEdgeFrame === null
+          ? EDGE_SCROLL_DEFAULT_FRAME_SECONDS
+          : Math.min(EDGE_SCROLL_MAX_FRAME_SECONDS, Math.max(0, (now - lastEdgeFrame) / 1000));
+      lastEdgeFrame = now;
+      panCamera(
+        cameraRef.current,
+        (velocity.x * elapsedSeconds) / cameraRef.current.zoom,
+        (velocity.y * elapsedSeconds) / cameraRef.current.zoom,
+      );
+      clamp();
+      edgeFrameHandle = window.requestAnimationFrame(runEdgeScroll);
+    };
+
+    const scheduleEdgeScroll = () => {
+      if (edgeFrameHandle !== null) return;
+      edgeFrameHandle = window.requestAnimationFrame(runEdgeScroll);
+    };
+
+    const updateEdgeScrollFromPointer = (event: PointerEvent) => {
+      const rect = canvas.getBoundingClientRect();
+      const point = { x: event.clientX - rect.left, y: event.clientY - rect.top };
+      if (point.x < 0 || point.y < 0 || point.x > rect.width || point.y > rect.height) {
+        stopEdgeScroll();
+        return;
+      }
+
+      edgePoint = point;
+      if (dragging || !hasEdgeScrollVelocity(point)) {
+        lastEdgeFrame = null;
+        cancelPendingEdgeFrame();
+        return;
+      }
+      scheduleEdgeScroll();
+    };
 
     const onPointerDown = (event: PointerEvent) => {
       if (event.button !== 2) return;
@@ -52,6 +125,7 @@ export function CameraController({
     };
 
     const onPointerMove = (event: PointerEvent) => {
+      updateEdgeScrollFromPointer(event);
       if (!dragging) return;
       event.preventDefault();
       const dx = event.clientX - lastX;
@@ -67,6 +141,16 @@ export function CameraController({
       dragging = false;
       canvas.style.cursor = "crosshair";
       canvas.releasePointerCapture?.(event.pointerId);
+      if (edgePoint && hasEdgeScrollVelocity(edgePoint)) scheduleEdgeScroll();
+    };
+
+    const onPointerLeave = () => {
+      stopEdgeScroll();
+    };
+
+    const onPointerCancel = (event: PointerEvent) => {
+      stopEdgeScroll();
+      endDrag(event);
     };
 
     const onWheel = (event: WheelEvent) => {
@@ -94,7 +178,8 @@ export function CameraController({
     canvas.addEventListener("pointerdown", onPointerDown);
     canvas.addEventListener("pointermove", onPointerMove);
     canvas.addEventListener("pointerup", endDrag);
-    canvas.addEventListener("pointercancel", endDrag);
+    canvas.addEventListener("pointercancel", onPointerCancel);
+    canvas.addEventListener("pointerleave", onPointerLeave);
     canvas.addEventListener("wheel", onWheel, { passive: false });
     canvas.addEventListener("contextmenu", onContextMenu);
     window.addEventListener("keydown", onKeyDown);
@@ -103,10 +188,12 @@ export function CameraController({
       canvas.removeEventListener("pointerdown", onPointerDown);
       canvas.removeEventListener("pointermove", onPointerMove);
       canvas.removeEventListener("pointerup", endDrag);
-      canvas.removeEventListener("pointercancel", endDrag);
+      canvas.removeEventListener("pointercancel", onPointerCancel);
+      canvas.removeEventListener("pointerleave", onPointerLeave);
       canvas.removeEventListener("wheel", onWheel);
       canvas.removeEventListener("contextmenu", onContextMenu);
       window.removeEventListener("keydown", onKeyDown);
+      stopEdgeScroll();
     };
   }, [cameraRef, canvasRef, getWorldBounds, surfaceRef]);
 

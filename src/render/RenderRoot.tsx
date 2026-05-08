@@ -12,11 +12,14 @@ import { RENDER_STATS_REFRESH_MS } from "./constants";
 import { createRenderLoop } from "./loop";
 import type { HoverTile, PickedTile } from "./picking";
 import { TileRenderer } from "./primitives/TileRenderer";
+import type { Renderer } from "./Renderer";
 import { createRenderStatsSampler, type RenderStatsSnapshot } from "./stats";
+import { ThreeRenderer } from "./three/Renderer";
 import { type RenderSurface, resolveCanvasSize, worldBoundsForRuntime } from "./types";
 
 interface RenderRootProps {
   runtime: SimRuntime | null;
+  useThree: boolean;
   focusTarget: MapFocusTarget | null;
   overlayMask: number;
   onOverlayMaskChange: Dispatch<SetStateAction<number>>;
@@ -48,6 +51,7 @@ const INITIAL_SURFACE: RenderSurface = {
 
 export function RenderRoot({
   runtime,
+  useThree,
   focusTarget,
   overlayMask,
   onOverlayMaskChange,
@@ -73,7 +77,11 @@ export function RenderRoot({
   const selectedBuildingIdRef = useRef<number | null>(selectedBuildingId);
   const pathOverlayHeldRef = useRef(false);
   const centeredRef = useRef(false);
-  const renderer = useMemo(() => new TileRenderer(), []);
+  const renderer = useMemo<Renderer>(
+    () => (useThree ? new ThreeRenderer() : new TileRenderer()),
+    [useThree],
+  );
+  const rendererKey = renderer.kind;
   const placementGhost = useMemo(
     () => placementGhostForState(placement, buildingDefinitions),
     [buildingDefinitions, placement],
@@ -156,10 +164,8 @@ export function RenderRoot({
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return undefined;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return undefined;
 
-    renderer.init(ctx);
+    if (!renderer.mount(canvas)) return undefined;
     const stats = import.meta.env.DEV ? createRenderStatsSampler() : null;
     let lastStatsEmit = 0;
     let resizeHandle: number | null = null;
@@ -269,18 +275,22 @@ export function RenderRoot({
   return (
     <>
       <canvas
+        key={rendererKey}
         ref={canvasRef}
         className="render-root"
         data-testid="render-root"
+        data-renderer={rendererKey}
         aria-label="settlement map"
       />
       <CameraController
+        key={`camera-${rendererKey}`}
         canvasRef={canvasRef}
         cameraRef={cameraRef}
         surfaceRef={surfaceRef}
         getWorldBounds={getWorldBounds}
       />
       <InputController
+        key={`input-${rendererKey}`}
         canvasRef={canvasRef}
         cameraRef={cameraRef}
         hoverRef={hoverRef}

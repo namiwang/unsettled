@@ -1,9 +1,8 @@
-import type { Renderer } from "../Renderer";
 import type { RendererFrameInput } from "../types";
 
 const BACKGROUND = "#101418";
 
-export class BackgroundRenderer implements Renderer {
+export class BackgroundRenderer {
   private ctx: CanvasRenderingContext2D | null = null;
   private width = 1;
   private height = 1;
