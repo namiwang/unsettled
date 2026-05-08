@@ -1,6 +1,8 @@
 import { useState } from "react";
 
 import { t } from "../../i18n";
+import { BetaInvite } from "../BetaInvite";
+import { FeedbackForm } from "../FeedbackForm";
 import { NewGame, type ScenarioPreset } from "../NewGame";
 import { Icon } from "./Icon";
 
@@ -10,6 +12,9 @@ interface StartScreenProps {
   readonly hasSaves: boolean;
   readonly onNewGame: (preset: ScenarioPreset) => void;
   readonly onLoadGame?: () => void;
+  readonly onLoadDemo?: () => void;
+  readonly onBetaOptInChange?: (enabled: boolean) => void;
+  readonly feedbackEndpoint?: string;
   readonly autoOpenNewGame?: boolean;
 }
 
@@ -17,6 +22,9 @@ export function StartScreen({
   hasSaves,
   onNewGame,
   onLoadGame,
+  onLoadDemo,
+  onBetaOptInChange,
+  feedbackEndpoint,
   autoOpenNewGame = false,
 }: StartScreenProps) {
   const [view, setView] = useState<ScreenView>(autoOpenNewGame ? "new-game" : "home");
@@ -45,6 +53,8 @@ export function StartScreen({
 
       <div className="start-screen__content" id="main-content">
         <h1 className="start-screen__title">{t("app.title")}</h1>
+        <p className="start-screen__tagline">{t("landing.tagline")}</p>
+        <p className="start-screen__summary">{t("landing.summary")}</p>
 
         <nav className="start-screen__menu" aria-label="Main menu">
           <button
@@ -53,7 +63,7 @@ export function StartScreen({
             onClick={() => setView("new-game")}
           >
             <Icon name="build" />
-            {t("start.newGame")}
+            {t("landing.play")}
           </button>
 
           {hasSaves && onLoadGame && (
@@ -67,6 +77,22 @@ export function StartScreen({
             </button>
           )}
 
+          {onLoadDemo && (
+            <button type="button" className="start-screen__btn" onClick={onLoadDemo}>
+              <Icon name="load" />
+              {t("landing.demo")}
+            </button>
+          )}
+
+          <button
+            type="button"
+            className="start-screen__btn"
+            onClick={() => setView("new-game")}
+          >
+            <Icon name="build" />
+            {t("start.newGame")}
+          </button>
+
           <button
             type="button"
             className="start-screen__btn"
@@ -75,7 +101,9 @@ export function StartScreen({
             <Icon name="home" />
             {t("start.tutorial")}
           </button>
+          <FeedbackForm {...(feedbackEndpoint !== undefined ? { endpoint: feedbackEndpoint } : {})} />
         </nav>
+        <BetaInvite {...(onBetaOptInChange ? { onChoice: onBetaOptInChange } : {})} />
       </div>
     </div>
   );

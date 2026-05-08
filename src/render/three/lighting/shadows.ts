@@ -12,6 +12,11 @@ import {
 } from "three";
 
 import type { BuildingSnapshot } from "../../../runtime/sim";
+import {
+  pointInCullBounds,
+  rectIntersectsCullBounds,
+  type TileCullBounds,
+} from "../../culling";
 import type { RenderSnapshotView } from "../../snapshot-decoder";
 import type { RendererFrameInput } from "../../types";
 import {
@@ -74,6 +79,7 @@ export class BlobShadowLayer {
     snapshot: RenderSnapshotView,
     input: RendererFrameInput | null,
     quality: ShadowQuality = DEFAULT_SHADOW_QUALITY,
+    cullBounds: TileCullBounds | null = null,
   ): void {
     if (quality !== "blob") {
       this.setCounts(0, 0);
@@ -92,10 +98,12 @@ export class BlobShadowLayer {
     this.object.visible = true;
     const buildingResult = this.writeBuildingShadows(
       snapshot.buildings as readonly BuildingSnapshot[],
+      cullBounds,
     );
     const citizenResult = this.writeCitizenShadows(
       snapshot.citizens as readonly RenderCitizen[],
       input,
+      cullBounds,
     );
     this.setCounts(buildingResult.count, citizenResult.count);
     this.debugInfo = {
@@ -118,13 +126,19 @@ export class BlobShadowLayer {
     this.object.clear();
   }
 
-  private writeBuildingShadows(buildings: readonly BuildingSnapshot[]): {
+  private writeBuildingShadows(
+    buildings: readonly BuildingSnapshot[],
+    cullBounds: TileCullBounds | null,
+  ): {
     readonly count: number;
     readonly skipped: number;
   } {
     let count = 0;
     let skipped = 0;
     for (const building of buildings) {
+      if (!rectIntersectsCullBounds(cullBounds, building.x, building.y, building.w, building.h)) {
+        continue;
+      }
       if (count >= this.buildingShadows.instanceMatrix.count) {
         skipped += 1;
         continue;
@@ -142,6 +156,7 @@ export class BlobShadowLayer {
   private writeCitizenShadows(
     citizens: readonly RenderCitizen[],
     input: RendererFrameInput | null,
+    cullBounds: TileCullBounds | null,
   ): { readonly count: number; readonly skipped: number } {
     const alpha = input?.runtime?.paused() ? 1 : (input?.tickAlpha ?? 1);
     const workerPositions = input?.runtime?.getInterpolatedPositions?.(alpha) ?? null;
@@ -154,6 +169,7 @@ export class BlobShadowLayer {
         continue;
       }
       const position = citizenTilePosition(citizen, alpha, workerPositions);
+      if (!pointInCullBounds(cullBounds, Math.floor(position.x), Math.floor(position.y))) continue;
       const scaleX =
         citizen.lifeStage === "dead" ? 0.52 : citizen.lifeStage === "child" ? 0.34 : 0.42;
       const scaleZ =

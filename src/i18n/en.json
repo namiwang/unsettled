@@ -11,6 +11,24 @@
   "start.startGame": "Start Game",
   "start.back": "Back",
 
+  "landing.tagline": "A from-scratch survival settlement sim for the browser.",
+  "landing.summary": "Guide a small community through food, fuel, health, seasons, trade, and morale in an original low-poly frontier world.",
+  "landing.play": "Play in browser",
+  "landing.demo": "Load demo settlement",
+
+  "beta.title": "Closed playtest opt-in",
+  "beta.body": "Send error-only crash reports for this beta. Reports include stack, version, and browser only — never saves or analytics.",
+  "beta.accept": "Opt in",
+  "beta.decline": "Not now",
+
+  "feedback.open": "Send feedback",
+  "feedback.title": "Feedback",
+  "feedback.label": "What should we improve?",
+  "feedback.send": "Send",
+  "feedback.sent": "Thanks — feedback sent.",
+  "feedback.disabled": "Feedback endpoint is not configured in this build.",
+  "feedback.error": "Feedback could not be sent.",
+
   "preset.valley": "Valley",
   "preset.valley.desc": "A fertile valley carved by a river. Abundant forest and fish. Moderate winters.",
   "preset.plains": "Plains",
@@ -94,6 +112,9 @@
   "calendar.winter": "Winter",
 
   "save.empty": "No saves",
+  "save.corruptTitle": "Save corrupted",
+  "save.corruptBody": "Save data is corrupted. Try an autosave or choose another save.",
+  "save.tryAutosave": "Try autosave",
 
   "trader.empty": "No docked trader",
   "trader.onHand": "on hand",

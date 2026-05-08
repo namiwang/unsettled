@@ -21,6 +21,7 @@ export default defineConfig({
     environment: "happy-dom",
     globals: false,
     include: ["tests/**/*.spec.{ts,tsx}"],
+    exclude: ["tests/browser/**", "node_modules/**", "dist/**"],
     coverage: {
       provider: "v8",
       reporter: ["text", "html"],

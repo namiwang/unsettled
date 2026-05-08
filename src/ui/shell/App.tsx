@@ -4,6 +4,7 @@ import tutorialScenarioJson from "../../../content/scenarios/tutorial.json";
 import { AudioBus, type AudioBusSettings, type AudioChannel } from "../../audio/AudioBus";
 import { ContentEditor } from "../../devtools/ContentEditor";
 import { type AppStatus, bootContent, type BootResult } from "../../engine/content/loader";
+import { loadDemoSaveSnapshot } from "../../engine/persistence/demoSave";
 import type { SnapshotState } from "../../engine/snapshot";
 import { type Locale, readStoredLocale, setLocale } from "../../i18n";
 import { terrainName } from "../../render/colors";
@@ -18,10 +19,11 @@ import {
 } from "../../render/three/lighting/shadows";
 import {
   detectOnboardingState,
-  hasSuppressedAutoTutorial,
   suppressAutoTutorial,
 } from "../../runtime/onboarding";
 import { createSimRuntime, type SimRuntime } from "../../runtime/sim";
+import { installWindowErrorLogger } from "../../telemetry/error-only";
+import { readBetaOptIn } from "../BetaInvite";
 import { BuildMenu } from "../BuildMenu";
 import { CalendarReadout } from "../CalendarReadout";
 import { DevPanel } from "../debug/DevPanel";
@@ -39,7 +41,7 @@ import { SavePanel } from "../SavePanel";
 import { SettingsPanel } from "../SettingsPanel";
 import { TownHallPanel } from "../TownHallPanel";
 import { TraderPanel } from "../TraderPanel";
-import { resetTutorialState,TutorialOverlay } from "../Tutorial/TutorialOverlay";
+import { resetTutorialState, TutorialOverlay } from "../Tutorial/TutorialOverlay";
 import { WarningsPanel } from "../WarningsPanel";
 import { StartScreen } from "./StartScreen";
 
@@ -84,6 +86,7 @@ function AppShell() {
   const [hasSaves, setHasSaves] = useState(false);
   const [selectedPreset, setSelectedPreset] = useState<ScenarioPreset | null>(null);
   const [tutorialActive, setTutorialActive] = useState(false);
+  const [betaOptIn, setBetaOptIn] = useState<boolean | null>(() => readBetaOptIn());
   const [status, setStatus] = useState<AppStatus>("booting");
   const focusRequestId = useRef(0);
   const [boot, setBoot] = useState<BootResult | null>(null);
@@ -119,6 +122,17 @@ function AppShell() {
     setLocale(stored);
     setLocaleState(stored);
   }, []);
+
+  useEffect(() => {
+    if (betaOptIn !== true) return undefined;
+    const endpoint = import.meta.env.VITE_UNSETTLED_ERROR_ENDPOINT ?? "";
+    const logger = installWindowErrorLogger({
+      enabled: true,
+      endpoint,
+      version: typeof __ENGINE_VERSION__ !== "undefined" ? __ENGINE_VERSION__ : "unknown",
+    });
+    return () => logger.dispose();
+  }, [betaOptIn]);
 
   const handleLocaleChange = useCallback((newLocale: Locale) => {
     setLocale(newLocale);
@@ -313,6 +327,28 @@ function AppShell() {
     setAppView("playing");
   }, []);
 
+  const handleLoadDemo = useCallback(() => {
+    try {
+      if (!boot || !boot.ok) return;
+      const snapshot = loadDemoSaveSnapshot(boot.bundle, boot.manifest.contentVersion);
+      setSelectedPreset(null);
+      setTutorialActive(false);
+      setLoadedSnapshot(snapshot);
+      setSelectedCitizenIds([]);
+      setSelectedBuildingId(null);
+      setPickedTile(null);
+      setTileInspectorOpen(false);
+      setMapFocusTarget(null);
+      setPlacement(IDLE_PLACEMENT);
+      suppressAutoTutorial();
+      setAppView("playing");
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setBoot({ ok: false, errors: [{ path: "demo-save", message: msg }] });
+      setStatus("error");
+    }
+  }, [boot]);
+
   const handleTutorialComplete = useCallback(() => {
     setTutorialActive(false);
   }, []);
@@ -330,7 +366,10 @@ function AppShell() {
         <StartScreen
           hasSaves={hasSaves}
           onNewGame={handleStartGame}
-          autoOpenNewGame={!hasSaves && !hasSuppressedAutoTutorial()}
+          onLoadDemo={handleLoadDemo}
+          onBetaOptInChange={setBetaOptIn}
+          feedbackEndpoint={import.meta.env.VITE_UNSETTLED_FEEDBACK_ENDPOINT ?? ""}
+          autoOpenNewGame={false}
         />
       ) : (
         <>

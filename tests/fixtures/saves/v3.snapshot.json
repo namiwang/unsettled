@@ -1,0 +1,18 @@
+{
+  "format": "unsettled-save-fixture/v1",
+  "fixtureVersion": 3,
+  "description": "Committed schema v3 old-save payload fixture. Tests read payload bytes from disk and must not create it with the current serializer.",
+  "replayTicks": 16,
+  "header": {
+    "saveSchemaVersion": 3,
+    "contentVersion": "base@0.0.0",
+    "engineVersion": "fixture-v3",
+    "codecVersion": 1,
+    "tick": 9,
+    "seed": "620003",
+    "checksum": "57cc1fa3",
+    "byteLength": 565
+  },
+  "payloadBase64": "eJzFVMFu2zAM/RedvSJtkHXzaW0woB22DkiDtcGQg2IxsRZbyiQ6XRvk30tKduxmxrDtsMEHm9QTHx9JcycyWYBR0ol0J5R8FOlpwu/Py0/WYN6aM2AMWbmt6GOQiPIA8CC9NSIVtxunzUok4gFgHY4e47V9IjKN+gnMWDpHLF93jeNaBWBmK4MhrgNPFBnwgamKYp+8wJ79EjtPWiwYpE/wgU2ugCX4GOAFtZElUPIXSgrmapHD5Ii4Rl46aUSH6gZA+V5NhQpp5pVZAddh1CemiOgD6LwT+s66dV/kyjmS98EuGuWJ2EjMJ/C9Ao+gpjpbB2r2TqVbAd6L9NVp1zGLDo+kmFRpVQC3jhj5tp9AKbXhfqaDnrT/dQZtTfoa2lR6KbOAP+vU83VCkY87HdOgSPP4dYuwiek62E51AfchSGPNgkWJIgSUxypbjw9ziEFOe62140VkORf4UfrgjHdadI37efqa2eiTdR5lHY3l7+ga/p2u4R/pGnZ0ce9oW9C8fAHnddgVC+nh3eCEHsoZzFY7a0pg3l3QfScdt/59qZGmSaRLWXigmFBuwEmsHIxF+iaSXIFEtmjNfLMLH9UX1nq4Jnxt064At5VI9K0nbI8bq+otoZzd1OpJHVuTGkMZN/CTBfAOo1Zo9KE99XittVGsjI8vK58TpJQ/rhpUXZjRoTAjLgyG/+RtGHvu9k7koFc5RnEUin4Bym2Q/NeHEn3QigeLi/xkTSjYfP8M/6z4+g==",
+  "saveBytesBase64": "VVNBVqMAAAB7ImJ5dGVMZW5ndGgiOjU2NSwiY2hlY2tzdW0iOiI1N2NjMWZhMyIsImNvZGVjVmVyc2lvbiI6MSwiY29udGVudFZlcnNpb24iOiJiYXNlQDAuMC4wIiwiZW5naW5lVmVyc2lvbiI6ImZpeHR1cmUtdjMiLCJzYXZlU2NoZW1hVmVyc2lvbiI6Mywic2VlZCI6IjYyMDAwMyIsInRpY2siOjl9eJzFVMFu2zAM/RedvSJtkHXzaW0woB22DkiDtcGQg2IxsRZbyiQ6XRvk30tKduxmxrDtsMEHm9QTHx9JcycyWYBR0ol0J5R8FOlpwu/Py0/WYN6aM2AMWbmt6GOQiPIA8CC9NSIVtxunzUok4gFgHY4e47V9IjKN+gnMWDpHLF93jeNaBWBmK4MhrgNPFBnwgamKYp+8wJ79EjtPWiwYpE/wgU2ugCX4GOAFtZElUPIXSgrmapHD5Ii4Rl46aUSH6gZA+V5NhQpp5pVZAddh1CemiOgD6LwT+s66dV/kyjmS98EuGuWJ2EjMJ/C9Ao+gpjpbB2r2TqVbAd6L9NVp1zGLDo+kmFRpVQC3jhj5tp9AKbXhfqaDnrT/dQZtTfoa2lR6KbOAP+vU83VCkY87HdOgSPP4dYuwiek62E51AfchSGPNgkWJIgSUxypbjw9ziEFOe62140VkORf4UfrgjHdadI37efqa2eiTdR5lHY3l7+ga/p2u4R/pGnZ0ce9oW9C8fAHnddgVC+nh3eCEHsoZzFY7a0pg3l3QfScdt/59qZGmSaRLWXigmFBuwEmsHIxF+iaSXIFEtmjNfLMLH9UX1nq4Jnxt064At5VI9K0nbI8bq+otoZzd1OpJHVuTGkMZN/CTBfAOo1Zo9KE99XittVGsjI8vK58TpJQ/rhpUXZjRoTAjLgyG/+RtGHvu9k7koFc5RnEUin4Bym2Q/NeHEn3QigeLi/xkTSjYfP8M/6z4+g=="
+}

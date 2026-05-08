@@ -20,14 +20,15 @@ const TEXT_DECODER = new TextDecoder("utf-8", { fatal: true });
 
 export function deserializeSnapshotSave(bytes: Uint8Array): DecodedSave {
   const framed = unframeSave(bytes);
-  if (framed.header.codecVersion !== CURRENT_CODEC_VERSION) {
+  const header = validateSaveHeader(framed.header);
+  if (header.codecVersion !== CURRENT_CODEC_VERSION) {
     throw new PersistenceError(
       "unsupported-codec",
-      `codec version ${framed.header.codecVersion} is not supported`,
+      `codec version ${header.codecVersion} is not supported`,
     );
   }
   const checksum = checksumBytes(framed.compressedPayload);
-  if (!checksumsEqual(checksum, framed.header.checksum)) {
+  if (!checksumsEqual(checksum, header.checksum)) {
     throw new PersistenceError("checksum-mismatch", "save checksum does not match payload");
   }
   let body: SerializedSaveBody;
@@ -38,12 +39,19 @@ export function deserializeSnapshotSave(bytes: Uint8Array): DecodedSave {
       cause: error,
     });
   }
-  const migrated = runMigrations(framed.header, normalizeBody(body));
-  return {
-    header: migrated.header,
-    snapshot: saveBodyToSnapshot(migrated.header, migrated.body),
-    migrationSteps: migrated.steps,
-  };
+  try {
+    const migrated = runMigrations(header, normalizeBody(body));
+    return {
+      header: migrated.header,
+      snapshot: saveBodyToSnapshot(migrated.header, migrated.body),
+      migrationSteps: migrated.steps,
+    };
+  } catch (error) {
+    if (error instanceof PersistenceError) throw error;
+    throw new PersistenceError("decode", "save migration or snapshot reconstruction failed", {
+      cause: error,
+    });
+  }
 }
 
 export function unframeSave(bytes: Uint8Array): {
@@ -78,6 +86,34 @@ export function unframeSave(bytes: Uint8Array): {
     throw new PersistenceError("decode", "save payload length does not match header");
   }
   return { header, compressedPayload };
+}
+
+function validateSaveHeader(header: SaveFileHeader): SaveFileHeader {
+  if (!Number.isInteger(header.saveSchemaVersion) || header.saveSchemaVersion < 1) {
+    throw new PersistenceError("decode", "save header has an invalid schema version");
+  }
+  if (!Number.isInteger(header.codecVersion) || header.codecVersion < 1) {
+    throw new PersistenceError("decode", "save header has an invalid codec version");
+  }
+  if (!Number.isInteger(header.tick) || header.tick < 0) {
+    throw new PersistenceError("decode", "save header has an invalid tick");
+  }
+  if (!Number.isInteger(header.byteLength) || header.byteLength < 0) {
+    throw new PersistenceError("decode", "save header has an invalid byte length");
+  }
+  if (typeof header.contentVersion !== "string" || header.contentVersion.length === 0) {
+    throw new PersistenceError("decode", "save header has an invalid content version");
+  }
+  if (typeof header.engineVersion !== "string" || header.engineVersion.length === 0) {
+    throw new PersistenceError("decode", "save header has an invalid engine version");
+  }
+  if (typeof header.seed !== "string" || !/^-?\d+$/.test(header.seed)) {
+    throw new PersistenceError("decode", "save header has an invalid seed");
+  }
+  if (typeof header.checksum !== "string" || header.checksum.length === 0) {
+    throw new PersistenceError("decode", "save header has an invalid checksum");
+  }
+  return header;
 }
 
 export function saveBodyToSnapshot(

@@ -12,6 +12,9 @@ describe("render stats", () => {
     expect(snapshot.fps).toBeCloseTo(60, 0);
     expect(snapshot.renderMs).toBeCloseTo(4);
     expect(snapshot.simMs).toBeCloseTo(0.2);
+    expect(snapshot.history.length).toBe(60);
+    expect(snapshot.history.at(-1)?.renderMs).toBeCloseTo(4);
+    expect(snapshot.history.at(-1)?.simMs).toBeCloseTo(0.2);
   });
 
   it("warns after consecutive over-budget frames and recovers", () => {
@@ -32,5 +35,14 @@ describe("render stats", () => {
     sampler.record({ now: 80, frameMs: 16, renderMs: 9, simMs: 0 });
     sampler.record({ now: 96, frameMs: 16, renderMs: 9, simMs: 0 });
     expect(warn).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps graph history to the last five seconds", () => {
+    const sampler = createRenderStatsSampler({ warn: vi.fn() });
+    sampler.record({ now: 0, frameMs: 16, renderMs: 4, simMs: 0 });
+    sampler.record({ now: 4_999, frameMs: 16, renderMs: 5, simMs: 1 });
+    const snapshot = sampler.record({ now: 5_001, frameMs: 16, renderMs: 6, simMs: 2 });
+
+    expect(snapshot.history.map((point) => point.now)).toEqual([4_999, 5_001]);
   });
 });

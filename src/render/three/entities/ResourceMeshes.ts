@@ -14,6 +14,11 @@ import {
 import type { LooseItemSnapshot } from "../../../runtime/items";
 import type { ResourceNodeSnapshot } from "../../../runtime/world";
 import type { StockpileZoneSnapshot } from "../../../runtime/zones";
+import {
+  pointInCullBounds,
+  rectIntersectsCullBounds,
+  type TileCullBounds,
+} from "../../culling";
 import type { RenderSnapshotView } from "../../snapshot-decoder";
 import {
   DEFAULT_SEASON_MOOD,
@@ -31,6 +36,7 @@ export interface ResourceMeshDebugInfo {
   readonly looseItems: number;
   readonly stockpiles: number;
   readonly stockpileBoxes: number;
+  readonly skippedCulled: number;
   readonly skippedOverCapacity: number;
   readonly drawCalls: number;
 }
@@ -147,6 +153,7 @@ export class ResourceMeshes {
     looseItems: 0,
     stockpiles: 0,
     stockpileBoxes: 0,
+    skippedCulled: 0,
     skippedOverCapacity: 0,
     drawCalls: 0,
   };
@@ -157,7 +164,11 @@ export class ResourceMeshes {
     for (const bucket of this.buckets) this.object.add(bucket.mesh);
   }
 
-  update(snapshot: RenderSnapshotView, mood: SeasonMood = DEFAULT_SEASON_MOOD): void {
+  update(
+    snapshot: RenderSnapshotView,
+    mood: SeasonMood = DEFAULT_SEASON_MOOD,
+    cullBounds: TileCullBounds | null = null,
+  ): void {
     this.currentMood = mood;
     for (const bucket of this.buckets) {
       bucket.count = 0;
@@ -166,14 +177,33 @@ export class ResourceMeshes {
     }
 
     let skippedOverCapacity = 0;
+    let skippedCulled = 0;
+    let visibleResourceNodes = 0;
+    let visibleLooseItems = 0;
+    let visibleStockpiles = 0;
     for (const node of snapshot.resourceNodes as readonly ResourceNodeSnapshot[]) {
+      if (!pointInCullBounds(cullBounds, node.tileX, node.tileY)) {
+        skippedCulled += 1;
+        continue;
+      }
+      visibleResourceNodes += 1;
       skippedOverCapacity += this.writeResourceNode(node);
     }
     for (const item of snapshot.looseItems as readonly LooseItemSnapshot[]) {
+      if (!pointInCullBounds(cullBounds, item.tileX, item.tileY)) {
+        skippedCulled += 1;
+        continue;
+      }
+      visibleLooseItems += 1;
       skippedOverCapacity += this.writeLooseItem(item);
     }
     let stockpileBoxes = 0;
     for (const stockpile of snapshot.stockpiles as readonly StockpileZoneSnapshot[]) {
+      if (!rectIntersectsCullBounds(cullBounds, stockpile.x, stockpile.y, stockpile.w, stockpile.h)) {
+        skippedCulled += 1;
+        continue;
+      }
+      visibleStockpiles += 1;
       skippedOverCapacity += this.writeStockpileBase(stockpile);
       const result = this.writeStockpileBoxes(stockpile);
       skippedOverCapacity += result.skipped;
@@ -193,10 +223,11 @@ export class ResourceMeshes {
     }
 
     this.debugInfo = {
-      resourceNodes: snapshot.resourceNodes.length,
-      looseItems: snapshot.looseItems.length,
-      stockpiles: snapshot.stockpiles.length,
+      resourceNodes: visibleResourceNodes,
+      looseItems: visibleLooseItems,
+      stockpiles: visibleStockpiles,
       stockpileBoxes,
+      skippedCulled,
       skippedOverCapacity,
       drawCalls,
     };

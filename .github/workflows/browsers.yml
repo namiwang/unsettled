@@ -1,0 +1,61 @@
+name: browsers
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main, "phase/**"]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NODE_VERSION: "20"
+
+jobs:
+  smoke:
+    name: Playwright ${{ matrix.bundle }} / ${{ matrix.project }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - project: chromium
+            bundle: latest
+            os: ubuntu-latest
+          - project: firefox
+            bundle: latest
+            os: ubuntu-latest
+          - project: webkit
+            bundle: latest
+            os: macos-latest
+          - project: chromium
+            bundle: previous
+            os: ubuntu-latest
+          - project: firefox
+            bundle: previous
+            os: ubuntu-latest
+          - project: webkit
+            bundle: previous
+            os: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: "pnpm"
+      - run: pnpm install --frozen-lockfile
+      - name: Install latest Playwright browser bundle
+        if: matrix.bundle == 'latest'
+        run: pnpm exec playwright install --with-deps ${{ matrix.project }}
+      - name: Install previous Playwright browser bundle
+        if: matrix.bundle == 'previous'
+        run: pnpm playwright:previous install --with-deps ${{ matrix.project }}
+      - name: Smoke latest Playwright browser bundle
+        if: matrix.bundle == 'latest'
+        run: pnpm test:browser --project=${{ matrix.project }}
+      - name: Smoke previous Playwright browser bundle
+        if: matrix.bundle == 'previous'
+        run: pnpm test:browser:previous --project=${{ matrix.project }}

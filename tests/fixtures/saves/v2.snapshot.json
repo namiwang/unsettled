@@ -1,0 +1,18 @@
+{
+  "format": "unsettled-save-fixture/v1",
+  "fixtureVersion": 2,
+  "description": "Committed schema v2 old-save payload fixture. Tests read payload bytes from disk and must not create it with the current serializer.",
+  "replayTicks": 16,
+  "header": {
+    "saveSchemaVersion": 2,
+    "contentVersion": "base@0.0.0",
+    "engineVersion": "fixture-v2",
+    "codecVersion": 1,
+    "tick": 6,
+    "seed": "620002",
+    "checksum": "c1621018",
+    "byteLength": 349
+  },
+  "payloadBase64": "eJzFksFOAjEQht+l54YgG4TsSfAiieGgxkgIh7IddyvQknYWFLLv7rTdZSHhoF5ML53OP9P/a+fIMoXqAHoKIB1L58fmYCJZesNZUeocLG37Fb/I9c5yg2rBm1xsInKYgbAu6N5FpnR+WXLLmYo3aLEBlrKRFIyzrcCCGizi7hlhy9IuBRZ2L2oNb6FJE81C5FAgBJXDMlvdm1JjCFHYHLAta+NYiCpbuRE+ChcOY02rrnUeu6VJrtMMIk3vRDO2Qv8IJ/kbTvIrnOQMx/+U0QgaX8E6ZTS5XQoHd90OLfL8YZYuel4b42CCsKljCw7sTiAVtSemtBlMjYT48dKabe2ZPPnoqdbQPY28swRrv+iuQqELQ1DPwkpp6f349Lh0BUk24vOhUdU4/RNO3+N4cJbSQO2NXVP5kRWg8oIcDClJrYQiyHmX/+sio3sl/TgMK84ORocHW1Tf6UwPBg==",
+  "saveBytesBase64": "VVNBVqMAAAB7ImJ5dGVMZW5ndGgiOjM0OSwiY2hlY2tzdW0iOiJjMTYyMTAxOCIsImNvZGVjVmVyc2lvbiI6MSwiY29udGVudFZlcnNpb24iOiJiYXNlQDAuMC4wIiwiZW5naW5lVmVyc2lvbiI6ImZpeHR1cmUtdjIiLCJzYXZlU2NoZW1hVmVyc2lvbiI6Miwic2VlZCI6IjYyMDAwMiIsInRpY2siOjZ9eJzFksFOAjEQht+l54YgG4TsSfAiieGgxkgIh7IddyvQknYWFLLv7rTdZSHhoF5ML53OP9P/a+fIMoXqAHoKIB1L58fmYCJZesNZUeocLG37Fb/I9c5yg2rBm1xsInKYgbAu6N5FpnR+WXLLmYo3aLEBlrKRFIyzrcCCGizi7hlhy9IuBRZ2L2oNb6FJE81C5FAgBJXDMlvdm1JjCFHYHLAta+NYiCpbuRE+ChcOY02rrnUeu6VJrtMMIk3vRDO2Qv8IJ/kbTvIrnOQMx/+U0QgaX8E6ZTS5XQoHd90OLfL8YZYuel4b42CCsKljCw7sTiAVtSemtBlMjYT48dKabe2ZPPnoqdbQPY28swRrv+iuQqELQ1DPwkpp6f349Lh0BUk24vOhUdU4/RNO3+N4cJbSQO2NXVP5kRWg8oIcDClJrYQiyHmX/+sio3sl/TgMK84ORocHW1Tf6UwPBg=="
+}

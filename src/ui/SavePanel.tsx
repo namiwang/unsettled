@@ -6,6 +6,7 @@ import {
   createIndexedDbPersistenceAdapter,
   CURRENT_CODEC_VERSION,
   CURRENT_SAVE_SCHEMA_VERSION,
+  isPersistenceError,
   loadAutosavedSnapshot,
   loadSavedSnapshot,
   type PersistenceAdapter,
@@ -35,6 +36,8 @@ type ConfirmState =
   | { readonly kind: "rename"; readonly save: SaveMeta; readonly title: string }
   | null;
 
+type RecoveryState = { readonly item: SaveListItem; readonly message: string } | null;
+
 type SaveListItem =
   | { readonly kind: "manual"; readonly save: SaveMeta }
   | { readonly kind: "autosave"; readonly autosave: AutosaveRecord };
@@ -54,6 +57,7 @@ export function SavePanel({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<ConfirmState>(null);
+  const [recovery, setRecovery] = useState<RecoveryState>(null);
   const lastAutosaveMonth = useRef(0);
   const autosaveBusy = useRef(false);
 
@@ -157,16 +161,25 @@ export function SavePanel({
     setError(null);
     try {
       if (confirm.kind === "load") {
-        const decoded =
-          confirm.item.kind === "manual"
-            ? await loadSavedSnapshot(adapter, { saveId: confirm.item.save.saveId, now })
-            : await loadAutosavedSnapshot(adapter, {
-                saveId: confirm.item.autosave.saveId,
-                sequence: confirm.item.autosave.sequence,
-                now,
-              });
-        onLoadSnapshot(decoded.snapshot);
-        setOpen(false);
+        try {
+          const decoded =
+            confirm.item.kind === "manual"
+              ? await loadSavedSnapshot(adapter, { saveId: confirm.item.save.saveId, now })
+              : await loadAutosavedSnapshot(adapter, {
+                  saveId: confirm.item.autosave.saveId,
+                  sequence: confirm.item.autosave.sequence,
+                  now,
+                });
+          onLoadSnapshot(decoded.snapshot);
+          setOpen(false);
+        } catch (err) {
+          if (isCorruptedSaveError(err)) {
+            setRecovery({ item: confirm.item, message: errorMessage(err) });
+            setConfirm(null);
+            return;
+          }
+          throw err;
+        }
       } else if (confirm.kind === "delete") {
         await adapter.deleteSave(confirm.save.saveId);
         await refresh();
@@ -185,6 +198,26 @@ export function SavePanel({
       setBusy(false);
     }
   }, [adapter, busy, confirm, now, onLoadSnapshot, refresh]);
+
+  const tryAutosaveRecovery = useCallback(async () => {
+    if (!recovery || recovery.item.kind !== "manual" || busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const decoded = await loadAutosavedSnapshot(adapter, {
+        saveId: recovery.item.save.saveId,
+        now,
+      });
+      onLoadSnapshot(decoded.snapshot);
+      setRecovery(null);
+      setConfirm(null);
+      setOpen(false);
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  }, [adapter, busy, now, onLoadSnapshot, recovery]);
 
   return (
     <section className="save-panel" aria-label="save and load">
@@ -278,6 +311,22 @@ export function SavePanel({
           </div>
         </Modal>
       )}
+      {recovery && (
+        <Modal title={t("save.corruptTitle")} onClose={() => setRecovery(null)}>
+          <p>{t("save.corruptBody")}</p>
+          <p className="save-panel__error">{recovery.message}</p>
+          <div className="modal__actions">
+            <button type="button" onClick={() => setRecovery(null)}>
+              {t("tutorial.close")}
+            </button>
+            {recovery.item.kind === "manual" && (
+              <button type="button" onClick={tryAutosaveRecovery} disabled={busy}>
+                {t("save.tryAutosave")}
+              </button>
+            )}
+          </div>
+        </Modal>
+      )}
     </section>
   );
 }
@@ -334,4 +383,14 @@ function thumbnailForSnapshot(snapshot: SnapshotState): string {
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
+}
+
+function isCorruptedSaveError(error: unknown): boolean {
+  return (
+    isPersistenceError(error) &&
+    (error.code === "checksum-mismatch" ||
+      error.code === "decode" ||
+      error.code === "unsupported-codec" ||
+      error.code === "unknown-version")
+  );
 }

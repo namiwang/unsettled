@@ -272,6 +272,36 @@ header .ui-icon,
   accent-color: var(--accent);
 }
 
+.dev-panel__sparkline {
+  display: block;
+  width: 120px;
+  height: 32px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+}
+
+.dev-panel__sparkline line,
+.dev-panel__sparkline polyline {
+  fill: none;
+  stroke-width: 1.5;
+}
+
+.dev-panel__sparkline-grid {
+  stroke: var(--border);
+}
+
+.dev-panel__sparkline-render {
+  stroke: var(--warn);
+}
+
+.dev-panel__sparkline-sim {
+  stroke: #72a7ff;
+}
+
+.dev-panel__sparkline-fps {
+  stroke: var(--ok);
+}
+
 .build-menu {
   position: fixed;
   top: 12px;
@@ -1319,7 +1349,18 @@ header .ui-icon,
   font-weight: 700;
   letter-spacing: 0.08em;
   color: var(--accent);
-  margin: 0 0 2rem;
+  margin: 0 0 0.75rem;
+}
+
+.start-screen__tagline {
+  margin: 0 0 0.75rem;
+  color: var(--fg);
+  font-size: 1.05rem;
+}
+
+.start-screen__summary {
+  margin: 0 0 1.5rem;
+  color: var(--fg-dim);
 }
 
 .start-screen__menu {
@@ -1360,6 +1401,57 @@ header .ui-icon,
 .start-screen__btn--primary:hover {
   background: #d4b47a;
   border-color: #d4b47a;
+}
+
+.beta-invite {
+  display: grid;
+  gap: 0.5rem;
+  margin-top: 1rem;
+  padding: 0.85rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--fg-dim);
+  text-align: left;
+}
+
+.beta-invite strong {
+  color: var(--fg);
+}
+
+.beta-invite p {
+  margin: 0;
+}
+
+.beta-invite__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+
+.beta-invite__actions button,
+.feedback-form textarea {
+  font: inherit;
+}
+
+.beta-invite__actions button {
+  min-height: 36px;
+  padding: 0.4rem 0.8rem;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg-2);
+  color: var(--fg);
+  cursor: pointer;
+}
+
+.feedback-form textarea {
+  width: 100%;
+  resize: vertical;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  background: var(--bg);
+  color: var(--fg);
 }
 
 /* New game screen */

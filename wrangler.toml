@@ -1,0 +1,6 @@
+name = "unsettled"
+pages_build_output_dir = "dist"
+compatibility_date = "2026-05-08"
+
+[vars]
+UNSETTLED_ENV = "production"

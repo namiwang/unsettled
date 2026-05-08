@@ -8,12 +8,13 @@ import {
 } from "three";
 
 import type { InterpolatedPositionBuffer } from "../../../runtime/sim";
+import { pointInCullBounds, type TileCullBounds } from "../../culling";
 import type { RenderSnapshotView } from "../../snapshot-decoder";
 import type { RendererFrameInput } from "../../types";
 import { DEFAULT_SEASON_MOOD, type SeasonMood, tintHexColorForMood } from "../lighting/season-mood";
 import { setThreePickEntries, type ThreeEntityPickEntry } from "./pickable";
 
-export const CITIZEN_MESH_CAPACITY = 500;
+export const CITIZEN_MESH_CAPACITY = 1_000;
 
 const CITIZEN_CHILD = "#7ba7d7";
 const CITIZEN_ADULT = "#6f6f6f";
@@ -38,6 +39,7 @@ const DEFAULT_PROFESSION = "profession.laborer";
 export interface CitizenMeshDebugInfo {
   readonly capacity: number;
   readonly visibleCount: number;
+  readonly skippedCulled: number;
   readonly skippedAtHome: number;
   readonly skippedOverCapacity: number;
   readonly drawCalls: number;
@@ -69,6 +71,7 @@ export class CitizenMesh {
   private debugInfo: CitizenMeshDebugInfo = {
     capacity: CITIZEN_MESH_CAPACITY,
     visibleCount: 0,
+    skippedCulled: 0,
     skippedAtHome: 0,
     skippedOverCapacity: 0,
     drawCalls: 0,
@@ -94,11 +97,13 @@ export class CitizenMesh {
     snapshot: RenderSnapshotView,
     input: RendererFrameInput | null,
     mood: SeasonMood = DEFAULT_SEASON_MOOD,
+    cullBounds: TileCullBounds | null = null,
   ): void {
     const citizens = snapshot.citizens as readonly RenderCitizen[];
     const alpha = input?.runtime?.paused() ? 1 : (input?.tickAlpha ?? 1);
     const workerPositions = input?.runtime?.getInterpolatedPositions?.(alpha) ?? null;
     let count = 0;
+    let skippedCulled = 0;
     let skippedAtHome = 0;
     let skippedOverCapacity = 0;
     this.pickEntries.length = 0;
@@ -114,6 +119,10 @@ export class CitizenMesh {
       }
 
       const position = citizenTilePosition(citizen, alpha, workerPositions);
+      if (!pointInCullBounds(cullBounds, Math.floor(position.x), Math.floor(position.y))) {
+        skippedCulled += 1;
+        continue;
+      }
       const height = citizenHeight(citizen);
       const width = citizenWidth(citizen);
       this.dummy.position.set(position.x, height / 2 + 0.04, position.y);
@@ -140,6 +149,7 @@ export class CitizenMesh {
     this.debugInfo = {
       capacity: this.mesh.instanceMatrix.count,
       visibleCount: count,
+      skippedCulled,
       skippedAtHome,
       skippedOverCapacity,
       drawCalls: count > 0 ? 1 : 0,

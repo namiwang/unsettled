@@ -1,0 +1,18 @@
+{
+  "format": "unsettled-save-fixture/v1",
+  "fixtureVersion": 4,
+  "description": "Committed schema v4 old-save payload fixture. Tests read payload bytes from disk and must not create it with the current serializer.",
+  "replayTicks": 16,
+  "header": {
+    "saveSchemaVersion": 4,
+    "contentVersion": "base@0.0.0",
+    "engineVersion": "fixture-v4",
+    "codecVersion": 1,
+    "tick": 12,
+    "seed": "620004",
+    "checksum": "63f99965",
+    "byteLength": 603
+  },
+  "payloadBase64": "eJzFVEtv2zAM/i86e0UeyDr4tDYY0A5bBzTB2qDoQbGYWIstZRLdrgn630dKdux0RrHtsMEHi9THx0dS3ItMFmCUdCLdCyWfRDpM+P9l9dkazFtxAYwhKbcVHQaJKA8AD9JbI1Ix2zpt1iIRjwCbcPUUzZ4TkWnUOzBT6RxFuds3iksVgJmtDAa/DjyFyIAvTFUUz8kRdvQq9j5psWCQjuBDNLkGpuCjg6PQhV7BDAlADKSqCiQCRpYsnikpOH5rPU5eJPOK9bmTRnRSugJQvpd7oQKdvDJr4HpN+kgXEX0AnXZc31i36fNcOUdl+GiXTYUSsZWYX8P3CjyCmutsE0Kzdi7dGvBWpG+GXcUiKnxNUqsCuMUUka39NZRSG+57OuhJ+19n0Nakr/FNpVcyC/hRp55vE/IcytbpfkyDPN3H0wxhG9N18DDXBdwGJ420CBIlihBQHqtsMz3MKwY6rVkrR0NkOmf4SfqgjDYtusb9OpHNbPTROo20Rsdj+Tu8xn/Ha/xHvMYdXtw72io0L1/BeR12ylJ6eD84oY9yBvOgnTUlcNx94H0jHbf+Q6mRpkmkK1l4IJ9QbsFJrBxMRfouBrkAiSzROvpmlz6yL6z1cEn4WjYW9UpnEin+zFi7g56LWkX7B9zDC03YSFdW1ZsncxS1M+fK2W1duVGUrmsbYtuYnyyB9yS1UaMPra1Hc6ON4qrw9Xnlc4KUgWX0Hx9YKX9cNHZ1mSeHMk+4zBjQw1F4RTw8e5GDXucYa0Xe6UVR+oPkv36U6aNWPKfcs501sRfPPwHGmyJc",
+  "saveBytesBase64": "VVNBVqQAAAB7ImJ5dGVMZW5ndGgiOjYwMywiY2hlY2tzdW0iOiI2M2Y5OTk2NSIsImNvZGVjVmVyc2lvbiI6MSwiY29udGVudFZlcnNpb24iOiJiYXNlQDAuMC4wIiwiZW5naW5lVmVyc2lvbiI6ImZpeHR1cmUtdjQiLCJzYXZlU2NoZW1hVmVyc2lvbiI6NCwic2VlZCI6IjYyMDAwNCIsInRpY2siOjEyfXicxVRLb9swDP4vOntFHsg6+LQ2GNAOWwc0wdqg6EGxmFiLLWUS3a4J+t9HSnbsdEax7bDBB4vUx8dHUtyLTBZglHQi3Qsln0Q6TPj/ZfXZGsxbcQGMISm3FR0GiSgPAA/SWyNSMds6bdYiEY8Am3D1FM2eE5Fp1DswU+kcRbnbN4pLFYCZrQwGvw48hciAL0xVFM/JEXb0KvY+abFgkI7gQzS5Bqbgo4Oj0IVewQwJQAykqgokAkaWLJ4pKTh+az1OXiTzivW5k0Z0UroCUL6Xe6ECnbwya+B6TfpIFxF9AJ12XN9Yt+nzXDlHZfhol02FErGVmF/D9wo8gprrbBNCs3Yu3RrwVqRvhl3FIip8TVKrArjFFJGt/TWUUhvuezroSftfZ9DWpK/xTaVXMgv4UaeebxPyHMrW6X5Mgzzdx9MMYRvTdfAw1wXcBieNtAgSJYoQUB6rbDM9zCsGOq1ZK0dDZDpn+En6oIw2LbrG/TqRzWz00TqNtEbHY/k7vMZ/x2v8R7zGHV7cO9oqNC9fwXkddspSeng/OKGPcgbzoJ01JXDcfeB9Ix23/kOpkaZJpCtZeCCfUG7BSawcTEX6Lga5AIks0Tr6Zpc+si+s9XBJ+Fo2FvVKZxIp/sxYu4Oei1pF+wfcwwtN2EhXVtWbJ3MUtTPnytltXblRlK5rG2LbmJ8sgfcktVGjD62tR3OjjeKq8PV55XOClIFl9B8fWCl/XDR2dZknhzJPuMwY0MNReEU8PHuRg17nGGtF3ulFUfqD5L9+lOmjVjyn3LOdNbEXzz8BxpsiXA=="
+}

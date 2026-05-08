@@ -9,6 +9,7 @@ import {
 } from "three";
 
 import type { BuildingSnapshot } from "../../../runtime/sim";
+import { rectIntersectsCullBounds, type TileCullBounds } from "../../culling";
 import type { RenderSnapshotView } from "../../snapshot-decoder";
 import { DEFAULT_SEASON_MOOD, type SeasonMood, tintHexColorForMood } from "../lighting/season-mood";
 import { setThreePickEntries, type ThreeEntityPickEntry } from "./pickable";
@@ -47,6 +48,7 @@ export interface BuildingStateVisual {
 export interface BuildingMeshesDebugInfo {
   readonly buildingCount: number;
   readonly activeTypeCount: number;
+  readonly skippedCulled: number;
   readonly skippedOverCapacity: number;
   readonly drawCalls: number;
   readonly registeredTypes: readonly string[];
@@ -227,6 +229,7 @@ export class BuildingMeshes {
   private debugInfo: BuildingMeshesDebugInfo = {
     buildingCount: 0,
     activeTypeCount: 0,
+    skippedCulled: 0,
     skippedOverCapacity: 0,
     drawCalls: 0,
     registeredTypes: registeredBuildingMeshTypes(),
@@ -239,7 +242,11 @@ export class BuildingMeshes {
     }
   }
 
-  update(snapshot: RenderSnapshotView, mood: SeasonMood = DEFAULT_SEASON_MOOD): void {
+  update(
+    snapshot: RenderSnapshotView,
+    mood: SeasonMood = DEFAULT_SEASON_MOOD,
+    cullBounds: TileCullBounds | null = null,
+  ): void {
     const buildings = snapshot.buildings as readonly BuildingSnapshot[];
     for (const typeMesh of this.meshesByType.values()) {
       typeMesh.count = 0;
@@ -247,7 +254,12 @@ export class BuildingMeshes {
     }
 
     let skippedOverCapacity = 0;
+    let skippedCulled = 0;
     for (const building of buildings) {
+      if (!rectIntersectsCullBounds(cullBounds, building.x, building.y, building.w, building.h)) {
+        skippedCulled += 1;
+        continue;
+      }
       const typeMesh =
         this.meshesByType.get(building.defId) ??
         this.createTypeMesh(buildingMeshSpec(building.defId));
@@ -291,8 +303,9 @@ export class BuildingMeshes {
     }
 
     this.debugInfo = {
-      buildingCount: buildings.length - skippedOverCapacity,
+      buildingCount: buildings.length - skippedOverCapacity - skippedCulled,
       activeTypeCount,
+      skippedCulled,
       skippedOverCapacity,
       drawCalls: activeTypeCount,
       registeredTypes: registeredBuildingMeshTypes(),

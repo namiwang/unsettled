@@ -1,0 +1,290 @@
+{
+  "version": "v0.23.0",
+  "capturedAt": "2026-05-08T15:18:51.293Z",
+  "command": "pnpm bench",
+  "scenarioTicks": 240,
+  "scenarioRuns": 3,
+  "notes": "Committed calibration evidence for the v0.23.0 measured baseline. Each pass used the deterministic 200/500/1000-agent bench scenarios; bench/baselines/v0.23.0.json gates against the max observed per metric with 10% tolerance. Later passes use the stabilized median-of-run-p95 aggregation now implemented by bench/runner.ts.",
+  "passes": [
+    {
+      "generatedAt": "2026-05-08T15:03:11.597Z",
+      "results": [
+        {
+          "id": "agents-200",
+          "agents": 200,
+          "tickAvgMs": 0.96,
+          "tickP95Ms": 1.22,
+          "renderAvgMs": 4.34,
+          "renderP95Ms": 4.34,
+          "memoryPeakMb": 62.1,
+          "pathfindingShare": 0.125
+        },
+        {
+          "id": "agents-500",
+          "agents": 500,
+          "tickAvgMs": 2.27,
+          "tickP95Ms": 1.98,
+          "renderAvgMs": 4.42,
+          "renderP95Ms": 4.42,
+          "memoryPeakMb": 67.1,
+          "pathfindingShare": 0.221
+        },
+        {
+          "id": "agents-1000",
+          "agents": 1000,
+          "tickAvgMs": 4.86,
+          "tickP95Ms": 5.3,
+          "renderAvgMs": 4.42,
+          "renderP95Ms": 4.42,
+          "memoryPeakMb": 95.6,
+          "pathfindingShare": 0.221
+        }
+      ]
+    },
+    {
+      "generatedAt": "2026-05-08T15:03:47.336Z",
+      "results": [
+        {
+          "id": "agents-200",
+          "agents": 200,
+          "tickAvgMs": 0.88,
+          "tickP95Ms": 0.98,
+          "renderAvgMs": 4.34,
+          "renderP95Ms": 4.34,
+          "memoryPeakMb": 68.9,
+          "pathfindingShare": 0.125
+        },
+        {
+          "id": "agents-500",
+          "agents": 500,
+          "tickAvgMs": 2.25,
+          "tickP95Ms": 2.38,
+          "renderAvgMs": 4.42,
+          "renderP95Ms": 4.42,
+          "memoryPeakMb": 85,
+          "pathfindingShare": 0.221
+        },
+        {
+          "id": "agents-1000",
+          "agents": 1000,
+          "tickAvgMs": 4.83,
+          "tickP95Ms": 5.17,
+          "renderAvgMs": 4.42,
+          "renderP95Ms": 4.42,
+          "memoryPeakMb": 94,
+          "pathfindingShare": 0.221
+        }
+      ]
+    },
+    {
+      "generatedAt": "2026-05-08T15:03:56.903Z",
+      "results": [
+        {
+          "id": "agents-200",
+          "agents": 200,
+          "tickAvgMs": 0.91,
+          "tickP95Ms": 1.13,
+          "renderAvgMs": 4.34,
+          "renderP95Ms": 4.34,
+          "memoryPeakMb": 61.8,
+          "pathfindingShare": 0.125
+        },
+        {
+          "id": "agents-500",
+          "agents": 500,
+          "tickAvgMs": 2.25,
+          "tickP95Ms": 1.94,
+          "renderAvgMs": 4.42,
+          "renderP95Ms": 4.42,
+          "memoryPeakMb": 77.9,
+          "pathfindingShare": 0.221
+        },
+        {
+          "id": "agents-1000",
+          "agents": 1000,
+          "tickAvgMs": 4.92,
+          "tickP95Ms": 5.26,
+          "renderAvgMs": 4.42,
+          "renderP95Ms": 4.42,
+          "memoryPeakMb": 84,
+          "pathfindingShare": 0.221
+        }
+      ]
+    },
+    {
+      "generatedAt": "2026-05-08T15:11:54.718Z",
+      "results": [
+        {
+          "id": "agents-200",
+          "agents": 200,
+          "tickAvgMs": 0.91,
+          "tickP95Ms": 0.99,
+          "renderAvgMs": 4.34,
+          "renderP95Ms": 4.34,
+          "memoryPeakMb": 62.2,
+          "pathfindingShare": 0.125
+        },
+        {
+          "id": "agents-500",
+          "agents": 500,
+          "tickAvgMs": 2.38,
+          "tickP95Ms": 2.51,
+          "renderAvgMs": 4.42,
+          "renderP95Ms": 4.42,
+          "memoryPeakMb": 66.9,
+          "pathfindingShare": 0.221
+        },
+        {
+          "id": "agents-1000",
+          "agents": 1000,
+          "tickAvgMs": 5.01,
+          "tickP95Ms": 5.36,
+          "renderAvgMs": 4.42,
+          "renderP95Ms": 4.42,
+          "memoryPeakMb": 100.2,
+          "pathfindingShare": 0.221
+        }
+      ]
+    },
+    {
+      "generatedAt": "2026-05-08T15:16:21.492Z",
+      "results": [
+        {
+          "id": "agents-200",
+          "agents": 200,
+          "tickAvgMs": 0.92,
+          "tickP95Ms": 1.1,
+          "renderAvgMs": 4.34,
+          "renderP95Ms": 4.34,
+          "memoryPeakMb": 62.5,
+          "pathfindingShare": 0.125
+        },
+        {
+          "id": "agents-500",
+          "agents": 500,
+          "tickAvgMs": 2.31,
+          "tickP95Ms": 2.08,
+          "renderAvgMs": 4.42,
+          "renderP95Ms": 4.42,
+          "memoryPeakMb": 78.4,
+          "pathfindingShare": 0.221
+        },
+        {
+          "id": "agents-1000",
+          "agents": 1000,
+          "tickAvgMs": 4.95,
+          "tickP95Ms": 5.62,
+          "renderAvgMs": 4.42,
+          "renderP95Ms": 4.42,
+          "memoryPeakMb": 99.6,
+          "pathfindingShare": 0.221
+        }
+      ]
+    },
+    {
+      "generatedAt": "2026-05-08T15:16:41.218Z",
+      "results": [
+        {
+          "id": "agents-200",
+          "agents": 200,
+          "tickAvgMs": 0.91,
+          "tickP95Ms": 0.98,
+          "renderAvgMs": 4.34,
+          "renderP95Ms": 4.34,
+          "memoryPeakMb": 62.3,
+          "pathfindingShare": 0.125
+        },
+        {
+          "id": "agents-500",
+          "agents": 500,
+          "tickAvgMs": 2.31,
+          "tickP95Ms": 2,
+          "renderAvgMs": 4.42,
+          "renderP95Ms": 4.42,
+          "memoryPeakMb": 78.6,
+          "pathfindingShare": 0.221
+        },
+        {
+          "id": "agents-1000",
+          "agents": 1000,
+          "tickAvgMs": 5.24,
+          "tickP95Ms": 5.33,
+          "renderAvgMs": 4.42,
+          "renderP95Ms": 4.42,
+          "memoryPeakMb": 84.1,
+          "pathfindingShare": 0.221
+        }
+      ]
+    },
+    {
+      "generatedAt": "2026-05-08T15:17:47.960Z",
+      "results": [
+        {
+          "id": "agents-200",
+          "agents": 200,
+          "tickAvgMs": 0.9,
+          "tickP95Ms": 0.86,
+          "renderAvgMs": 4.34,
+          "renderP95Ms": 4.34,
+          "memoryPeakMb": 63.6,
+          "pathfindingShare": 0.125
+        },
+        {
+          "id": "agents-500",
+          "agents": 500,
+          "tickAvgMs": 2.3,
+          "tickP95Ms": 2,
+          "renderAvgMs": 4.42,
+          "renderP95Ms": 4.42,
+          "memoryPeakMb": 79.5,
+          "pathfindingShare": 0.221
+        },
+        {
+          "id": "agents-1000",
+          "agents": 1000,
+          "tickAvgMs": 5.2,
+          "tickP95Ms": 11.38,
+          "renderAvgMs": 4.42,
+          "renderP95Ms": 4.42,
+          "memoryPeakMb": 114.1,
+          "pathfindingShare": 0.221
+        }
+      ]
+    },
+    {
+      "generatedAt": "2026-05-08T15:18:51.293Z",
+      "results": [
+        {
+          "id": "agents-200",
+          "agents": 200,
+          "tickAvgMs": 0.91,
+          "tickP95Ms": 0.93,
+          "renderAvgMs": 4.34,
+          "renderP95Ms": 4.34,
+          "memoryPeakMb": 63.2,
+          "pathfindingShare": 0.125
+        },
+        {
+          "id": "agents-500",
+          "agents": 500,
+          "tickAvgMs": 2.6,
+          "tickP95Ms": 6.4,
+          "renderAvgMs": 4.42,
+          "renderP95Ms": 4.42,
+          "memoryPeakMb": 79.2,
+          "pathfindingShare": 0.221
+        },
+        {
+          "id": "agents-1000",
+          "agents": 1000,
+          "tickAvgMs": 5.05,
+          "tickP95Ms": 5.33,
+          "renderAvgMs": 4.42,
+          "renderP95Ms": 4.42,
+          "memoryPeakMb": 82.2,
+          "pathfindingShare": 0.221
+        }
+      ]
+    }
+  ]
+}

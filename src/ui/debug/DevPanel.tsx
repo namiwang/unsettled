@@ -307,6 +307,14 @@ export function DevPanel({
           {renderReady ? renderStats.simMs.toFixed(2) : simReady ? live.simMs.toFixed(2) : "—"}
         </span>
 
+        <span className="dev-panel__label">last 5s</span>
+        <span
+          className={`dev-panel__value ${renderReady ? "" : "dev-panel__value--placeholder"}`}
+          data-testid="dev-panel-metrics-history"
+        >
+          {renderReady ? <MetricsSparkline stats={renderStats} /> : "—"}
+        </span>
+
         <span className="dev-panel__label">picked</span>
         <span
           className={`dev-panel__value ${pickedTile ? "" : "dev-panel__value--placeholder"}`}
@@ -559,6 +567,44 @@ export function DevPanel({
       )}
     </aside>
   );
+}
+
+function MetricsSparkline({ stats }: { readonly stats: RenderStatsSnapshot }) {
+  const history = stats.history;
+  const renderPoints = metricPolyline(history, (point) => point.renderMs, 16);
+  const simPoints = metricPolyline(history, (point) => point.simMs, 16);
+  const fpsPoints = metricPolyline(history, (point) => point.fps, 60);
+  return (
+    <svg
+      className="dev-panel__sparkline"
+      viewBox="0 0 120 32"
+      role="img"
+      aria-label="last five seconds metrics graph"
+    >
+      <line x1="0" y1="24" x2="120" y2="24" className="dev-panel__sparkline-grid" />
+      <polyline points={renderPoints} className="dev-panel__sparkline-render" />
+      <polyline points={simPoints} className="dev-panel__sparkline-sim" />
+      <polyline points={fpsPoints} className="dev-panel__sparkline-fps" />
+    </svg>
+  );
+}
+
+function metricPolyline(
+  history: RenderStatsSnapshot["history"],
+  readValue: (point: RenderStatsSnapshot["history"][number]) => number,
+  maxValue: number,
+): string {
+  if (history.length === 0) return "";
+  const first = history[0]?.now ?? 0;
+  const last = history.at(-1)?.now ?? first;
+  const span = Math.max(1, last - first);
+  return history
+    .map((point) => {
+      const x = ((point.now - first) / span) * 120;
+      const y = 32 - Math.min(1, Math.max(0, readValue(point) / maxValue)) * 28;
+      return `${x.toFixed(1)},${y.toFixed(1)}`;
+    })
+    .join(" ");
 }
 
 function statusKind(s: AppStatus): "ok" | "warn" | "error" {

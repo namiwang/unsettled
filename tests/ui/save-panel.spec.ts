@@ -122,6 +122,61 @@ describe("SavePanel", () => {
     expect(onLoadSnapshot.mock.calls[0]?.[0]).toMatchObject({ tick: snapshot.state.tick });
     sim.dispose();
   });
+
+  it("shows a corrupted-save recovery modal and can load the latest autosave", async () => {
+    const sim = createSim({ seed: 6n, autonomousJobs: false });
+    const snapshot = sim.takeSnapshot();
+    const adapter = fakeAdapter(snapshot.state);
+    const payload = serializeSnapshot(snapshot.state);
+    const corrupted = new Uint8Array(payload);
+    corrupted[0] = (corrupted[0] ?? 0) ^ 0xff;
+    vi.mocked(adapter.loadSnapshot).mockResolvedValueOnce({
+      saveId: "existing",
+      snapshotId: "snap",
+      createdAt: 1,
+      codecVersion: CURRENT_CODEC_VERSION,
+      checksum: "unused",
+      byteLength: corrupted.byteLength,
+      payload: corrupted,
+    });
+    vi.mocked(adapter.listAutosaves).mockImplementation((saveId?: string) =>
+      Promise.resolve(
+        !saveId || saveId === "existing"
+          ? [
+              {
+                saveId: "existing",
+                sequence: 0,
+                snapshotId: "auto-0",
+                title: "Autosave 1",
+                createdAt: 6,
+                saveSchemaVersion: CURRENT_SAVE_SCHEMA_VERSION,
+                contentVersion: snapshot.state.contentVersion,
+                engineVersion: "test",
+                codecVersion: CURRENT_CODEC_VERSION,
+                checksum: "unused",
+                byteLength: payload.byteLength,
+                payload,
+              },
+            ]
+          : [],
+      ),
+    );
+    const onLoadSnapshot = vi.fn();
+    const runtime = fakeRuntime(snapshot);
+    const container = await mountSavePanel({ runtime, adapter, onLoadSnapshot });
+
+    await openPanel(container);
+    await clickItemButton(container, "Existing Save", "Load");
+    await clickModalButton(container, "Load");
+    await waitFor(() => container.textContent?.includes("Save data is corrupted") ?? false);
+    expect(container.textContent).toContain("Try autosave");
+
+    await clickModalButton(container, "Try autosave");
+    await waitFor(() => onLoadSnapshot.mock.calls.length === 1);
+    expect(adapter.listAutosaves).toHaveBeenCalledWith("existing");
+    expect(onLoadSnapshot.mock.calls[0]?.[0]).toMatchObject({ tick: snapshot.state.tick });
+    sim.dispose();
+  });
 });
 
 async function mountSavePanel(props: {

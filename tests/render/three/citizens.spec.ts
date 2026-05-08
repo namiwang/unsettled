@@ -31,7 +31,7 @@ describe("three citizen mesh", () => {
     expect(citizenTilePosition(citizen, 0.5, workerPositions)).toEqual({ x: 2.75, y: 5.25 });
   });
 
-  it("keeps a 500-citizen instancing capacity with stable color cues", () => {
+  it("keeps a 1000-citizen instancing capacity with stable color cues", () => {
     const mesh = new CitizenMesh();
     try {
       const citizens = Array.from({ length: CITIZEN_MESH_CAPACITY + 5 }, (_unused, index) =>
@@ -69,6 +69,25 @@ describe("three citizen mesh", () => {
         visibleCount: 2,
         skippedAtHome: 1,
         drawCalls: 1,
+      });
+    } finally {
+      mesh.dispose();
+    }
+  });
+
+  it("culls citizens outside the camera tile bounds before filling instances", () => {
+    const mesh = new CitizenMesh();
+    try {
+      mesh.update(
+        snapshotWithCitizens([citizenAt(1, 2, 2), citizenAt(2, 40, 40)]),
+        frameInput(),
+        undefined,
+        { minX: 0, minY: 0, maxX: 8, maxY: 8 },
+      );
+      expect(mesh.getDebugInfo()).toMatchObject({
+        visibleCount: 1,
+        skippedCulled: 1,
+        skippedOverCapacity: 0,
       });
     } finally {
       mesh.dispose();

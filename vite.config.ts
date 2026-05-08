@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath, URL } from "node:url";
 
 import react from "@vitejs/plugin-react";
-import { defineConfig, loadEnv } from "vite";
+import { defineConfig, loadEnv, type Plugin, transformWithEsbuild } from "vite";
 
 import { contentValidatePlugin } from "./vite/plugins/content-validate";
 
@@ -19,8 +19,8 @@ const ECS_VERSION = (pkg.dependencies?.["@esengine/ecs-framework"] ?? "unknown")
 export default defineConfig(({ mode }) => {
   loadEnv(mode, process.cwd(), "");
   return {
-    publicDir: false,
-    plugins: [react(), contentValidatePlugin()],
+    publicDir: "public",
+    plugins: [react(), contentValidatePlugin(), serviceWorkerPlugin()],
     define: {
       __ENGINE_VERSION__: JSON.stringify(pkg.version),
       __ECS_FRAMEWORK_VERSION__: JSON.stringify(ECS_VERSION),
@@ -49,3 +49,24 @@ export default defineConfig(({ mode }) => {
     },
   };
 });
+
+function serviceWorkerPlugin(): Plugin {
+  return {
+    name: "unsettled-service-worker",
+    apply: "build",
+    async generateBundle() {
+      const sourcePath = fileURLToPath(new URL("./src/sw/index.ts", import.meta.url));
+      const source = readFileSync(sourcePath, "utf8");
+      const compiled = await transformWithEsbuild(source, sourcePath, {
+        loader: "ts",
+        target: "es2022",
+        format: "iife",
+      });
+      this.emitFile({
+        type: "asset",
+        fileName: "sw.js",
+        source: compiled.code,
+      });
+    },
+  };
+}

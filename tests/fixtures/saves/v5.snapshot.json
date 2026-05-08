@@ -1,0 +1,18 @@
+{
+  "format": "unsettled-save-fixture/v1",
+  "fixtureVersion": 5,
+  "description": "Committed schema v5 old-save payload fixture. Tests read payload bytes from disk and must not create it with the current serializer.",
+  "replayTicks": 16,
+  "header": {
+    "saveSchemaVersion": 5,
+    "contentVersion": "base@0.0.0",
+    "engineVersion": "fixture-v5",
+    "codecVersion": 1,
+    "tick": 15,
+    "seed": "620005",
+    "checksum": "a59e561c",
+    "byteLength": 726
+  },
+  "payloadBase64": "eJzFVU1PGzEQ/S8+bxEkolQ5NaSVoGqpBKgFIQ7OerLrxmuntpcUovz3ztjeD2ABlQNVDvHMzvPMm3m2N2xeSyWkLhybXF1nLOcKtOCWTTZM8Fs22cvo//vim9G+7MxLoBi0SlPjYjdjVRvggDuj2YSdrSzuzDK2BliGT7cRtsVE0ss70DNuLWa52jSOYxECc1NrH/a14DBFDvRB10pts3uxo2djr9tER6YCFxJxT2s2WXDlIHuQt8RPDTqQc1AaJfrJn8aPXsZf9wCgPS6bqgqgnrqwy9xYPfXNLvcrXBilzHrW+WJQAc5zL40+89z6JwvImOLOH0pLs0oOuQAEFUiJcVErjwPTnBiyqeBorLjFUo+FaxDo8Bpst+fKQqE5DSE0JXSp5TN+hs/obfkcWq5fRagb2wmAcIOCVSJosKx1ASTy/WY9zfO6qhX3hk7KkH5VEl8DPXgC2pXx09jlUBW1JWpfzLzHhfvyFH7X2FAQ5zJfhjLJe85tAf6CTd7t9R2X0eFSD6VQQGcYMxLanULFpaaDPUjmrSvoejJwkNqpLHge4ke9Lr/PcOfQtgdyJy3RZUirMw+rWK6Fm3Op4CJs0liXwSKpQohyvs6Xs/ZC8oFOB+vsCPREZ+q/oobJGTFddIp7dJ5axQzROoi0Ro9V/xKv8et4jf+J17jHi2aHzwbq5QdYJ8OjMecOPu7u4A9rBn0jrdEVUN5N4P2TWxr950p6VFN7DXuoVmC5ry3M2ORDTHIE3JO17d0c6aH7ZeZppYxxcIz4ZGvj5ULm8fLRxtzBwIfkwgcH7M0DT3iCToxIN3tusYqe7oU1q9TJUbROEwbZN/CdOdDDiHVL78Kok1SXUgvqEn0+rF2JIVVgHfePB67if44aXGr7ftv2fWq71cUny9cuTYagdGHhESNlbVgJsih9bCSmwuOGXHaz//rDstdSkIhpoHdGx8Fs/wKGdNzD",
+  "saveBytesBase64": "VVNBVqQAAAB7ImJ5dGVMZW5ndGgiOjcyNiwiY2hlY2tzdW0iOiJhNTllNTYxYyIsImNvZGVjVmVyc2lvbiI6MSwiY29udGVudFZlcnNpb24iOiJiYXNlQDAuMC4wIiwiZW5naW5lVmVyc2lvbiI6ImZpeHR1cmUtdjUiLCJzYXZlU2NoZW1hVmVyc2lvbiI6NSwic2VlZCI6IjYyMDAwNSIsInRpY2siOjE1fXicxVVNTxsxEP0vPm8RJKJUOTWklaBqqQSoBSEOznqy68Zrp7aXFKL8987Y3g9gAZUDVQ7xzM7zzJt5tjdsXkslpC4cm1xdZyznCrTglk02TPBbNtnL6P/74pvRvuzMS6AYtEpT42I3Y1Ub4IA7o9mEna0s7swytgZYhk+3EbbFRNLLO9Azbi1mudo0jmMRAnNTax/2teAwRQ70QddKbbN7saNnY6/bREemAhcScU9rNllw5SB7kLfETw06kHNQGiX6yZ/Gj17GX/cAoD0um6oKoJ66sMvcWD31zS73K1wYpcx61vliUAHOcy+NPvPc+icLyJjizh9KS7NKDrkABBVIiXFRK48D05wYsqngaKy4xVKPhWsQ6PAabLfnykKhOQ0hNCV0qeUzfobP6G35HFquX0WoG9sJgHCDglUiaLCsdQEk8v1mPc3zuqoV94ZOypB+VRJfAz14AtqV8dPY5VAVtSVqX8y8x4X78hR+19hQEOcyX4YyyXvObQH+gk3e7fUdl9HhUg+lUEBnGDMS2p1CxaWmgz1I5q0r6HoycJDaqSx4HuJHvS6/z3Dn0LYHcict0WVIqzMPq1iuhZtzqeAibNJYl8EiqUKIcr7Ol7P2QvKBTgfr7Aj0RGfqv6KGyRkxXXSKe3SeWsUM0TqItEaPVf8Sr/HreI3/ide4x4tmh88G6uUHWCfDozHnDj7u7uAPawZ9I63RFVDeTeD9k1sa/edKelRTew17qFZgua8tzNjkQ0xyBNyTte3dHOmh+2XmaaWMcXCM+GRr4+VC5vHy0cbcwcCH5MIHB+zNA094gk6MSDd7brGKnu6FNavUyVG0ThMG2TfwnTnQw4h1S+/CqJNUl1IL6hJ9PqxdiSFVYB33jweu4n+OGlxq+37b9n1qu9XFJ8vXLk2GoHRh4REjZW1YCbIofWwkpsLjhlx2s//6w7LXUpCIaaB3RsfBbP8ChnTcww=="
+}

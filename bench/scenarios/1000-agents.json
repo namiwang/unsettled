@@ -1,0 +1,15 @@
+{
+  "id": "agents-1000",
+  "label": "1000 agents / 256² map",
+  "seed": "231000",
+  "width": 256,
+  "height": 256,
+  "agents": 1000,
+  "ticks": 240,
+  "runs": 3,
+  "pathing": {
+    "everyTicks": 60,
+    "agents": 150,
+    "target": "opposite-corner"
+  }
+}

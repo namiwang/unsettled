@@ -140,7 +140,17 @@ describe("DevPanel", () => {
     const container = await mountPanel({
       status: "ready",
       boot: null,
-      renderStats: { fps: 60, renderMs: 3.25, simMs: 0.1, frames: 120, overBudget: false },
+      renderStats: {
+        fps: 60,
+        renderMs: 3.25,
+        simMs: 0.1,
+        frames: 120,
+        overBudget: false,
+        history: [
+          { now: 0, fps: 58, renderMs: 4, simMs: 0.2 },
+          { now: 250, fps: 60, renderMs: 3.25, simMs: 0.1 },
+        ],
+      },
       pickedTile: { x: 4, y: 9, tileId: 580, terrainId: 0, terrainName: "grass" },
     });
     expect(container.querySelector('[data-testid="dev-panel-fps"]')?.textContent).toBe("60");
@@ -151,6 +161,7 @@ describe("DevPanel", () => {
     expect(container.querySelector('[data-testid="dev-panel-picked"]')?.textContent).toBe(
       "(4, 9) -> grass",
     );
+    expect(container.querySelector(".dev-panel__sparkline")).not.toBeNull();
   });
 
   it("renders sim/tick/tps/speed placeholders before the runtime mounts", async () => {

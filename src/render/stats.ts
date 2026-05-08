@@ -13,6 +13,14 @@ export interface RenderStatsSnapshot {
   simMs: number;
   frames: number;
   overBudget: boolean;
+  history: readonly RenderStatsPoint[];
+}
+
+export interface RenderStatsPoint {
+  readonly now: number;
+  readonly fps: number;
+  readonly renderMs: number;
+  readonly simMs: number;
 }
 
 export interface RenderStatsSampler {
@@ -29,6 +37,7 @@ export interface RenderStatsOptions {
 }
 
 const DEFAULT_WINDOW_SIZE = 60;
+const DEFAULT_HISTORY_MS = 5_000;
 const EMA_ALPHA = 0.2;
 
 export function createRenderStatsSampler(options: RenderStatsOptions = {}): RenderStatsSampler {
@@ -37,6 +46,7 @@ export function createRenderStatsSampler(options: RenderStatsOptions = {}): Rend
   const budgetFrames = options.overBudgetFrames ?? RENDER_BUDGET_FRAMES;
   const warn = options.warn ?? console.warn;
   let frameMsWindow: number[] = [];
+  let history: RenderStatsPoint[] = [];
   let renderMs = 0;
   let simMs = 0;
   let frames = 0;
@@ -46,12 +56,14 @@ export function createRenderStatsSampler(options: RenderStatsOptions = {}): Rend
 
   function snapshot(): RenderStatsSnapshot {
     const avgFrameMs = average(frameMsWindow);
+    const fps = avgFrameMs > 0 ? 1000 / avgFrameMs : 0;
     return {
-      fps: avgFrameMs > 0 ? 1000 / avgFrameMs : 0,
+      fps,
       renderMs,
       simMs,
       frames,
       overBudget: consecutiveOverBudget >= budgetFrames,
+      history: [...history],
     };
   }
 
@@ -63,6 +75,13 @@ export function createRenderStatsSampler(options: RenderStatsOptions = {}): Rend
       }
       renderMs = frames === 1 ? sample.renderMs : ema(renderMs, sample.renderMs);
       simMs = frames === 1 ? sample.simMs : ema(simMs, sample.simMs);
+      const current = snapshot();
+      history = pushHistory(history, {
+        now: sample.now,
+        fps: current.fps,
+        renderMs: current.renderMs,
+        simMs: current.simMs,
+      });
 
       if (sample.renderMs > budget) {
         consecutiveOverBudget += 1;
@@ -87,11 +106,16 @@ export function createRenderStatsSampler(options: RenderStatsOptions = {}): Rend
       renderMs = 0;
       simMs = 0;
       frames = 0;
+      history = [];
       consecutiveOverBudget = 0;
       recoveryFrames = 0;
       warned = false;
     },
   };
+}
+
+function pushHistory(values: RenderStatsPoint[], next: RenderStatsPoint): RenderStatsPoint[] {
+  return [...values.filter((value) => next.now - value.now <= DEFAULT_HISTORY_MS), next];
 }
 
 function ema(previous: number, next: number): number {

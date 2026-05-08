@@ -10,6 +10,10 @@ build/
 coverage/
 reports/
 *.junit.xml
+bench-results.json
+bench-report.md
+playwright-report/
+test-results/
 
 # editor / OS
 .DS_Store

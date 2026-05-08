@@ -6,6 +6,7 @@ import {
   type WebGLRenderer,
 } from "three";
 
+import { tileCullBounds } from "../culling";
 import type { Renderer, RendererPickInput } from "../Renderer";
 import {
   createEmptyRenderSnapshot,
@@ -341,10 +342,18 @@ export class ThreeRenderer implements Renderer {
     mood: SeasonMood,
   ): void {
     if (!this.graph) return;
-    this.resourceMeshes?.update(snapshot, mood);
-    this.buildingMeshes?.update(snapshot, mood);
-    this.citizenMesh?.update(snapshot, input, mood);
-    this.shadowLayer?.update(snapshot, input, this.shadowQuality);
+    const cullBounds = input
+      ? tileCullBounds({
+          camera: input.camera,
+          surface: input.surface,
+          mapWidth: snapshot.width,
+          mapHeight: snapshot.height,
+        })
+      : null;
+    this.resourceMeshes?.update(snapshot, mood, cullBounds);
+    this.buildingMeshes?.update(snapshot, mood, cullBounds);
+    this.citizenMesh?.update(snapshot, input, mood, cullBounds);
+    this.shadowLayer?.update(snapshot, input, this.shadowQuality, cullBounds);
     this.selectionLayer?.update(snapshot, input);
   }
 
