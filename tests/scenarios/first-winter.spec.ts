@@ -6,7 +6,12 @@ import resourcesJson from "../../content/base/resources.json";
 import firstWinterJson from "../../content/scenarios/first-winter.json";
 import type { BuildingDef, ContentBundle, ResourceDef } from "../../src/engine/content/schema";
 import { createSim, type Sim } from "../../src/engine/ecs";
-import { calendarFromTick, TICKS_PER_DAY, TICKS_PER_MONTH, TICKS_PER_YEAR } from "../../src/runtime/calendar";
+import {
+  calendarFromTick,
+  TICKS_PER_DAY,
+  TICKS_PER_MONTH,
+  TICKS_PER_YEAR,
+} from "../../src/runtime/calendar";
 import type { ScenarioManifest } from "../../src/runtime/scenario";
 import { loadScenarioSnapshot } from "../../src/runtime/scenario";
 
@@ -26,13 +31,21 @@ describe("first winter scenario", () => {
 
     expect(loaded.manifest.id).toBe("scenario.first_winter");
     expect(loaded.snapshot.contentVersion).toBe("0.9.9");
-    expect(calendarFromTick(loaded.snapshot.tick)).toMatchObject({ year: 1, month: 4, season: "Summer" });
+    expect(calendarFromTick(loaded.snapshot.tick)).toMatchObject({
+      year: 1,
+      month: 4,
+      season: "Summer",
+    });
     expect(loaded.manifest.success?.surviveDays).toBe(
       (PHASE_CHECKPOINT_TICK - loaded.snapshot.tick) / TICKS_PER_DAY,
     );
     expect(loaded.manifest.success?.minimumLivingCitizens).toBe(5);
-    expect(loaded.decoded.migrationSteps.map((step) => `${step.fromVersion}->${step.toVersion}`)).toEqual(["3->4", "4->5", "5->6", "6->7"]);
-    expect(stockpileCount(loaded.snapshot.runtime.stockpiles, "resource.firewood")).toBeGreaterThan(0);
+    expect(
+      loaded.decoded.migrationSteps.map((step) => `${step.fromVersion}->${step.toVersion}`),
+    ).toEqual(["3->4", "4->5", "5->6", "6->7", "7->8"]);
+    expect(stockpileCount(loaded.snapshot.runtime.stockpiles, "resource.firewood")).toBeGreaterThan(
+      0,
+    );
     expect(loaded.manifest.requiredBuildings).toEqual(
       expect.arrayContaining([
         "building.timber_cottage",
@@ -45,7 +58,9 @@ describe("first winter scenario", () => {
       ]),
     );
     const buildingIds = new Set(BASE_CONTENT.buildings.map((building) => building.id));
-    expect(loaded.manifest.requiredBuildings?.every((buildingId) => buildingIds.has(buildingId))).toBe(true);
+    expect(
+      loaded.manifest.requiredBuildings?.every((buildingId) => buildingIds.has(buildingId)),
+    ).toBe(true);
   });
 
   it("keeps the no-extra-housing replay stable through the lifecycle grace period", () => {
@@ -65,8 +80,12 @@ describe("first winter scenario", () => {
     const second = runScenarioReplay(loaded.snapshot, placeTwoCottages, PHASE_CHECKPOINT_TICK);
 
     expect(second.snapshotBytes).toEqual(first.snapshotBytes);
-    expect(first.yearTwoDayOneLivingCitizens).toBeGreaterThanOrEqual(FIRST_WINTER.success?.minimumLivingCitizens ?? 5);
-    expect(first.livingCitizens).toBeGreaterThanOrEqual(FIRST_WINTER.success?.minimumLivingCitizens ?? 5);
+    expect(first.yearTwoDayOneLivingCitizens).toBeGreaterThanOrEqual(
+      FIRST_WINTER.success?.minimumLivingCitizens ?? 5,
+    );
+    expect(first.livingCitizens).toBeGreaterThanOrEqual(
+      FIRST_WINTER.success?.minimumLivingCitizens ?? 5,
+    );
     expect(first.endCalendar).toMatchObject({ year: 2, month: 4, dayOfMonth: 1 });
   }, 10_000);
 
@@ -76,8 +95,12 @@ describe("first winter scenario", () => {
     const second = runScenarioReplay(loaded.snapshot, placeTwoCottages, 5 * TICKS_PER_YEAR);
 
     expect(second.snapshotBytes).toEqual(first.snapshotBytes);
-    expect(first.yearTwoDayOneLivingCitizens).toBeGreaterThanOrEqual(FIRST_WINTER.success?.minimumLivingCitizens ?? 5);
-    expect(first.livingCitizens).toBeGreaterThanOrEqual(FIRST_WINTER.success?.minimumLivingCitizens ?? 5);
+    expect(first.yearTwoDayOneLivingCitizens).toBeGreaterThanOrEqual(
+      FIRST_WINTER.success?.minimumLivingCitizens ?? 5,
+    );
+    expect(first.livingCitizens).toBeGreaterThanOrEqual(
+      FIRST_WINTER.success?.minimumLivingCitizens ?? 5,
+    );
     expect(first.endCalendar).toMatchObject({ year: 6, month: 1, dayOfMonth: 1 });
   }, 30_000);
 });
@@ -100,11 +123,15 @@ function runScenarioReplay(
   });
   try {
     setup?.(sim);
-    let yearTwoDayOneLivingCitizens = sim.getCitizens().filter((citizen) => citizen.lifeStage !== "dead").length;
+    let yearTwoDayOneLivingCitizens = sim
+      .getCitizens()
+      .filter((citizen) => citizen.lifeStage !== "dead").length;
     while (sim.getTick() < targetTick) {
       sim.tickOnce();
       if (sim.getTick() === TICKS_PER_YEAR) {
-        yearTwoDayOneLivingCitizens = sim.getCitizens().filter((citizen) => citizen.lifeStage !== "dead").length;
+        yearTwoDayOneLivingCitizens = sim
+          .getCitizens()
+          .filter((citizen) => citizen.lifeStage !== "dead").length;
       }
     }
     return {
@@ -159,7 +186,12 @@ function stockpileCount(
   resourceId: string,
 ): number {
   return stockpiles.reduce(
-    (sum, stockpile) => sum + stockpile.slots.reduce((slotSum, slot) => slotSum + (slot.resourceId === resourceId ? slot.count : 0), 0),
+    (sum, stockpile) =>
+      sum +
+      stockpile.slots.reduce(
+        (slotSum, slot) => slotSum + (slot.resourceId === resourceId ? slot.count : 0),
+        0,
+      ),
     0,
   );
 }

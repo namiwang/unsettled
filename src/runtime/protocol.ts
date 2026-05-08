@@ -1,6 +1,7 @@
 import type { RawMaterialFlag } from "../engine/content/schema";
 import type { BuildingPlacementInput } from "./buildings";
 import type { WarningKind } from "./survival";
+import type { TradeCommandInput } from "./trade";
 import type { StockpileCreateInput } from "./zones";
 
 export interface TileCoord {
@@ -66,6 +67,16 @@ export interface SetProfessionQuotaCommand {
   readonly target: number;
 }
 
+export interface TradeCommand extends TradeCommandInput {
+  readonly kind: "trade";
+}
+
+export interface SetResourceLimitCommand {
+  readonly kind: "setResourceLimit";
+  readonly resourceId: string;
+  readonly cap: number | null;
+}
+
 export type SimCommand =
   | GotoCommand
   | EnqueueChopCommand
@@ -77,4 +88,6 @@ export type SimCommand =
   | DemolishBuildingCommand
   | SetBuildingWorkersCommand
   | SnoozeWarningCommand
-  | SetProfessionQuotaCommand;
+  | SetProfessionQuotaCommand
+  | TradeCommand
+  | SetResourceLimitCommand;

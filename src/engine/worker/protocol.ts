@@ -2,11 +2,13 @@ import { Either, ParseResult, Schema } from "effect";
 
 import type { CalendarSnapshot } from "../../runtime/calendar";
 import type { CitizenNotification, CitizenRenderSnapshot } from "../../runtime/citizens";
+import type { ResourceLimitStatusSnapshot } from "../../runtime/economy";
 import type { HouseholdSnapshot } from "../../runtime/households";
 import type { LooseItemSnapshot } from "../../runtime/items";
 import type { JobSnapshot } from "../../runtime/jobs";
 import type { PathfindingDiagnostics } from "../../runtime/pathfinding";
 import type { PopulationStatsSnapshot } from "../../runtime/stats";
+import type { CropUnlockSnapshot, TradeStateSnapshot } from "../../runtime/trade";
 import type { EnvironmentSnapshot, ResourceNodeSnapshot } from "../../runtime/world";
 import type { StockpileZoneSnapshot } from "../../runtime/zones";
 import { type ContentBundle, ContentBundleSchema, RawMaterialFlagSchema } from "../content/schema";
@@ -37,7 +39,15 @@ const U8Schema = Schema.Number.pipe(
 );
 const SignedTickSchema = Schema.Number.pipe(Schema.int());
 const NonNegativeNumberSchema = Schema.Number.pipe(Schema.nonNegative());
-const WarningKindSchema = Schema.Literal("low-food", "low-fuel", "homeless", "idle-workers", "blocked-storage", "no-fuel", "housing-full");
+const WarningKindSchema = Schema.Literal(
+  "low-food",
+  "low-fuel",
+  "homeless",
+  "idle-workers",
+  "blocked-storage",
+  "no-fuel",
+  "housing-full",
+);
 const SpeedSchema = Schema.Literal(1, 2, 4, 8);
 const Float32ArraySchema = Schema.declare(
   (value): value is Float32Array<ArrayBufferLike> => value instanceof Float32Array,
@@ -106,6 +116,16 @@ const SetProfessionQuotaInputSchema = Schema.Struct({
   professionId: Schema.String,
   target: U8Schema,
 });
+const TradeInputSchema = Schema.Struct({
+  kind: Schema.Literal("trade"),
+  merchantId: U32Schema,
+  goodId: Schema.String,
+});
+const SetResourceLimitInputSchema = Schema.Struct({
+  kind: Schema.Literal("setResourceLimit"),
+  resourceId: Schema.String,
+  cap: Schema.NullOr(U32Schema),
+});
 
 export const SimInputSchema = Schema.Union(
   GotoInputSchema,
@@ -119,6 +139,8 @@ export const SimInputSchema = Schema.Union(
   SetBuildingWorkersInputSchema,
   SnoozeWarningInputSchema,
   SetProfessionQuotaInputSchema,
+  TradeInputSchema,
+  SetResourceLimitInputSchema,
 );
 export type SimInput = typeof SimInputSchema.Type;
 
@@ -382,7 +404,15 @@ const WorkplaceWorkJobSnapshotSchema = Schema.Struct({
   kind: Schema.Literal("workplaceWork"),
   buildingId: U32Schema,
   workSlot: U8Schema,
-  recipe: Schema.Literal("woodcutter", "fisher", "foresterPlant", "cropHarvest", "sawmill", "smith", "toolmaker"),
+  recipe: Schema.Literal(
+    "woodcutter",
+    "fisher",
+    "foresterPlant",
+    "cropHarvest",
+    "sawmill",
+    "smith",
+    "toolmaker",
+  ),
   workTileX: U16Schema,
   workTileY: U16Schema,
   outputResourceId: Schema.NullOr(Schema.String),
@@ -576,6 +606,10 @@ const SurvivalEventKindSchema = Schema.Literal(
   "wedding",
   "pregnancy",
   "birth",
+  "merchant-arrived",
+  "merchant-left",
+  "trade-complete",
+  "trade-failed",
   "system",
 );
 const NotificationSeveritySchema = Schema.Literal("info", "yellow", "orange", "red");
@@ -607,11 +641,65 @@ const NotificationSchema = Schema.Struct({
     "wedding",
     "pregnancy",
     "birth",
+    "merchant-arrived",
+    "merchant-left",
+    "trade-complete",
+    "trade-failed",
   ),
   eventKind: SurvivalEventKindSchema,
   warningKind: Schema.NullOr(WarningKindSchema),
   severity: NotificationSeveritySchema,
   message: Schema.String,
+});
+
+const ScheduledEventSnapshotSchema = Schema.Struct({
+  id: U32Schema,
+  kind: Schema.String,
+  targetTick: U32Schema,
+  payload: Schema.NullOr(Schema.String),
+});
+const CropUnlockSnapshotSchema = Schema.Struct({
+  id: Schema.String,
+  name: Schema.String,
+});
+const TradeOfferSnapshotSchema = Schema.Struct({
+  goodId: Schema.String,
+  resourceId: Schema.String,
+  count: U32Schema,
+  availableCount: U32Schema,
+  offerResourceId: Schema.String,
+  offerCount: U32Schema,
+  unlockCrop: Schema.NullOr(CropUnlockSnapshotSchema),
+  livestock: Schema.Boolean,
+});
+const MerchantVisitSnapshotSchema = Schema.Struct({
+  id: U32Schema,
+  traderId: Schema.String,
+  name: Schema.String,
+  dockBuildingId: U32Schema,
+  arrivalTick: U32Schema,
+  leaveTick: U32Schema,
+  goods: Schema.Array(TradeOfferSnapshotSchema),
+});
+const TradeResultSnapshotSchema = Schema.Struct({
+  id: U32Schema,
+  ok: Schema.Boolean,
+  tick: U32Schema,
+  message: Schema.String,
+});
+const TradeStateSnapshotSchema = Schema.Struct({
+  scheduler: Schema.Array(ScheduledEventSnapshotSchema),
+  merchants: Schema.Array(MerchantVisitSnapshotSchema),
+  unlockedCrops: Schema.Array(CropUnlockSnapshotSchema),
+  lastResult: Schema.NullOr(TradeResultSnapshotSchema),
+  nextMerchantId: U32Schema,
+  nextResultId: U32Schema,
+});
+const ResourceLimitStatusSnapshotSchema = Schema.Struct({
+  resourceId: Schema.String,
+  cap: Schema.NullOr(U32Schema),
+  total: U32Schema,
+  atLimit: Schema.Boolean,
 });
 
 const ReadyMessageSchema = Schema.Struct({
@@ -643,6 +731,9 @@ const TickReportMessageSchema = Schema.Struct({
   households: Schema.Array(HouseholdSnapshotSchema),
   populationStats: PopulationStatsSchema,
   jobs: Schema.Array(JobSnapshotSchema),
+  trade: TradeStateSnapshotSchema,
+  cropOptions: Schema.Array(CropUnlockSnapshotSchema),
+  resourceLimits: Schema.Array(ResourceLimitStatusSnapshotSchema),
   diagnostics: PathfindingDiagnosticsSchema,
   latestNotification: Schema.NullOr(NotificationSchema),
   notifications: Schema.Array(NotificationSchema),
@@ -788,3 +879,6 @@ export type ProtocolStockpileZoneSnapshot = StockpileZoneSnapshot;
 export type ProtocolJobSnapshot = JobSnapshot;
 export type ProtocolHouseholdSnapshot = HouseholdSnapshot;
 export type ProtocolPopulationStatsSnapshot = PopulationStatsSnapshot;
+export type ProtocolTradeStateSnapshot = TradeStateSnapshot;
+export type ProtocolCropUnlockSnapshot = CropUnlockSnapshot;
+export type ProtocolResourceLimitStatusSnapshot = ResourceLimitStatusSnapshot;

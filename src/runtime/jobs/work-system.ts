@@ -38,6 +38,7 @@ export interface WorkSystemOptions {
   readonly getTick: () => number;
   readonly buildings?: BuildingRegistry;
   readonly notifications?: NotificationCenter;
+  readonly canProduceResource?: (resourceId: string, count: number) => boolean;
 }
 
 const CHOP_TICKS_PER_HIT = 4;
@@ -56,6 +57,7 @@ export class WorkSystem extends EntitySystem {
   private readonly getTick: () => number;
   private readonly buildings: BuildingRegistry | null;
   private readonly notifications: NotificationCenter | null;
+  private readonly canProduceResource: ((resourceId: string, count: number) => boolean) | null;
 
   constructor(options: WorkSystemOptions) {
     super(Matcher.all(Identity, Position, Movement, Carry, Work, Needs));
@@ -69,6 +71,7 @@ export class WorkSystem extends EntitySystem {
     this.getTick = options.getTick;
     this.buildings = options.buildings ?? null;
     this.notifications = options.notifications ?? null;
+    this.canProduceResource = options.canProduceResource ?? null;
   }
 
   protected override process(entities: readonly Entity[]): void {
@@ -155,7 +158,8 @@ export class WorkSystem extends EntitySystem {
     if (!this.ensureAt(entity, job.workTileX, job.workTileY)) return;
 
     work.stage = "working";
-    if (work.workTicksRemaining <= 0) work.workTicksRemaining = workTicksForCitizen(entity, ticksPerHit);
+    if (work.workTicksRemaining <= 0)
+      work.workTicksRemaining = workTicksForCitizen(entity, ticksPerHit);
     work.workTicksRemaining -= 1;
     if (work.workTicksRemaining > 0) return;
 
@@ -219,7 +223,10 @@ export class WorkSystem extends EntitySystem {
     }
   }
 
-  private processBuildHaulJob(entity: Entity, job: Extract<JobSnapshot, { kind: "buildHaul" }>): void {
+  private processBuildHaulJob(
+    entity: Entity,
+    job: Extract<JobSnapshot, { kind: "buildHaul" }>,
+  ): void {
     const carry = entity.getComponent(Carry);
     const work = entity.getComponent(Work);
     if (!carry || !work || !this.buildings) {
@@ -230,13 +237,23 @@ export class WorkSystem extends EntitySystem {
     if (work.stage === "toSource") {
       if (!this.ensureAt(entity, job.fromTileX, job.fromTileY)) return;
       const slot = this.stockpiles.peekSlot(job.zoneId, job.slotIndex);
-      if (!slot || slot.resourceId !== job.resourceId || slot.count <= 0 || !carry.canTake(job.resourceId, 1)) {
+      if (
+        !slot ||
+        slot.resourceId !== job.resourceId ||
+        slot.count <= 0 ||
+        !carry.canTake(job.resourceId, 1)
+      ) {
         this.buildings.cancelReservation(job.buildingId, job.reservationId);
         this.failJob(entity, job);
         return;
       }
       const taken = this.stockpiles.take(job.zoneId, job.slotIndex, 1);
-      if (!taken || taken.resourceId !== job.resourceId || taken.count !== 1 || !carry.take(job.resourceId, 1)) {
+      if (
+        !taken ||
+        taken.resourceId !== job.resourceId ||
+        taken.count !== 1 ||
+        !carry.take(job.resourceId, 1)
+      ) {
         carry.clear();
         this.buildings.cancelReservation(job.buildingId, job.reservationId);
         this.failJob(entity, job);
@@ -301,8 +318,10 @@ export class WorkSystem extends EntitySystem {
     }
   }
 
-
-  private processBuildingHaulJob(entity: Entity, job: Extract<JobSnapshot, { kind: "buildingHaul" }>): void {
+  private processBuildingHaulJob(
+    entity: Entity,
+    job: Extract<JobSnapshot, { kind: "buildingHaul" }>,
+  ): void {
     const carry = entity.getComponent(Carry);
     const work = entity.getComponent(Work);
     if (!carry || !work || !this.buildings) {
@@ -318,7 +337,11 @@ export class WorkSystem extends EntitySystem {
           return;
         }
         const taken = this.stockpiles.take(job.fromZoneId, job.fromSlotIndex, job.amount);
-        if (!taken || taken.resourceId !== job.resourceId || !carry.take(taken.resourceId, taken.count)) {
+        if (
+          !taken ||
+          taken.resourceId !== job.resourceId ||
+          !carry.take(taken.resourceId, taken.count)
+        ) {
           this.failJob(entity, job);
           return;
         }
@@ -348,13 +371,24 @@ export class WorkSystem extends EntitySystem {
         stored =
           job.toZoneId !== null &&
           job.toSlotIndex !== null &&
-          this.stockpiles.store(job.toZoneId, job.toSlotIndex, carry.resourceId, carry.count, this.resourceCatalog);
+          this.stockpiles.store(
+            job.toZoneId,
+            job.toSlotIndex,
+            carry.resourceId,
+            carry.count,
+            this.resourceCatalog,
+          );
       } else if (job.toEndpoint === "homeFuel") {
         stored = job.toBuildingId !== null && this.buildings.addFuel(job.toBuildingId, carry.count);
       } else {
         stored =
           job.toBuildingId !== null &&
-          this.buildings.storeInternal(job.toBuildingId, carry.resourceId, carry.count, this.resourceCatalog);
+          this.buildings.storeInternal(
+            job.toBuildingId,
+            carry.resourceId,
+            carry.count,
+            this.resourceCatalog,
+          );
       }
       if (!stored) {
         this.failJob(entity, job);
@@ -365,7 +399,10 @@ export class WorkSystem extends EntitySystem {
     }
   }
 
-  private processWorkplaceWorkJob(entity: Entity, job: Extract<JobSnapshot, { kind: "workplaceWork" }>): void {
+  private processWorkplaceWorkJob(
+    entity: Entity,
+    job: Extract<JobSnapshot, { kind: "workplaceWork" }>,
+  ): void {
     const work = entity.getComponent(Work);
     if (!work || !this.buildings) {
       this.failJob(entity, job);
@@ -377,7 +414,10 @@ export class WorkSystem extends EntitySystem {
     if (work.workTicksRemaining <= 0) work.workTicksRemaining = Math.max(1, job.workTicks);
     work.workTicksRemaining -= 1;
     const doneTicks = Math.max(0, job.workTicks - work.workTicksRemaining);
-    this.buildings.setProductionProgress(job.buildingId, Math.floor((doneTicks * 100) / Math.max(1, job.workTicks)));
+    this.buildings.setProductionProgress(
+      job.buildingId,
+      Math.floor((doneTicks * 100) / Math.max(1, job.workTicks)),
+    );
     this.buildings.setStatus(job.buildingId, "working");
     if (work.workTicksRemaining > 0) return;
 
@@ -386,30 +426,50 @@ export class WorkSystem extends EntitySystem {
     const lifeStage = identity?.lifeStage ?? "adult";
     const toolState = this.resolveToolState(entity, job.id, recipeRequiresTool(job.recipe));
     if (job.recipe === "woodcutter") {
+      const outputCount = applyWorkYield(4, lifeStage, toolState);
+      if (!this.canCompleteOutput(job.buildingId, RESOURCE_FIREWOOD, outputCount)) {
+        this.failJob(entity, job);
+        return;
+      }
       completed = this.buildings.completeWoodcutterRecipe(
         job.buildingId,
         this.resourceCatalog,
-        applyWorkYield(4, lifeStage, toolState),
+        outputCount,
       );
-    }
-    else if (job.recipe === "foresterPlant") completed = this.completeForesterPlant(job);
+    } else if (job.recipe === "foresterPlant") completed = this.completeForesterPlant(job);
     else if (job.recipe === "sawmill" || job.recipe === "smith" || job.recipe === "toolmaker") {
+      const outputCount = scaledOutputCount(
+        job.outputCount,
+        workYieldModifier(lifeStage, toolState),
+      );
+      if (
+        job.outputResourceId !== null &&
+        !this.canCompleteOutput(job.buildingId, job.outputResourceId, outputCount)
+      ) {
+        this.failJob(entity, job);
+        return;
+      }
       completed = this.buildings.completeProductionRecipe(
         job.buildingId,
         this.resourceCatalog,
         workYieldModifier(lifeStage, toolState),
         recipeStatus(job.recipe),
       );
-    }
-    else if (job.outputResourceId !== null) {
+    } else if (job.outputResourceId !== null) {
+      const outputCount = applyWorkYield(job.outputCount, lifeStage, toolState);
+      if (!this.canCompleteOutput(job.buildingId, job.outputResourceId, outputCount)) {
+        this.failJob(entity, job);
+        return;
+      }
       completed = this.buildings.completeOutputRecipe(
         job.buildingId,
         job.outputResourceId,
-        applyWorkYield(job.outputCount, lifeStage, toolState),
+        outputCount,
         this.resourceCatalog,
         job.recipe === "cropHarvest" ? "crop harvested" : "output ready",
       );
-      if (completed && job.recipe === "cropHarvest") this.buildings.setCropPhase(job.buildingId, "fallow");
+      if (completed && job.recipe === "cropHarvest")
+        this.buildings.setCropPhase(job.buildingId, "fallow");
     }
 
     if (!completed) {
@@ -420,7 +480,10 @@ export class WorkSystem extends EntitySystem {
     this.completeJob(entity, job);
   }
 
-  private processBuildingGatherJob(entity: Entity, job: Extract<JobSnapshot, { kind: "buildingGather" }>): void {
+  private processBuildingGatherJob(
+    entity: Entity,
+    job: Extract<JobSnapshot, { kind: "buildingGather" }>,
+  ): void {
     const work = entity.getComponent(Work);
     if (!work || !this.buildings) {
       this.failJob(entity, job);
@@ -448,7 +511,18 @@ export class WorkSystem extends EntitySystem {
     const identity = entity.getComponent(Identity);
     const toolState = this.resolveToolState(entity, job.id, true);
     const outputCount = applyWorkYield(job.outputCount, identity?.lifeStage ?? "adult", toolState);
-    if (!this.buildings.storeInternal(job.buildingId, job.outputResourceId, outputCount, this.resourceCatalog)) {
+    if (!this.canCompleteOutput(job.buildingId, job.outputResourceId, outputCount)) {
+      this.failJob(entity, job);
+      return;
+    }
+    if (
+      !this.buildings.storeInternal(
+        job.buildingId,
+        job.outputResourceId,
+        outputCount,
+        this.resourceCatalog,
+      )
+    ) {
       this.failJob(entity, job);
       return;
     }
@@ -457,7 +531,17 @@ export class WorkSystem extends EntitySystem {
     this.completeJob(entity, job);
   }
 
-  private processEatFromBuildingJob(entity: Entity, job: Extract<JobSnapshot, { kind: "eatFromBuilding" }>): void {
+  private canCompleteOutput(buildingId: number, resourceId: string, count: number): boolean {
+    if (count <= 0 || !this.canProduceResource) return true;
+    if (this.canProduceResource(resourceId, count)) return true;
+    this.buildings?.setStatus(buildingId, "at limit: " + resourceLabel(resourceId));
+    return false;
+  }
+
+  private processEatFromBuildingJob(
+    entity: Entity,
+    job: Extract<JobSnapshot, { kind: "eatFromBuilding" }>,
+  ): void {
     const needs = entity.getComponent(Needs);
     if (!needs || !this.buildings) return;
     if (!this.ensureAt(entity, job.fromTileX, job.fromTileY)) return;
@@ -541,7 +625,11 @@ export class WorkSystem extends EntitySystem {
     return false;
   }
 
-  private resolveToolState(entity: Entity, ownerJobId: number, requiresTool: boolean): ToolWorkState {
+  private resolveToolState(
+    entity: Entity,
+    ownerJobId: number,
+    requiresTool: boolean,
+  ): ToolWorkState {
     if (!requiresTool) return "notRequired";
     const identity = entity.getComponent(Identity);
     const position = entity.getComponent(Position);
@@ -571,7 +659,8 @@ export class WorkSystem extends EntitySystem {
     const position = entity.getComponent(Position);
     const carry = entity.getComponent(Carry);
     const work = entity.getComponent(Work);
-    if (job.kind === "buildHaul") this.buildings?.cancelReservation(job.buildingId, job.reservationId);
+    if (job.kind === "buildHaul")
+      this.buildings?.cancelReservation(job.buildingId, job.reservationId);
     if (position && carry && !carry.isEmpty() && carry.resourceId !== null) {
       this.looseItems.create(carry.resourceId, carry.count, position.tileX, position.tileY);
       carry.clear();
@@ -589,8 +678,16 @@ function workTicksForCitizen(entity: Entity, baseTicks: number): number {
   return Math.max(1, Math.ceil(Math.trunc(baseTicks) / modifier));
 }
 
-function recipeRequiresTool(recipe: Extract<JobSnapshot, { kind: "workplaceWork" }>["recipe"]): boolean {
-  return recipe === "woodcutter" || recipe === "fisher" || recipe === "cropHarvest" || recipe === "sawmill" || recipe === "smith";
+function recipeRequiresTool(
+  recipe: Extract<JobSnapshot, { kind: "workplaceWork" }>["recipe"],
+): boolean {
+  return (
+    recipe === "woodcutter" ||
+    recipe === "fisher" ||
+    recipe === "cropHarvest" ||
+    recipe === "sawmill" ||
+    recipe === "smith"
+  );
 }
 
 function recipeStatus(recipe: Extract<JobSnapshot, { kind: "workplaceWork" }>["recipe"]): string {
@@ -603,4 +700,14 @@ function recipeStatus(recipe: Extract<JobSnapshot, { kind: "workplaceWork" }>["r
     default:
       return "output ready";
   }
+}
+
+function scaledOutputCount(count: number, outputScale: number): number {
+  const normalized = Math.max(0, Math.trunc(count));
+  if (normalized <= 0 || outputScale <= 0) return 0;
+  return Math.floor(normalized * outputScale);
+}
+
+function resourceLabel(resourceId: string): string {
+  return resourceId.replace(/^resource\./, "").replace(/_/g, " ");
 }

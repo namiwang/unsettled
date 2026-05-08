@@ -10,6 +10,7 @@ export const BUILDING_SAWMILL = "building.sawmill";
 export const BUILDING_BLACKSMITH = "building.blacksmith";
 export const BUILDING_TOOLMAKER = "building.toolmaker";
 export const BUILDING_MARKET = "building.market";
+export const BUILDING_TRADER_DOCK = "building.trader_dock";
 
 export const SURVIVAL_WORKPLACE_IDS = [
   BUILDING_WOODCUTTER,
@@ -49,6 +50,10 @@ export const EVENT_KINDS = [
   "wedding",
   "pregnancy",
   "birth",
+  "merchant-arrived",
+  "merchant-left",
+  "trade-complete",
+  "trade-failed",
 ] as const;
 export type SurvivalEventKind = (typeof EVENT_KINDS)[number];
 

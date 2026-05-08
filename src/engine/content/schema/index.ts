@@ -4,6 +4,7 @@ import { BuildingDefSchema } from "./building";
 import { ContentVersionSchema, SchemaVersionSchema } from "./common";
 import { ProfessionDefSchema } from "./profession";
 import { ResourceDefSchema } from "./resource";
+import { TraderDefSchema } from "./trader";
 
 /**
  * Manifest = the root content document. The bundle on disk is split across
@@ -11,9 +12,10 @@ import { ResourceDefSchema } from "./resource";
  * loader merges them into a `ContentBundle` shaped like this object.
  */
 const ContentFilesSchema = Schema.Struct({
-  resources: Schema.optionalWith(Schema.Array(Schema.String), { default: () => [] }),
-  buildings: Schema.optionalWith(Schema.Array(Schema.String), { default: () => [] }),
-  professions: Schema.optionalWith(Schema.Array(Schema.String), { default: () => [] }),
+  resources: Schema.optional(Schema.Array(Schema.String)),
+  buildings: Schema.optional(Schema.Array(Schema.String)),
+  professions: Schema.optional(Schema.Array(Schema.String)),
+  traders: Schema.optional(Schema.Array(Schema.String)),
 });
 
 export const ManifestSchema = Schema.Struct({
@@ -22,9 +24,10 @@ export const ManifestSchema = Schema.Struct({
     resource: SchemaVersionSchema,
     building: SchemaVersionSchema,
     profession: SchemaVersionSchema,
+    trader: Schema.optional(SchemaVersionSchema),
   }),
   files: Schema.optionalWith(ContentFilesSchema, {
-    default: () => ({ resources: [], buildings: [], professions: [] }),
+    default: () => ({}),
   }),
 });
 
@@ -35,11 +38,12 @@ export const ContentBundleSchema = Schema.Struct({
   resources: Schema.optionalWith(Schema.Array(ResourceDefSchema), { default: () => [] }),
   buildings: Schema.optionalWith(Schema.Array(BuildingDefSchema), { default: () => [] }),
   professions: Schema.optionalWith(Schema.Array(ProfessionDefSchema), { default: () => [] }),
+  traders: Schema.optional(Schema.Array(TraderDefSchema)),
 });
 
 export type ContentBundle = typeof ContentBundleSchema.Type;
 
-export { BuildingDefSchema, ProfessionDefSchema, ResourceDefSchema };
+export { BuildingDefSchema, ProfessionDefSchema, ResourceDefSchema, TraderDefSchema };
 export type { BuildingDef } from "./building";
 export {
   isRawMaterialFlag,
@@ -50,3 +54,4 @@ export {
 } from "./flags";
 export type { ProfessionDef } from "./profession";
 export type { RawMaterialFlag, RawMaterialSubFlag, ResourceDef } from "./resource";
+export type { TraderDef, TraderGoodDef } from "./trader";

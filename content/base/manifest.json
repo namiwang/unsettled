@@ -1,19 +1,15 @@
 {
-  "contentVersion": "0.13.3",
+  "contentVersion": "0.14.2",
   "schemaVersions": {
     "resource": 1,
     "building": 1,
-    "profession": 1
+    "profession": 1,
+    "trader": 1
   },
   "files": {
-    "resources": [
-      "resources.json"
-    ],
-    "buildings": [
-      "buildings.json"
-    ],
-    "professions": [
-      "professions.json"
-    ]
+    "resources": ["resources.json"],
+    "buildings": ["buildings.json"],
+    "professions": ["professions.json"],
+    "traders": ["traders.json"]
   }
 }

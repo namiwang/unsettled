@@ -5,6 +5,7 @@ import type {
 } from "../../runtime/buildings";
 import type { CalendarSnapshot } from "../../runtime/calendar";
 import type { CitizenNotification, CitizenRenderSnapshot } from "../../runtime/citizens";
+import type { ResourceLimitStatusSnapshot } from "../../runtime/economy";
 import type { HouseholdSnapshot } from "../../runtime/households";
 import type { LooseItemSnapshot } from "../../runtime/items";
 import type { JobSnapshot } from "../../runtime/jobs";
@@ -12,6 +13,11 @@ import type { PathfindingDiagnostics } from "../../runtime/pathfinding";
 import type { ProfessionQuota } from "../../runtime/professions";
 import type { PopulationStatsSnapshot } from "../../runtime/stats";
 import type { WarningKind } from "../../runtime/survival";
+import type {
+  CropUnlockSnapshot,
+  TradeCommandInput,
+  TradeStateSnapshot,
+} from "../../runtime/trade";
 import type { EnvironmentSnapshot, ResourceNodeSnapshot } from "../../runtime/world";
 import type { CostGrid, Terrain } from "../../runtime/world";
 import type { StockpileCreateInput, StockpileZoneSnapshot } from "../../runtime/zones";
@@ -101,6 +107,11 @@ export interface SimRuntimeProjection {
   getWarnings(): readonly CitizenNotification[];
   getProfessionQuotas(): readonly ProfessionQuota[];
   commandSetProfessionQuota(professionId: string, target: number): boolean;
+  getTradeState(): TradeStateSnapshot;
+  commandTrade(input: TradeCommandInput): boolean;
+  getCropOptions(): readonly CropUnlockSnapshot[];
+  getResourceLimits(): readonly ResourceLimitStatusSnapshot[];
+  commandSetResourceLimit(resourceId: string, cap: number | null): boolean;
 }
 
 export interface InterpolatedPositionBuffer {

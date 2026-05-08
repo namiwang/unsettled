@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import type { BuildingDef, ContentBundle, RawMaterialFlag, ResourceDef } from "../../../src/engine/content/schema";
+import type {
+  BuildingDef,
+  ContentBundle,
+  RawMaterialFlag,
+  ResourceDef,
+} from "../../../src/engine/content/schema";
 import { createSim, type Sim } from "../../../src/engine/ecs";
 import { loadSnapshot } from "../../../src/engine/snapshot";
 import { TICKS_PER_DAY, TICKS_PER_MONTH } from "../../../src/runtime/calendar";
@@ -20,11 +25,30 @@ const CONTENT: ContentBundle = {
   ],
   buildings: [
     building("building.cottage", "Cottage", 2, 2, ["housing"], { capacity: 4, storage: 10 }),
-    building("building.woodcutter", "Woodcutter", 2, 2, ["workplace", "woodcutter"], { workers: 1, storage: 16 }),
-    building("building.forager", "Forager", 2, 2, ["workplace", "forager"], { workers: 1, storage: 16 }),
-    building("building.fisher", "Fisher", 2, 2, ["workplace", "fisher", "requires-water-adjacent"], { workers: 1, storage: 16 }),
-    building("building.forester", "Forester", 2, 2, ["workplace", "forester"], { workers: 1, storage: 4 }),
-    building("building.crop_field", "Crop Field", 4, 4, ["workplace", "crop-field"], { workers: 1, storage: 120 }),
+    building("building.woodcutter", "Woodcutter", 2, 2, ["workplace", "woodcutter"], {
+      workers: 1,
+      storage: 16,
+    }),
+    building("building.forager", "Forager", 2, 2, ["workplace", "forager"], {
+      workers: 1,
+      storage: 16,
+    }),
+    building(
+      "building.fisher",
+      "Fisher",
+      2,
+      2,
+      ["workplace", "fisher", "requires-water-adjacent"],
+      { workers: 1, storage: 16 },
+    ),
+    building("building.forester", "Forester", 2, 2, ["workplace", "forester"], {
+      workers: 1,
+      storage: 4,
+    }),
+    building("building.crop_field", "Crop Field", 4, 4, ["workplace", "crop-field"], {
+      workers: 1,
+      storage: 120,
+    }),
     building("building.granary", "Granary", 3, 3, ["storage", "granary"], { storage: 200 }),
   ],
   professions: [],
@@ -40,14 +64,50 @@ describe("survival prototype", () => {
     expect(first.doneWork).toBeGreaterThan(0);
   });
 
+  it("pauses production at resource caps and resumes below the cap", () => {
+    const sim = createSurvivalSim();
+    try {
+      createStarterStockpile(sim);
+      stockLogs(sim, 2);
+      placeBuilding(sim, "building.woodcutter");
+      expect(sim.commandSetResourceLimit(RESOURCE_FIREWOOD, 0)).toBe(true);
+      runTicks(sim, 120);
+      const capped = sim
+        .getBuildings()
+        .find((building) => building.defId === "building.woodcutter");
+      expect(capped?.status).toBe("at limit: firewood");
+      expect(resourceCount(sim, RESOURCE_FIREWOOD)).toBe(0);
+
+      expect(sim.commandSetResourceLimit(RESOURCE_FIREWOOD, null)).toBe(true);
+      runUntil(sim, () => resourceCount(sim, RESOURCE_FIREWOOD) > 0, 2_000);
+      expect(resourceCount(sim, RESOURCE_FIREWOOD)).toBeGreaterThan(0);
+    } finally {
+      sim.dispose();
+    }
+  });
+
   it("enforces fisher water adjacency and produces food near water", () => {
     const sim = createSurvivalSim();
     try {
       const drySite = findSite(sim, "building.woodcutter", (x, y) => !hasAdjacentWater(sim, x, y));
-      expect(sim.validateBuildingPlacement({ defId: BUILDING_FISHER, x: drySite.x, y: drySite.y, rotation: 0 }).ok).toBe(false);
+      expect(
+        sim.validateBuildingPlacement({
+          defId: BUILDING_FISHER,
+          x: drySite.x,
+          y: drySite.y,
+          rotation: 0,
+        }).ok,
+      ).toBe(false);
       sim.getWorld().terrain.set(drySite.x - 1, drySite.y, TILE_WATER);
 
-      expect(sim.commandPlaceBuilding({ defId: BUILDING_FISHER, x: drySite.x, y: drySite.y, rotation: 0 })).toBe(true);
+      expect(
+        sim.commandPlaceBuilding({
+          defId: BUILDING_FISHER,
+          x: drySite.x,
+          y: drySite.y,
+          rotation: 0,
+        }),
+      ).toBe(true);
       runUntil(sim, () => resourceCount(sim, "resource.fish") > 0, 1_500);
       expect(resourceCount(sim, "resource.fish")).toBeGreaterThan(0);
     } finally {
@@ -62,14 +122,20 @@ describe("survival prototype", () => {
       placeBuilding(ecology, "building.forester");
 
       runUntil(ecology, () => resourceCount(ecology, "resource.berry") > 0, 2_500);
-      runUntil(ecology, () => ecology.getResourceNodes().some((node) => node.kind === "sapling"), 2_500);
+      runUntil(
+        ecology,
+        () => ecology.getResourceNodes().some((node) => node.kind === "sapling"),
+        2_500,
+      );
       const sapling = ecology.getResourceNodes().find((node) => node.kind === "sapling");
       expect(sapling?.matureTick).not.toBeNull();
       const treeCount = ecology.getResourceNodes().filter((node) => node.kind === "tree").length;
       const matured = restoreAtTick(ecology, sapling!.matureTick! - 1);
       try {
         matured.tickOnce();
-        expect(matured.getResourceNodes().filter((node) => node.kind === "tree").length).toBeGreaterThan(treeCount);
+        expect(
+          matured.getResourceNodes().filter((node) => node.kind === "tree").length,
+        ).toBeGreaterThan(treeCount);
       } finally {
         matured.dispose();
       }
@@ -100,13 +166,27 @@ describe("survival prototype", () => {
       expect(source.getWarnings().some((warning) => warning.warningKind === "low-food")).toBe(true);
       expect(source.commandSnoozeWarning("low-food")).toBe(true);
       const snapshot = source.takeSnapshot();
-      const continuous = createSim({ contentBundle: CONTENT, snapshot: loadSnapshot(snapshot.bytes), autonomousJobs: true, defaultStockpile: false });
-      const restored = createSim({ contentBundle: CONTENT, snapshot: loadSnapshot(snapshot.bytes), autonomousJobs: true, defaultStockpile: false });
+      const continuous = createSim({
+        contentBundle: CONTENT,
+        snapshot: loadSnapshot(snapshot.bytes),
+        autonomousJobs: true,
+        defaultStockpile: false,
+      });
+      const restored = createSim({
+        contentBundle: CONTENT,
+        snapshot: loadSnapshot(snapshot.bytes),
+        autonomousJobs: true,
+        defaultStockpile: false,
+      });
       try {
         runTicks(continuous, 400);
         runTicks(restored, 400);
-        expect(restored.getWarnings().filter((warning) => warning.warningKind === "low-food")).toHaveLength(1);
-        expect(Array.from(restored.takeSnapshot().bytes)).toEqual(Array.from(continuous.takeSnapshot().bytes));
+        expect(
+          restored.getWarnings().filter((warning) => warning.warningKind === "low-food"),
+        ).toHaveLength(1);
+        expect(Array.from(restored.takeSnapshot().bytes)).toEqual(
+          Array.from(continuous.takeSnapshot().bytes),
+        );
       } finally {
         continuous.dispose();
         restored.dispose();
@@ -120,12 +200,18 @@ describe("survival prototype", () => {
     const sim = createSurvivalSim({ defaultStockpile: false });
     try {
       runTicks(sim, TICKS_PER_DAY);
-      expect(sim.getWarnings().filter((warning) => warning.warningKind === "low-food")).toHaveLength(1);
+      expect(
+        sim.getWarnings().filter((warning) => warning.warningKind === "low-food"),
+      ).toHaveLength(1);
       expect(sim.commandSnoozeWarning("low-food")).toBe(true);
       runTicks(sim, TICKS_PER_DAY * 29);
-      expect(sim.getWarnings().filter((warning) => warning.warningKind === "low-food")).toHaveLength(1);
+      expect(
+        sim.getWarnings().filter((warning) => warning.warningKind === "low-food"),
+      ).toHaveLength(1);
       runTicks(sim, TICKS_PER_DAY);
-      expect(sim.getWarnings().filter((warning) => warning.warningKind === "low-food")).toHaveLength(2);
+      expect(
+        sim.getWarnings().filter((warning) => warning.warningKind === "low-food"),
+      ).toHaveLength(2);
     } finally {
       sim.dispose();
     }
@@ -140,7 +226,9 @@ describe("survival prototype", () => {
       const winter = restoreAtTick(setup, warningTick - 1);
       try {
         winter.tickOnce();
-        expect(winter.getWarnings().some((warning) => warning.warningKind === "no-fuel")).toBe(true);
+        expect(winter.getWarnings().some((warning) => warning.warningKind === "no-fuel")).toBe(
+          true,
+        );
       } finally {
         winter.dispose();
       }
@@ -156,8 +244,12 @@ describe("survival prototype", () => {
       const winter = restoreAtTick(setup, firstColdTick - 1);
       try {
         winter.tickOnce();
-        expect(winter.getNotifications().some((notification) => notification.kind === "cold")).toBe(true);
-        expect(winter.getWarnings().some((warning) => warning.warningKind === "low-fuel")).toBe(false);
+        expect(winter.getNotifications().some((notification) => notification.kind === "cold")).toBe(
+          true,
+        );
+        expect(winter.getWarnings().some((warning) => warning.warningKind === "low-fuel")).toBe(
+          false,
+        );
       } finally {
         winter.dispose();
       }
@@ -193,7 +285,11 @@ describe("survival prototype", () => {
   });
 });
 
-function runWoodcutterScenario(): { readonly snapshotBytes: readonly number[]; readonly firewood: number; readonly doneWork: number } {
+function runWoodcutterScenario(): {
+  readonly snapshotBytes: readonly number[];
+  readonly firewood: number;
+  readonly doneWork: number;
+} {
   const sim = createSurvivalSim();
   try {
     createStarterStockpile(sim);
@@ -204,7 +300,8 @@ function runWoodcutterScenario(): { readonly snapshotBytes: readonly number[]; r
     return {
       snapshotBytes: Array.from(sim.takeSnapshot().bytes),
       firewood: resourceCount(sim, RESOURCE_FIREWOOD),
-      doneWork: sim.getJobs().filter((job) => job.kind === "workplaceWork" && job.status === "done").length,
+      doneWork: sim.getJobs().filter((job) => job.kind === "workplaceWork" && job.status === "done")
+        .length,
     };
   } finally {
     sim.dispose();
@@ -229,7 +326,9 @@ function restoreAtTick(sim: Sim, tick: number): Sim {
   });
 }
 
-function createSurvivalSim(options: { readonly defaultStockpile?: boolean; readonly citizenCount?: number } = {}): Sim {
+function createSurvivalSim(
+  options: { readonly defaultStockpile?: boolean; readonly citizenCount?: number } = {},
+): Sim {
   return createSim({
     seed: 11n,
     width: 48,
@@ -244,7 +343,9 @@ function createSurvivalSim(options: { readonly defaultStockpile?: boolean; reado
 function createStarterStockpile(sim: Sim): void {
   const citizen = sim.getCitizens()[0];
   expect(citizen).toBeDefined();
-  expect(sim.commandCreateStockpile({ x: citizen!.tileX + 2, y: citizen!.tileY + 2, w: 4, h: 4 })).toBe(true);
+  expect(
+    sim.commandCreateStockpile({ x: citizen!.tileX + 2, y: citizen!.tileY + 2, w: 4, h: 4 }),
+  ).toBe(true);
 }
 
 function stockLogs(sim: Sim, count: number): void {
@@ -256,8 +357,7 @@ function stockLogs(sim: Sim, count: number): void {
     .sort(
       (left, right) =>
         distance(left.tileX, left.tileY, citizen!.tileX, citizen!.tileY) -
-          distance(right.tileX, right.tileY, citizen!.tileX, citizen!.tileY) ||
-        left.id - right.id,
+          distance(right.tileX, right.tileY, citizen!.tileX, citizen!.tileY) || left.id - right.id,
     )
     .slice(0, count);
   expect(trees.length).toBe(count);
@@ -270,7 +370,11 @@ function placeBuilding(sim: Sim, defId: string): void {
   expect(sim.commandPlaceBuilding({ defId, x: site.x, y: site.y, rotation: 0 })).toBe(true);
 }
 
-function findSite(sim: Sim, defId: string, predicate: (x: number, y: number) => boolean): { readonly x: number; readonly y: number } {
+function findSite(
+  sim: Sim,
+  defId: string,
+  predicate: (x: number, y: number) => boolean,
+): { readonly x: number; readonly y: number } {
   const citizen = sim.getCitizens()[0];
   expect(citizen).toBeDefined();
   for (let radius = 1; radius < 28; radius += 1) {
@@ -298,7 +402,13 @@ function hasAdjacentWater(sim: Sim, x: number, y: number): boolean {
         { x: tileX, y: tileY - 1 },
         { x: tileX, y: tileY + 1 },
       ]) {
-        if (adjacent.x < 0 || adjacent.y < 0 || adjacent.x >= terrain.width || adjacent.y >= terrain.height) continue;
+        if (
+          adjacent.x < 0 ||
+          adjacent.y < 0 ||
+          adjacent.x >= terrain.width ||
+          adjacent.y >= terrain.height
+        )
+          continue;
         if (terrain.get(adjacent.x, adjacent.y) === TILE_WATER) return true;
       }
     }
@@ -316,7 +426,13 @@ function resourceCount(sim: Sim, resourceId: string): number {
     );
   }, 0);
   const buildingCount = sim.getBuildings().reduce((total, building) => {
-    return total + building.internalInventory.reduce((sum, line) => sum + (line.resourceId === resourceId ? line.count : 0), 0);
+    return (
+      total +
+      building.internalInventory.reduce(
+        (sum, line) => sum + (line.resourceId === resourceId ? line.count : 0),
+        0,
+      )
+    );
   }, 0);
   return stockpileCount + buildingCount;
 }
@@ -352,7 +468,11 @@ function building(
   w: number,
   h: number,
   tags: readonly string[],
-  options: { readonly capacity?: number; readonly workers?: number; readonly storage?: number } = {},
+  options: {
+    readonly capacity?: number;
+    readonly workers?: number;
+    readonly storage?: number;
+  } = {},
 ): BuildingDef {
   return {
     id,
@@ -361,8 +481,16 @@ function building(
     name,
     footprint: { w, h, tiles: [], allowedTerrain: ["grass", "forest"] },
     build: { workRequired: 0, buildRequirement: [] },
-    work: { default: options.workers ?? 0, min: 0, max: options.workers ?? 0, allowCountChange: true },
-    storage: { flags: ["Edible", "Fuel", "Wood", "Construction"], volumeLimit: options.storage ?? 0 },
+    work: {
+      default: options.workers ?? 0,
+      min: 0,
+      max: options.workers ?? 0,
+      allowCountChange: true,
+    },
+    storage: {
+      flags: ["Edible", "Fuel", "Wood", "Construction"],
+      volumeLimit: options.storage ?? 0,
+    },
     capacity: options.capacity ?? 0,
     depth: h,
     decorationOffsets: [],

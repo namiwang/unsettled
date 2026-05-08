@@ -10,6 +10,8 @@ import {
   ProfessionDefSchema,
   type ResourceDef,
   ResourceDefSchema,
+  type TraderDef,
+  TraderDefSchema,
 } from "./schema";
 import type { ContentLoadError } from "./types";
 
@@ -23,6 +25,7 @@ export interface ParseBundleInput {
   resources: unknown;
   buildings: unknown;
   professions: unknown;
+  traders?: unknown;
 }
 
 interface DecodedBundleInput {
@@ -30,6 +33,7 @@ interface DecodedBundleInput {
   resources: ReadonlyArray<ResourceDef>;
   buildings: ReadonlyArray<BuildingDef>;
   professions: ReadonlyArray<ProfessionDef>;
+  traders: ReadonlyArray<TraderDef>;
 }
 
 const CONTENT_PARSE_OPTIONS = {
@@ -89,6 +93,7 @@ function decodeBundleInput(
         input.professions,
         "professions.json",
       ),
+      traders: decodeContent(Schema.Array(TraderDefSchema), input.traders ?? [], "traders.json"),
     }),
   );
 }
@@ -98,12 +103,14 @@ function toParsedBundle({
   resources,
   buildings,
   professions,
+  traders,
 }: DecodedBundleInput): ParsedBundle {
   const bundle: ContentBundle = {
     contentVersion: manifest.contentVersion,
     resources,
     buildings,
     professions,
+    traders,
   };
 
   return { manifest, bundle };

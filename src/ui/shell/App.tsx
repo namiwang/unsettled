@@ -17,8 +17,10 @@ import { CitizenInspector } from "../Inspector/CitizenInspector";
 import { TileInspector } from "../Inspector/TileInspector";
 import { IDLE_PLACEMENT, openBuildMenu, type PlacementState } from "../placement";
 import { PopulationPanel } from "../PopulationPanel";
+import { ResourceLimitsPanel } from "../ResourceLimitsPanel";
 import { SavePanel } from "../SavePanel";
 import { TownHallPanel } from "../TownHallPanel";
+import { TraderPanel } from "../TraderPanel";
 import { WarningsPanel } from "../WarningsPanel";
 
 const DEFAULT_SIM_SEED = 1n;
@@ -127,10 +129,13 @@ export function App() {
     setPlacement(IDLE_PLACEMENT);
   }, []);
 
-  const handleCenterWarningTile = useCallback((tile: { readonly x: number; readonly y: number }) => {
-    focusRequestId.current += 1;
-    setMapFocusTarget({ tileX: tile.x, tileY: tile.y, requestId: focusRequestId.current });
-  }, []);
+  const handleCenterWarningTile = useCallback(
+    (tile: { readonly x: number; readonly y: number }) => {
+      focusRequestId.current += 1;
+      setMapFocusTarget({ tileX: tile.x, tileY: tile.y, requestId: focusRequestId.current });
+    },
+    [],
+  );
 
   const handleSelectWarningBuilding = useCallback((buildingId: number) => {
     setSelectedBuildingId(buildingId);
@@ -195,6 +200,12 @@ export function App() {
       )}
       {status === "ready" && <EventLog runtime={runtime} />}
       {status === "ready" && <PopulationPanel runtime={runtime} />}
+      {status === "ready" && boot && boot.ok && (
+        <TraderPanel runtime={runtime} resources={boot.bundle.resources} />
+      )}
+      {status === "ready" && boot && boot.ok && (
+        <ResourceLimitsPanel runtime={runtime} resources={boot.bundle.resources} />
+      )}
       {status === "ready" && boot && boot.ok && (
         <TownHallPanel runtime={runtime} professionDefs={boot.bundle.professions} />
       )}

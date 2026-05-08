@@ -20,7 +20,11 @@ export type CitizenNotificationKind =
   | "housing-full"
   | "wedding"
   | "pregnancy"
-  | "birth";
+  | "birth"
+  | "merchant-arrived"
+  | "merchant-left"
+  | "trade-complete"
+  | "trade-failed";
 
 export type NotificationSeverity = "info" | "yellow" | "orange" | "red";
 
@@ -82,9 +86,19 @@ export class NotificationCenter {
     return notification;
   }
 
-  emitWarning(input: Omit<NotificationInput, "eventKind" | "warningKind"> & { readonly warningKind: WarningKind }, day: number): CitizenNotification | null {
+  emitWarning(
+    input: Omit<NotificationInput, "eventKind" | "warningKind"> & {
+      readonly warningKind: WarningKind;
+    },
+    day: number,
+  ): CitizenNotification | null {
     if (this.isSnoozed(input.warningKind, day)) return null;
-    return this.emit({ ...input, kind: input.warningKind, eventKind: "warning", warningKind: input.warningKind });
+    return this.emit({
+      ...input,
+      kind: input.warningKind,
+      eventKind: "warning",
+      warningKind: input.warningKind,
+    });
   }
 
   latest(): CitizenNotification | null {
@@ -113,10 +127,15 @@ export class NotificationCenter {
       .sort((left, right) => left.warningKind.localeCompare(right.warningKind));
   }
 
-  restore(notifications: readonly CitizenNotification[], snoozes: readonly NotificationSnoozeSnapshot[] = []): void {
+  restore(
+    notifications: readonly CitizenNotification[],
+    snoozes: readonly NotificationSnoozeSnapshot[] = [],
+  ): void {
     this.clear();
     let maxId = 0;
-    for (const notification of [...notifications].sort((left, right) => left.id - right.id).slice(-MAX_NOTIFICATIONS)) {
+    for (const notification of [...notifications]
+      .sort((left, right) => left.id - right.id)
+      .slice(-MAX_NOTIFICATIONS)) {
       this.notifications.push({
         ...notification,
         buildingId: notification.buildingId ?? null,

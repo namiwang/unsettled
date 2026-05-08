@@ -75,6 +75,9 @@ describe("worker protocol", () => {
       households: [],
       populationStats: emptyPopulationStats(),
       jobs: [],
+      trade: emptyTradeState(),
+      cropOptions: [{ id: "crop.grain", name: "Grain" }],
+      resourceLimits: [],
     });
     expect(report.type).toBe("tickReport");
     expect(estimatePayloadBytes(report)).toBeGreaterThanOrEqual(positions.byteLength);
@@ -89,7 +92,16 @@ describe("worker protocol", () => {
       paused: false,
       speed: 1,
       simMs: 0.1,
-      calendar: { year: 1, month: 1, week: 1, day: 1, dayOfMonth: 1, dayOfYear: 1, hour: 0, season: "Spring" },
+      calendar: {
+        year: 1,
+        month: 1,
+        week: 1,
+        day: 1,
+        dayOfMonth: 1,
+        dayOfYear: 1,
+        hour: 0,
+        season: "Spring",
+      },
       environment: { temperatureC: 8, tileHeatC: 8, coldWarningEmitted: false },
       positions: new Float32Array(2048),
       count: 1,
@@ -154,9 +166,21 @@ describe("worker protocol", () => {
       looseItems: [],
       stockpiles: [],
       buildings: [],
-      households: [{ id: 1, address: { buildingId: 1 }, memberIds: [], inventory: [], happiness: 10, grief: [] }],
+      households: [
+        {
+          id: 1,
+          address: { buildingId: 1 },
+          memberIds: [],
+          inventory: [],
+          happiness: 10,
+          grief: [],
+        },
+      ],
       populationStats: emptyPopulationStats(),
       jobs: [],
+      trade: emptyTradeState(),
+      cropOptions: [{ id: "crop.grain", name: "Grain" }],
+      resourceLimits: [],
     });
 
     expect(report.type).toBe("tickReport");
@@ -172,7 +196,16 @@ describe("worker protocol", () => {
       paused: false,
       speed: 1,
       simMs: 0.1,
-      calendar: { year: 1, month: 1, week: 1, day: 1, dayOfMonth: 1, dayOfYear: 1, hour: 0, season: "Spring" },
+      calendar: {
+        year: 1,
+        month: 1,
+        week: 1,
+        day: 1,
+        dayOfMonth: 1,
+        dayOfYear: 1,
+        hour: 0,
+        season: "Spring",
+      },
       environment: { temperatureC: 8, tileHeatC: 8, coldWarningEmitted: false },
       positions: new Float32Array(2048),
       count: 0,
@@ -320,11 +353,16 @@ describe("worker protocol", () => {
           workTicks: 90,
         },
       ],
+      trade: emptyTradeState(),
+      cropOptions: [{ id: "crop.grain", name: "Grain" }],
+      resourceLimits: [{ resourceId: "resource.plank", cap: 100, total: 4, atLimit: false }],
     });
 
     expect(report.type).toBe("tickReport");
     if (report.type === "tickReport") {
-      expect(report.buildings[0]?.recipe?.outputs).toEqual([{ resourceId: "resource.plank", count: 4 }]);
+      expect(report.buildings[0]?.recipe?.outputs).toEqual([
+        { resourceId: "resource.plank", count: 4 },
+      ]);
       expect(report.buildings[1]?.stockBreakdown).toEqual([{ category: "Tools", count: 1 }]);
       expect(report.jobs.map((job) => job.kind)).toEqual(["buildingHaul", "workplaceWork"]);
     }
@@ -367,6 +405,22 @@ describe("worker protocol", () => {
     if (!invalid.ok) expect(invalid.error).toContain("rotation");
   });
 
+  it("parses Phase 4.3 trade and resource-limit commands", () => {
+    const trade = parseMainToWorkerMessage({
+      type: "applyInput",
+      msgId: 30,
+      input: { kind: "trade", merchantId: 1, goodId: "trade.wheat_seed" },
+    });
+    expect(trade.type).toBe("applyInput");
+
+    const limit = parseMainToWorkerMessage({
+      type: "applyInput",
+      msgId: 31,
+      input: { kind: "setResourceLimit", resourceId: "resource.firewood", cap: 200 },
+    });
+    expect(limit.type).toBe("applyInput");
+  });
+
   it("parses Phase 2.1 stockpile commands and rejects invalid flags", () => {
     const parsed = parseMainToWorkerMessage({
       type: "applyInput",
@@ -407,5 +461,16 @@ function emptyPopulationStats() {
     totalDeaths: 0,
     deathsByCause: { oldAge: 0, cold: 0, starvation: 0, sickness: 0, accident: 0 },
     lastSampleMonth: -1,
+  };
+}
+
+function emptyTradeState() {
+  return {
+    scheduler: [],
+    merchants: [],
+    unlockedCrops: [],
+    lastResult: null,
+    nextMerchantId: 1,
+    nextResultId: 1,
   };
 }

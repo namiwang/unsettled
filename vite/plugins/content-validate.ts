@@ -71,12 +71,13 @@ async function runValidation(dir: string) {
 
 function runValidationEffect(dir: string): Effect.Effect<ContentLoadError[]> {
   return Effect.gen(function* () {
-    const [manifest, resources, buildings, professions] = yield* Effect.all(
+    const [manifest, resources, buildings, professions, traders] = yield* Effect.all(
       [
         readJsonEither(dir, "manifest.json"),
         readJsonEither(dir, "resources.json"),
         readJsonEither(dir, "buildings.json"),
         readJsonEither(dir, "professions.json"),
+        readJsonEither(dir, "traders.json"),
       ],
       { concurrency: "unbounded" },
     );
@@ -86,6 +87,7 @@ function runValidationEffect(dir: string): Effect.Effect<ContentLoadError[]> {
       resources,
       buildings,
       professions,
+      traders,
     });
     if (Either.isLeft(input)) return input.left;
 

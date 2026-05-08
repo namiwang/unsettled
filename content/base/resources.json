@@ -4,10 +4,7 @@
     "schemaVersion": 1,
     "contentVersion": "0.9.9",
     "name": "Log",
-    "flags": [
-      "Wood",
-      "Construction"
-    ],
+    "flags": ["Wood", "Construction"],
     "stackSize": 50,
     "weight": 5
   },
@@ -16,13 +13,8 @@
     "schemaVersion": 1,
     "contentVersion": "0.9.9",
     "name": "Berry",
-    "flags": [
-      "Edible",
-      "Fruit"
-    ],
-    "subFlags": [
-      "Fruit"
-    ],
+    "flags": ["Edible", "Fruit"],
+    "subFlags": ["Fruit"],
     "stackSize": 25,
     "weight": 1
   },
@@ -31,13 +23,8 @@
     "schemaVersion": 1,
     "contentVersion": "0.9.9",
     "name": "Firewood",
-    "flags": [
-      "Fuel",
-      "WoodFuel"
-    ],
-    "subFlags": [
-      "WoodFuel"
-    ],
+    "flags": ["Fuel", "WoodFuel"],
+    "subFlags": ["WoodFuel"],
     "stackSize": 25,
     "weight": 2
   },
@@ -46,10 +33,7 @@
     "schemaVersion": 1,
     "contentVersion": "0.13.0",
     "name": "Planks",
-    "flags": [
-      "Wood",
-      "Construction"
-    ],
+    "flags": ["Wood", "Construction"],
     "stackSize": 50,
     "weight": 3
   },
@@ -58,10 +42,7 @@
     "schemaVersion": 1,
     "contentVersion": "0.13.0",
     "name": "Iron Ore",
-    "flags": [
-      "Iron",
-      "Construction"
-    ],
+    "flags": ["Iron", "Construction"],
     "stackSize": 50,
     "weight": 5
   },
@@ -70,9 +51,7 @@
     "schemaVersion": 1,
     "contentVersion": "0.13.1",
     "name": "Tool",
-    "flags": [
-      "Tool"
-    ],
+    "flags": ["Tool"],
     "stackSize": 25,
     "weight": 2
   },
@@ -81,13 +60,8 @@
     "schemaVersion": 1,
     "contentVersion": "0.9.9",
     "name": "Fish",
-    "flags": [
-      "Edible",
-      "Protein"
-    ],
-    "subFlags": [
-      "Protein"
-    ],
+    "flags": ["Edible", "Protein"],
+    "subFlags": ["Protein"],
     "stackSize": 25,
     "weight": 1
   },
@@ -96,14 +70,45 @@
     "schemaVersion": 1,
     "contentVersion": "0.9.9",
     "name": "Grain",
-    "flags": [
-      "Edible",
-      "Grain"
-    ],
-    "subFlags": [
-      "Grain"
-    ],
+    "flags": ["Edible", "Grain"],
+    "subFlags": ["Grain"],
     "stackSize": 25,
+    "weight": 1
+  },
+  {
+    "id": "resource.wheat_seed",
+    "schemaVersion": 1,
+    "contentVersion": "0.14.1",
+    "name": "Wheat Seeds",
+    "flags": ["Custom0"],
+    "stackSize": 100,
+    "weight": 1
+  },
+  {
+    "id": "resource.barley_seed",
+    "schemaVersion": 1,
+    "contentVersion": "0.14.1",
+    "name": "Barley Seeds",
+    "flags": ["Custom0"],
+    "stackSize": 100,
+    "weight": 1
+  },
+  {
+    "id": "resource.goat_livestock",
+    "schemaVersion": 1,
+    "contentVersion": "0.14.1",
+    "name": "Goat Livestock",
+    "flags": ["Custom1"],
+    "stackSize": 25,
+    "weight": 4
+  },
+  {
+    "id": "resource.spice",
+    "schemaVersion": 1,
+    "contentVersion": "0.14.1",
+    "name": "Spice",
+    "flags": ["Custom2"],
+    "stackSize": 50,
     "weight": 1
   }
 ]

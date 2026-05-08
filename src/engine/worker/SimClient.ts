@@ -5,11 +5,17 @@ import {
 } from "../../runtime/buildings";
 import { calendarFromTick, type CalendarSnapshot } from "../../runtime/calendar";
 import type { CitizenNotification, CitizenRenderSnapshot } from "../../runtime/citizens";
+import type { ResourceLimitStatusSnapshot } from "../../runtime/economy";
 import type { HouseholdSnapshot } from "../../runtime/households";
 import type { LooseItemSnapshot } from "../../runtime/items";
 import type { JobSnapshot } from "../../runtime/jobs";
 import type { PathfindingDiagnostics } from "../../runtime/pathfinding";
 import type { PopulationStatsSnapshot } from "../../runtime/stats";
+import type {
+  CropUnlockSnapshot,
+  TradeCommandInput,
+  TradeStateSnapshot,
+} from "../../runtime/trade";
 import {
   CostGrid,
   environmentFromTick,
@@ -107,6 +113,9 @@ export class SimClient {
   private looseItems: readonly LooseItemSnapshot[] = [];
   private stockpiles: readonly StockpileZoneSnapshot[] = [];
   private jobs: readonly JobSnapshot[] = [];
+  private trade: TradeStateSnapshot = emptyTradeState();
+  private cropOptions: readonly CropUnlockSnapshot[] = [{ id: "crop.grain", name: "Grain" }];
+  private resourceLimits: readonly ResourceLimitStatusSnapshot[] = [];
   private diagnostics: PathfindingDiagnostics | null = null;
   private latestNotification: CitizenNotification | null = null;
   private notifications: readonly CitizenNotification[] = [];
@@ -321,6 +330,12 @@ export class SimClient {
         });
         return true;
       },
+      getTradeState: () => this.trade,
+      commandTrade: (input: TradeCommandInput) => this.fireAndForget({ kind: "trade", ...input }),
+      getCropOptions: () => this.cropOptions,
+      getResourceLimits: () => this.resourceLimits,
+      commandSetResourceLimit: (resourceId, cap) =>
+        this.fireAndForget({ kind: "setResourceLimit", resourceId, cap }),
     };
   }
 
@@ -474,6 +489,9 @@ export class SimClient {
     this.households = message.households;
     this.populationStats = message.populationStats;
     this.jobs = message.jobs;
+    this.trade = message.trade;
+    this.cropOptions = message.cropOptions;
+    this.resourceLimits = message.resourceLimits;
     this.diagnostics = message.diagnostics;
     this.latestNotification = message.latestNotification;
     this.notifications = message.notifications;
@@ -544,6 +562,17 @@ function emptyPopulationStats(): PopulationStatsSnapshot {
     totalDeaths: 0,
     deathsByCause: { oldAge: 0, cold: 0, starvation: 0, sickness: 0, accident: 0 },
     lastSampleMonth: -1,
+  };
+}
+
+function emptyTradeState(): TradeStateSnapshot {
+  return {
+    scheduler: [],
+    merchants: [],
+    unlockedCrops: [],
+    lastResult: null,
+    nextMerchantId: 1,
+    nextResultId: 1,
   };
 }
 

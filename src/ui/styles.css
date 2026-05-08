@@ -555,7 +555,6 @@ body {
   gap: 8px;
 }
 
-
 .warnings-panel,
 .event-log {
   position: fixed;
@@ -587,6 +586,184 @@ body {
   font-family: var(--mono);
   font-size: 12px;
   color: var(--fg);
+}
+
+.trader-panel,
+.resource-limits-panel {
+  position: fixed;
+  z-index: 900;
+  width: min(360px, calc(100vw - 24px));
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--fg);
+}
+
+.trader-panel {
+  top: 156px;
+  left: 12px;
+}
+
+.resource-limits-panel {
+  top: 220px;
+  left: 12px;
+}
+
+.trader-panel__trigger,
+.resource-limits-panel__trigger {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  background: var(--bg-2);
+  color: var(--fg);
+  cursor: pointer;
+  font: inherit;
+}
+
+.trader-panel__trigger[aria-expanded="true"],
+.resource-limits-panel__trigger[aria-expanded="true"],
+.trader-panel__trigger:hover,
+.resource-limits-panel__trigger:hover {
+  background: var(--bg-3);
+}
+
+.trader-panel__body,
+.resource-limits-panel__body {
+  display: grid;
+  gap: 8px;
+  margin-top: 6px;
+  padding: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg-2);
+  box-shadow: 0 1px 0 rgba(0, 0, 0, 0.4);
+}
+
+.trader-panel__head,
+.resource-limits-panel__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.trader-panel__head h2,
+.resource-limits-panel__head h2 {
+  margin: 0;
+  font-size: 13px;
+}
+
+.trader-panel__head span,
+.resource-limits-panel__head span {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.trader-panel__empty,
+.trader-panel__message {
+  margin: 0;
+  color: var(--fg-dim);
+}
+
+.trader-panel__message {
+  color: var(--warn);
+}
+
+.trader-panel__message--ok {
+  color: var(--ok);
+}
+
+.trader-panel__grid {
+  display: grid;
+  gap: 6px;
+  max-height: min(320px, calc(100vh - 260px));
+  overflow: auto;
+}
+
+.trader-panel__offer {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(96px, auto) auto;
+  gap: 8px;
+  align-items: center;
+  padding: 6px;
+  background: rgba(255, 255, 255, 0.02);
+  border: 1px solid var(--border);
+}
+
+.trader-panel__offer div {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.trader-panel__offer strong,
+.trader-panel__offer span {
+  overflow-wrap: anywhere;
+}
+
+.trader-panel__offer span {
+  color: var(--fg-dim);
+}
+
+.trader-panel__offer button {
+  min-width: 64px;
+  min-height: 32px;
+  padding: 5px 9px;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  background: var(--bg-3);
+  color: var(--fg);
+  cursor: pointer;
+  font: inherit;
+}
+
+.trader-panel__offer button:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+.resource-limits-panel__table {
+  display: grid;
+  gap: 4px;
+  max-height: min(360px, calc(100vh - 300px));
+  overflow: auto;
+}
+
+.resource-limits-panel__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 56px 80px;
+  gap: 8px;
+  align-items: center;
+  min-height: 34px;
+  padding: 4px 6px;
+  background: rgba(255, 255, 255, 0.02);
+  border-left: 3px solid transparent;
+}
+
+.resource-limits-panel__row--head {
+  color: var(--fg-mute);
+  background: transparent;
+}
+
+.resource-limits-panel__row.is-at-limit {
+  border-left-color: var(--warn);
+}
+
+.resource-limits-panel__row span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.resource-limits-panel__row input,
+.building-inspector__select {
+  width: 100%;
+  min-height: 28px;
+  padding: 3px 6px;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  background: var(--bg);
+  color: var(--fg);
+  font: inherit;
 }
 
 .population-panel__trigger {

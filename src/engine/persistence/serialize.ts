@@ -70,6 +70,9 @@ export interface SerializedSaveBody {
   readonly citizenIdentities: SnapshotRuntimeState["citizenIdentities"];
   readonly citizenCarry: SnapshotRuntimeState["citizenCarry"];
   readonly citizenWork: SnapshotRuntimeState["citizenWork"];
+  readonly professions?: SnapshotRuntimeState["professions"];
+  readonly trade?: SnapshotRuntimeState["trade"];
+  readonly resourceLimits?: SnapshotRuntimeState["resourceLimits"];
   readonly notifications: SnapshotRuntimeState["notifications"];
   readonly notificationSnoozes: SnapshotRuntimeState["notificationSnoozes"];
   readonly populationStats?: SnapshotRuntimeState["populationStats"];
@@ -170,6 +173,9 @@ export function snapshotToSaveBody(state: SnapshotState): SerializedSaveBody {
     citizenIdentities: [...identities].sort((left, right) => left.citizenId - right.citizenId),
     citizenCarry: [...carry].sort((left, right) => left.citizenId - right.citizenId),
     citizenWork: [...work].sort((left, right) => left.citizenId - right.citizenId),
+    professions: runtime.professions ?? { quotas: [] },
+    trade: runtime.trade,
+    resourceLimits: runtime.resourceLimits,
     notifications: [...runtime.notifications].sort(compareById),
     notificationSnoozes: [...runtime.notificationSnoozes].sort((left, right) =>
       left.warningKind.localeCompare(right.warningKind),
@@ -208,7 +214,13 @@ function serializeCitizen(
       ? { carryResourceId: extra.carry.resourceId, carryCount: extra.carry.count }
       : {}),
     ...(extra.work ? { currentJobId: extra.work.currentJobId } : {}),
-    ...(extra.home ? { homeId: extra.home.homeId, householdId: extra.home.householdId ?? null, atHome: extra.home.atHome } : {}),
+    ...(extra.home
+      ? {
+          homeId: extra.home.homeId,
+          householdId: extra.home.householdId ?? null,
+          atHome: extra.home.atHome,
+        }
+      : {}),
     ...(extra.identity
       ? {
           partnerId: extra.identity.partnerId ?? null,

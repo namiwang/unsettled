@@ -11,13 +11,19 @@ interface BuildingInspectorProps {
 const REFRESH_MS = 250;
 
 export function BuildingInspector({ runtime, buildingId, onClose }: BuildingInspectorProps) {
-  const [building, setBuilding] = useState<BuildingSnapshot | null>(() => readBuilding(runtime, buildingId));
+  const [building, setBuilding] = useState<BuildingSnapshot | null>(() =>
+    readBuilding(runtime, buildingId),
+  );
   const [confirming, setConfirming] = useState(false);
+  const [selectedCrop, setSelectedCrop] = useState("crop.grain");
 
   useEffect(() => {
     setBuilding(readBuilding(runtime, buildingId));
     if (!runtime || buildingId === null) return undefined;
-    const interval = window.setInterval(() => setBuilding(readBuilding(runtime, buildingId)), REFRESH_MS);
+    const interval = window.setInterval(
+      () => setBuilding(readBuilding(runtime, buildingId)),
+      REFRESH_MS,
+    );
     return () => window.clearInterval(interval);
   }, [buildingId, runtime]);
 
@@ -33,7 +39,10 @@ export function BuildingInspector({ runtime, buildingId, onClose }: BuildingInsp
   const costText = useMemo(() => {
     if (!building || building.buildCost.length === 0) return "none";
     return building.buildCost
-      .map((line) => line.resourceId.replace("resource.", "") + " " + line.delivered + "/" + line.required)
+      .map(
+        (line) =>
+          line.resourceId.replace("resource.", "") + " " + line.delivered + "/" + line.required,
+      )
       .join(" · ");
   }, [building]);
 
@@ -55,12 +64,20 @@ export function BuildingInspector({ runtime, buildingId, onClose }: BuildingInsp
 
   if (buildingId === null || !building) return null;
   const needsConfirmation = building.state !== "built";
-  const household = building.householdId === null ? null : runtime?.sim.getHousehold(building.householdId) ?? null;
+  const household =
+    building.householdId === null
+      ? null
+      : (runtime?.sim.getHousehold(building.householdId) ?? null);
   const householdMembers = household
     ? household.memberIds
         .map((memberId) => runtime?.sim.getCitizen(memberId))
-        .filter((citizen): citizen is NonNullable<ReturnType<SimRuntime["sim"]["getCitizen"]>> => citizen !== null && citizen !== undefined)
+        .filter(
+          (citizen): citizen is NonNullable<ReturnType<SimRuntime["sim"]["getCitizen"]>> =>
+            citizen !== null && citizen !== undefined,
+        )
     : [];
+  const cropOptions =
+    building.defId === "building.crop_field" ? (runtime?.sim.getCropOptions() ?? []) : [];
 
   return (
     <aside className="building-inspector" aria-label="building inspector">
@@ -83,7 +100,8 @@ export function BuildingInspector({ runtime, buildingId, onClose }: BuildingInsp
         </dd>
         <dt>Capacity</dt>
         <dd>
-          {building.occupants}/{building.capacity}{building.overcrowded ? " · overcrowded" : ""}
+          {building.occupants}/{building.capacity}
+          {building.overcrowded ? " · overcrowded" : ""}
         </dd>
         {household && (
           <>
@@ -95,7 +113,8 @@ export function BuildingInspector({ runtime, buildingId, onClose }: BuildingInsp
             <dd>{householdInventoryText(household)}</dd>
             <dt>Happiness</dt>
             <dd title={griefTitle(household)}>
-              {household.happiness}/10{griefPenalty(household) > 0 ? " · -" + griefPenalty(household) + " grief" : ""}
+              {household.happiness}/10
+              {griefPenalty(household) > 0 ? " · -" + griefPenalty(household) + " grief" : ""}
             </dd>
           </>
         )}
@@ -167,6 +186,24 @@ export function BuildingInspector({ runtime, buildingId, onClose }: BuildingInsp
             <dd>{building.cropPhase}</dd>
           </>
         )}
+        {cropOptions.length > 0 && (
+          <>
+            <dt>Variety</dt>
+            <dd>
+              <select
+                className="building-inspector__select"
+                value={selectedCrop}
+                onChange={(event) => setSelectedCrop(event.target.value)}
+              >
+                {cropOptions.map((crop) => (
+                  <option value={crop.id} key={crop.id}>
+                    {crop.name}
+                  </option>
+                ))}
+              </select>
+            </dd>
+          </>
+        )}
         {building.radius > 0 && (
           <>
             <dt>Radius</dt>
@@ -188,7 +225,11 @@ export function BuildingInspector({ runtime, buildingId, onClose }: BuildingInsp
         Demolish
       </button>
       {confirming && (
-        <div className="modal-backdrop" role="presentation" onMouseDown={() => setConfirming(false)}>
+        <div
+          className="modal-backdrop"
+          role="presentation"
+          onMouseDown={() => setConfirming(false)}
+        >
           <div
             className="demolish-modal"
             role="dialog"
@@ -212,7 +253,10 @@ export function BuildingInspector({ runtime, buildingId, onClose }: BuildingInsp
   );
 }
 
-function readBuilding(runtime: SimRuntime | null, buildingId: number | null): BuildingSnapshot | null {
+function readBuilding(
+  runtime: SimRuntime | null,
+  buildingId: number | null,
+): BuildingSnapshot | null {
   if (!runtime || buildingId === null) return null;
   return runtime.sim.getBuilding(buildingId);
 }
@@ -222,9 +266,7 @@ type CitizenDetails = NonNullable<ReturnType<SimRuntime["sim"]["getCitizen"]>>;
 
 function householdMembersText(members: readonly CitizenDetails[]): string {
   if (members.length === 0) return "none";
-  return members
-    .map((member) => member.name + (member.pregnant ? " (expecting)" : ""))
-    .join(" · ");
+  return members.map((member) => member.name + (member.pregnant ? " (expecting)" : "")).join(" · ");
 }
 
 function householdInventoryText(household: HouseholdDetails): string {
@@ -240,7 +282,9 @@ function griefPenalty(household: HouseholdDetails): number {
 
 function griefTitle(household: HouseholdDetails): string {
   const penalty = griefPenalty(household);
-  return "Base 10" + (penalty > 0 ? ", -" + penalty + " grief" : "") + ", total " + household.happiness;
+  return (
+    "Base 10" + (penalty > 0 ? ", -" + penalty + " grief" : "") + ", total " + household.happiness
+  );
 }
 
 function inventoryText(building: BuildingSnapshot): string {
@@ -264,7 +308,9 @@ function recipeInventoryText(
   if (lines.length === 0) return "none";
   return lines
     .map((line) => {
-      const held = building.internalInventory.find((entry) => entry.resourceId === line.resourceId)?.count ?? 0;
+      const held =
+        building.internalInventory.find((entry) => entry.resourceId === line.resourceId)?.count ??
+        0;
       return line.resourceId.replace("resource.", "") + " " + held + "/" + line.count;
     })
     .join(" · ");

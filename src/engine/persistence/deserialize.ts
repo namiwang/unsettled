@@ -1,6 +1,11 @@
 import { inflate } from "pako";
 
-import type { SnapshotCitizen, SnapshotRuntimeState, SnapshotState } from "../snapshot";
+import {
+  EMPTY_RUNTIME_STATE,
+  type SnapshotCitizen,
+  type SnapshotRuntimeState,
+  type SnapshotState,
+} from "../snapshot";
 import { checksumBytes, checksumsEqual } from "./checksum";
 import { runMigrations } from "./migrations";
 import { SAVE_MAGIC, type SerializedSaveBody } from "./serialize";
@@ -114,6 +119,9 @@ export function saveBodyToSnapshot(
     citizenWork: [...body.citizenWork].sort((left, right) => left.citizenId - right.citizenId),
     jobs: [...body.jobs].sort(compareById),
     reservations: [...body.reservations].sort((left, right) => left.key.localeCompare(right.key)),
+    professions: body.professions ?? { quotas: [] },
+    trade: body.trade ?? EMPTY_RUNTIME_STATE.trade,
+    resourceLimits: body.resourceLimits ?? EMPTY_RUNTIME_STATE.resourceLimits,
     notifications: [...body.notifications].sort(compareById),
     notificationSnoozes: [...body.notificationSnoozes].sort((left, right) =>
       left.warningKind.localeCompare(right.warningKind),
@@ -154,6 +162,16 @@ function normalizeBody(body: SerializedSaveBody): SerializedSaveBody {
     citizenIdentities: body.citizenIdentities ?? [],
     citizenCarry: body.citizenCarry ?? [],
     citizenWork: body.citizenWork ?? [],
+    professions: body.professions ?? { quotas: [] },
+    trade: body.trade ?? {
+      scheduler: [],
+      merchants: [],
+      unlockedCrops: [],
+      lastResult: null,
+      nextMerchantId: 1,
+      nextResultId: 1,
+    },
+    resourceLimits: body.resourceLimits ?? { limits: [] },
     notifications: body.notifications ?? [],
     notificationSnoozes: body.notificationSnoozes ?? [],
     populationStats: body.populationStats ?? null,

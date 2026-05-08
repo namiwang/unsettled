@@ -31,7 +31,9 @@
 
 import type { CalendarSnapshot } from "../../runtime/calendar";
 import type { DeathCause } from "../../runtime/citizens";
+import type { ResourceLimitStateSnapshot } from "../../runtime/economy";
 import type { PopulationStatsSnapshot } from "../../runtime/stats";
+import type { TradeStateSnapshot } from "../../runtime/trade";
 import type { EnvironmentSnapshot } from "../../runtime/world";
 
 export const SNAPSHOT_MAGIC = new Uint8Array([0x55, 0x53, 0x49, 0x4d]); // "USIM"
@@ -96,7 +98,11 @@ export interface SnapshotRuntimeState {
     readonly memberIds: readonly number[];
     readonly inventory: readonly { readonly resourceId: string; readonly count: number }[];
     readonly happiness: number;
-    readonly grief?: readonly { readonly citizenId: number; readonly startedAt: number; readonly remaining: number }[];
+    readonly grief?: readonly {
+      readonly citizenId: number;
+      readonly startedAt: number;
+      readonly remaining: number;
+    }[];
   }[];
   readonly citizenHomes: readonly {
     readonly citizenId: number;
@@ -150,10 +156,19 @@ export interface SnapshotRuntimeState {
   readonly jobs: readonly Record<string, unknown>[];
   readonly reservations: readonly { readonly key: string; readonly ownerJobId: number }[];
   readonly professions?: {
-    readonly quotas: readonly { readonly professionId: string; readonly target: number; readonly current: number }[];
+    readonly quotas: readonly {
+      readonly professionId: string;
+      readonly target: number;
+      readonly current: number;
+    }[];
   };
+  readonly trade: TradeStateSnapshot;
+  readonly resourceLimits: ResourceLimitStateSnapshot;
   readonly notifications: readonly Record<string, unknown>[];
-  readonly notificationSnoozes: readonly { readonly warningKind: string; readonly untilDay: number }[];
+  readonly notificationSnoozes: readonly {
+    readonly warningKind: string;
+    readonly untilDay: number;
+  }[];
   readonly populationStats: PopulationStatsSnapshot | null;
 }
 
@@ -174,6 +189,15 @@ export const EMPTY_RUNTIME_STATE: SnapshotRuntimeState = {
   jobs: [],
   reservations: [],
   professions: { quotas: [] },
+  trade: {
+    scheduler: [],
+    merchants: [],
+    unlockedCrops: [],
+    lastResult: null,
+    nextMerchantId: 1,
+    nextResultId: 1,
+  },
+  resourceLimits: { limits: [] },
   notifications: [],
   notificationSnoozes: [],
   populationStats: null,

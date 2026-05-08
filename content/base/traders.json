@@ -1,0 +1,59 @@
+[
+  {
+    "id": "trader.river_barter",
+    "schemaVersion": 1,
+    "contentVersion": "0.14.1",
+    "name": "River Trader",
+    "firstArrivalTick": 6000,
+    "arrivalIntervalTicks": 14400,
+    "stayTicks": 7200,
+    "stockSize": 3,
+    "goods": [
+      {
+        "id": "trade.wheat_seed",
+        "resource": "resource.wheat_seed",
+        "count": 50,
+        "price": {
+          "resource": "resource.firewood",
+          "count": 30
+        },
+        "unlockCrop": {
+          "id": "crop.wheat",
+          "name": "Wheat"
+        }
+      },
+      {
+        "id": "trade.barley_seed",
+        "resource": "resource.barley_seed",
+        "count": 50,
+        "price": {
+          "resource": "resource.firewood",
+          "count": 30
+        },
+        "unlockCrop": {
+          "id": "crop.barley",
+          "name": "Barley"
+        }
+      },
+      {
+        "id": "trade.goat_livestock",
+        "resource": "resource.goat_livestock",
+        "count": 2,
+        "price": {
+          "resource": "resource.tool",
+          "count": 4
+        },
+        "livestock": true
+      },
+      {
+        "id": "trade.spice",
+        "resource": "resource.spice",
+        "count": 20,
+        "price": {
+          "resource": "resource.firewood",
+          "count": 20
+        }
+      }
+    ]
+  }
+]

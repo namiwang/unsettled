@@ -6,6 +6,7 @@ import buildingsJson from "../../../content/base/buildings.json";
 import manifestJson from "../../../content/base/manifest.json";
 import professionsJson from "../../../content/base/professions.json";
 import resourcesJson from "../../../content/base/resources.json";
+import tradersJson from "../../../content/base/traders.json";
 import type { AppStatus, BootResult, ContentLoadError } from "./types";
 import { parseBundleEffect } from "./validate";
 
@@ -25,6 +26,7 @@ const bootContentEffect = (): Effect.Effect<BootResult> =>
     resources: resourcesJson,
     buildings: buildingsJson,
     professions: professionsJson,
+    traders: tradersJson,
   }).pipe(
     Effect.match({
       onFailure: (errors) => ({ ok: false, errors }),

@@ -93,5 +93,6 @@ function fallbackContentBundle(contentVersion = "base@0.0.0"): ContentBundle {
     resources: [],
     buildings: [],
     professions: [],
+    traders: [],
   };
 }
