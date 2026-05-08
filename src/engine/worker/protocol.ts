@@ -7,7 +7,7 @@ import type { HouseholdSnapshot } from "../../runtime/households";
 import type { LooseItemSnapshot } from "../../runtime/items";
 import type { JobSnapshot } from "../../runtime/jobs";
 import type { PathfindingDiagnostics } from "../../runtime/pathfinding";
-import type { PopulationStatsSnapshot } from "../../runtime/stats";
+import type { GraphStatsSnapshot, PopulationStatsSnapshot } from "../../runtime/stats";
 import type { CropUnlockSnapshot, TradeStateSnapshot } from "../../runtime/trade";
 import type { EnvironmentSnapshot, ResourceNodeSnapshot } from "../../runtime/world";
 import type { StockpileZoneSnapshot } from "../../runtime/zones";
@@ -225,6 +225,22 @@ const HealthDriverSchema = Schema.Struct({
     Schema.lessThanOrEqualTo(10),
   ),
 });
+const HappinessDriverSchema = Schema.Struct({
+  kind: Schema.Literal(
+    "food_variety",
+    "housing",
+    "services_health",
+    "services_education",
+    "services_worship",
+    "grief",
+  ),
+  label: Schema.String,
+  value: Schema.Number.pipe(
+    Schema.int(),
+    Schema.greaterThanOrEqualTo(-10),
+    Schema.lessThanOrEqualTo(10),
+  ),
+});
 
 const CalendarSnapshotSchema = Schema.Struct({
   year: U32Schema,
@@ -262,6 +278,10 @@ const CitizenSnapshotSchema = Schema.Struct({
   lastBirth: Schema.NullOr(U32Schema),
   followCitizenId: Schema.NullOr(U32Schema),
   toolDurability: U8Schema,
+  clothingDurability: Schema.optionalWith(U8Schema, { default: () => 48 }),
+  schoolAttendanceDays: Schema.optionalWith(U32Schema, { default: () => 0 }),
+  schoolEligibleDays: Schema.optionalWith(U32Schema, { default: () => 0 }),
+  educated: Schema.optionalWith(Schema.Boolean, { default: () => false }),
   tileX: U16Schema,
   tileY: U16Schema,
   prevTileX: U16Schema,
@@ -286,6 +306,9 @@ const CitizenSnapshotSchema = Schema.Struct({
   sickDurationTicks: U32Schema,
   treatedAt: Schema.NullOr(U32Schema),
   treatmentsReceived: U8Schema,
+  happiness: Schema.optionalWith(U8Schema, { default: () => 7 }),
+  happinessDrivers: Schema.optionalWith(Schema.Array(HappinessDriverSchema), { default: () => [] }),
+  spiritualSatisfaction: Schema.optionalWith(U8Schema, { default: () => 0 }),
   carryResourceId: Schema.NullOr(Schema.String),
   carryCount: U8Schema,
   currentJobId: Schema.NullOr(U32Schema),
@@ -429,6 +452,8 @@ const WorkplaceWorkJobSnapshotSchema = Schema.Struct({
     "sawmill",
     "smith",
     "toolmaker",
+    "tailor",
+    "brewer",
   ),
   workTileX: U16Schema,
   workTileY: U16Schema,
@@ -583,6 +608,11 @@ const HouseholdGriefSchema = Schema.Struct({
   startedAt: U32Schema,
   remaining: U8Schema,
 });
+const DietGroupSchema = Schema.Literal("Protein", "Fruit", "Vegetable", "Grain");
+const DietEntrySchema = Schema.Struct({
+  tick: U32Schema,
+  group: DietGroupSchema,
+});
 const HouseholdSnapshotSchema = Schema.Struct({
   id: U32Schema,
   address: Schema.Struct({ buildingId: U32Schema }),
@@ -590,6 +620,8 @@ const HouseholdSnapshotSchema = Schema.Struct({
   inventory: Schema.Array(HouseholdInventoryStackSchema),
   happiness: U8Schema,
   grief: Schema.Array(HouseholdGriefSchema),
+  diet: Schema.optional(Schema.Array(DietEntrySchema)),
+  aleHappinessUntil: Schema.optional(Schema.NullOr(U32Schema)),
 });
 
 const PopulationSampleSchema = Schema.Struct({
@@ -609,6 +641,13 @@ const DeathsByCauseSchema = Schema.Struct({
   sickness: U32Schema,
   accident: U32Schema,
 });
+const FoodByCategorySchema = Schema.Struct({
+  Protein: U32Schema,
+  Fruit: U32Schema,
+  Vegetable: U32Schema,
+  Grain: U32Schema,
+});
+const ResourceAmountMapSchema = Schema.Record({ key: Schema.String, value: U32Schema });
 const PopulationStatsSchema = Schema.Struct({
   samples: Schema.Array(PopulationSampleSchema),
   currentMonthBirths: U32Schema,
@@ -617,6 +656,26 @@ const PopulationStatsSchema = Schema.Struct({
   totalDeaths: U32Schema,
   deathsByCause: DeathsByCauseSchema,
   lastSampleMonth: SignedTickSchema,
+});
+const GraphStatsSampleSchema = Schema.Struct({
+  monthIndex: U32Schema,
+  tick: U32Schema,
+  population: U32Schema,
+  food: U32Schema,
+  foodByCategory: FoodByCategorySchema,
+  fuel: U32Schema,
+  health: U8Schema,
+  happiness: U8Schema,
+  production: U32Schema,
+  productionByResource: ResourceAmountMapSchema,
+  deaths: U32Schema,
+  deathsByCause: DeathsByCauseSchema,
+});
+const GraphStatsSchema = Schema.Struct({
+  samples: Schema.Array(GraphStatsSampleSchema),
+  lastSampleMonth: SignedTickSchema,
+  lastGoodsByResource: Schema.NullOr(ResourceAmountMapSchema),
+  lastDeathsByCause: Schema.NullOr(DeathsByCauseSchema),
 });
 
 const PathfindingDiagnosticsSchema = Schema.Struct({
@@ -767,6 +826,9 @@ const TickReportMessageSchema = Schema.Struct({
   buildings: Schema.Array(BuildingSnapshotSchema),
   households: Schema.Array(HouseholdSnapshotSchema),
   populationStats: PopulationStatsSchema,
+  graphStats: Schema.optionalWith(GraphStatsSchema, {
+    default: () => ({ samples: [], lastSampleMonth: -1, lastGoodsByResource: null, lastDeathsByCause: null }),
+  }),
   jobs: Schema.Array(JobSnapshotSchema),
   trade: TradeStateSnapshotSchema,
   cropOptions: Schema.Array(CropUnlockSnapshotSchema),
@@ -916,6 +978,7 @@ export type ProtocolStockpileZoneSnapshot = StockpileZoneSnapshot;
 export type ProtocolJobSnapshot = JobSnapshot;
 export type ProtocolHouseholdSnapshot = HouseholdSnapshot;
 export type ProtocolPopulationStatsSnapshot = PopulationStatsSnapshot;
+export type ProtocolGraphStatsSnapshot = GraphStatsSnapshot;
 export type ProtocolTradeStateSnapshot = TradeStateSnapshot;
 export type ProtocolCropUnlockSnapshot = CropUnlockSnapshot;
 export type ProtocolResourceLimitStatusSnapshot = ResourceLimitStatusSnapshot;

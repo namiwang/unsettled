@@ -12,6 +12,7 @@ import { CalendarReadout } from "../CalendarReadout";
 import { DevPanel } from "../debug/DevPanel";
 import { type OverlayMask, readStoredOverlayMask, writeStoredOverlayMask } from "../debug/overlays";
 import { EventLog } from "../EventLog";
+import { GraphsPanel } from "../GraphsPanel";
 import { BuildingInspector } from "../Inspector/BuildingInspector";
 import { CitizenInspector } from "../Inspector/CitizenInspector";
 import { TileInspector } from "../Inspector/TileInspector";
@@ -200,6 +201,7 @@ export function App() {
       )}
       {status === "ready" && <EventLog runtime={runtime} />}
       {status === "ready" && <PopulationPanel runtime={runtime} />}
+      {status === "ready" && <GraphsPanel runtime={runtime} />}
       {status === "ready" && boot && boot.ok && (
         <TraderPanel runtime={runtime} resources={boot.bundle.resources} />
       )}

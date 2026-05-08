@@ -11,7 +11,7 @@ import type { LooseItemSnapshot } from "../../runtime/items";
 import type { JobSnapshot } from "../../runtime/jobs";
 import type { PathfindingDiagnostics } from "../../runtime/pathfinding";
 import type { ProfessionQuota } from "../../runtime/professions";
-import type { PopulationStatsSnapshot } from "../../runtime/stats";
+import type { GraphStatsSnapshot, PopulationStatsSnapshot } from "../../runtime/stats";
 import type { WarningKind } from "../../runtime/survival";
 import type {
   CropUnlockSnapshot,
@@ -85,6 +85,7 @@ export interface SimRuntimeProjection {
   getHouseholds(): readonly HouseholdSnapshot[];
   getHousehold(householdId: number): HouseholdSnapshot | null;
   getPopulationStats(): PopulationStatsSnapshot;
+  getGraphStats(): GraphStatsSnapshot;
   validateBuildingPlacement(input: BuildingPlacementInput): BuildingPlacementValidation;
   getJobs(): readonly JobSnapshot[];
   commandEnqueueChop(nodeId: number): boolean;

@@ -10,6 +10,10 @@ export const BUILDING_SAWMILL = "building.sawmill";
 export const BUILDING_BLACKSMITH = "building.blacksmith";
 export const BUILDING_TOOLMAKER = "building.toolmaker";
 export const BUILDING_MARKET = "building.market";
+export const BUILDING_TAILOR = "building.tailor";
+export const BUILDING_SCHOOL = "building.school";
+export const BUILDING_CHAPEL = "building.chapel";
+export const BUILDING_BREWER = "building.brewer";
 export const BUILDING_TRADER_DOCK = "building.trader_dock";
 export const BUILDING_HERBALIST_HUT = "building.herbalist_hut";
 export const BUILDING_HEALER_HOUSE = "building.healer_house";
@@ -24,6 +28,10 @@ export const SURVIVAL_WORKPLACE_IDS = [
   BUILDING_BLACKSMITH,
   BUILDING_TOOLMAKER,
   BUILDING_MARKET,
+  BUILDING_TAILOR,
+  BUILDING_SCHOOL,
+  BUILDING_CHAPEL,
+  BUILDING_BREWER,
   BUILDING_HERBALIST_HUT,
   BUILDING_HEALER_HOUSE,
 ] as const;
@@ -73,6 +81,10 @@ export const BUILDING_WORK_RADIUS: Record<SurvivalWorkplaceId, number> = {
   [BUILDING_BLACKSMITH]: 0,
   [BUILDING_TOOLMAKER]: 0,
   [BUILDING_MARKET]: 16,
+  [BUILDING_TAILOR]: 0,
+  [BUILDING_SCHOOL]: 16,
+  [BUILDING_CHAPEL]: 16,
+  [BUILDING_BREWER]: 0,
   [BUILDING_HERBALIST_HUT]: 12,
   [BUILDING_HEALER_HOUSE]: 16,
 };

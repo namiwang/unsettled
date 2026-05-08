@@ -1,6 +1,7 @@
 import type { Entity } from "@esengine/ecs-framework";
 
 import type { SnapshotCitizen } from "../../engine/snapshot";
+import type { HappinessDriverSnapshot } from "../happiness";
 import type { HealthDriverSnapshot } from "../health";
 import { Work } from "../jobs/work";
 import { Carry, Home } from "./components";
@@ -27,6 +28,10 @@ export interface CitizenRenderSnapshot extends SnapshotCitizen {
   readonly lastBirth: number | null;
   readonly followCitizenId: number | null;
   readonly toolDurability: number;
+  readonly clothingDurability: number;
+  readonly schoolAttendanceDays: number;
+  readonly schoolEligibleDays: number;
+  readonly educated: boolean;
   readonly hunger: number;
   readonly cold: number;
   readonly hungerAccumulator: number;
@@ -39,6 +44,9 @@ export interface CitizenRenderSnapshot extends SnapshotCitizen {
   readonly sickDurationTicks: number;
   readonly treatedAt: number | null;
   readonly treatmentsReceived: number;
+  readonly happiness: number;
+  readonly happinessDrivers: readonly HappinessDriverSnapshot[];
+  readonly spiritualSatisfaction: number;
   readonly carryResourceId: string | null;
   readonly carryCount: number;
   readonly currentJobId: number | null;
@@ -74,6 +82,10 @@ export function citizenSnapshotFromEntity(entity: Entity): CitizenRenderSnapshot
     lastBirth: identity.lastBirth,
     followCitizenId: identity.followCitizenId,
     toolDurability: identity.toolDurability,
+    clothingDurability: identity.clothingDurability,
+    schoolAttendanceDays: identity.schoolAttendanceDays,
+    schoolEligibleDays: identity.schoolEligibleDays,
+    educated: identity.educated,
     tileX: position.tileX,
     tileY: position.tileY,
     prevTileX: movement.prevTileX,
@@ -98,6 +110,9 @@ export function citizenSnapshotFromEntity(entity: Entity): CitizenRenderSnapshot
     sickDurationTicks: needs.sickDurationTicks,
     treatedAt: needs.treatedAt,
     treatmentsReceived: needs.treatmentsReceived,
+    happiness: needs.happiness,
+    happinessDrivers: needs.happinessDrivers.map((driver) => ({ ...driver })),
+    spiritualSatisfaction: needs.spiritualSatisfaction,
     carryResourceId: carry.resourceId,
     carryCount: carry.count,
     currentJobId: work.currentJobId,

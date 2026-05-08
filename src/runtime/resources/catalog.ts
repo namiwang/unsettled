@@ -1,4 +1,6 @@
 import type { ContentBundle, RawMaterialFlag, ResourceDef } from "../../engine/content/schema";
+import type { NutritionGroup } from "../happiness/diet";
+import { isNutritionGroup } from "../happiness/diet";
 
 export const RESOURCE_LOG = "resource.log";
 export const RESOURCE_BERRY = "resource.berry";
@@ -9,6 +11,10 @@ export const RESOURCE_TOOL = "resource.tool";
 export const RESOURCE_FISH = "resource.fish";
 export const RESOURCE_GRAIN = "resource.grain";
 export const RESOURCE_HERBS = "resource.herbs";
+export const RESOURCE_VEGETABLE = "resource.vegetable";
+export const RESOURCE_TEXTILE = "resource.textile";
+export const RESOURCE_CLOTHING = "resource.clothing";
+export const RESOURCE_ALE = "resource.ale";
 
 const FALLBACK_RESOURCES: readonly ResourceDef[] = [
   {
@@ -101,6 +107,46 @@ const FALLBACK_RESOURCES: readonly ResourceDef[] = [
     stackSize: 25,
     weight: 1,
   },
+  {
+    id: RESOURCE_VEGETABLE,
+    schemaVersion: 1,
+    contentVersion: "0.16.1",
+    name: "Vegetables",
+    flags: ["Edible", "Vegetable"],
+    subFlags: ["Vegetable"],
+    stackSize: 25,
+    weight: 1,
+  },
+  {
+    id: RESOURCE_TEXTILE,
+    schemaVersion: 1,
+    contentVersion: "0.16.2",
+    name: "Textile",
+    flags: ["Textile"],
+    subFlags: [],
+    stackSize: 25,
+    weight: 2,
+  },
+  {
+    id: RESOURCE_CLOTHING,
+    schemaVersion: 1,
+    contentVersion: "0.16.2",
+    name: "Clothing",
+    flags: ["Clothing"],
+    subFlags: [],
+    stackSize: 25,
+    weight: 2,
+  },
+  {
+    id: RESOURCE_ALE,
+    schemaVersion: 1,
+    contentVersion: "0.16.6",
+    name: "Ale",
+    flags: ["Alcohol"],
+    subFlags: [],
+    stackSize: 25,
+    weight: 1,
+  },
 ];
 
 export class ResourceCatalog {
@@ -138,6 +184,22 @@ export class ResourceCatalog {
 
   isHealth(resourceId: string): boolean {
     return this.flagsFor(resourceId).includes("Health");
+  }
+
+  isClothing(resourceId: string): boolean {
+    return this.flagsFor(resourceId).includes("Clothing");
+  }
+
+  isAlcohol(resourceId: string): boolean {
+    return this.flagsFor(resourceId).includes("Alcohol");
+  }
+
+  nutritionGroup(resourceId: string): NutritionGroup | null {
+    const resource = this.get(resourceId);
+    for (const flag of [...(resource?.subFlags ?? []), ...(resource?.flags ?? [])]) {
+      if (isNutritionGroup(flag)) return flag;
+    }
+    return null;
   }
 
   stackSize(resourceId: string): number {

@@ -112,7 +112,9 @@ export type WorkplaceRecipeKind =
   | "cropHarvest"
   | "sawmill"
   | "smith"
-  | "toolmaker";
+  | "toolmaker"
+  | "tailor"
+  | "brewer";
 
 export interface WorkplaceWorkJobSnapshot extends BaseJobSnapshot {
   readonly kind: "workplaceWork";

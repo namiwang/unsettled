@@ -178,5 +178,6 @@ function parseRuntimeState(bytes: Uint8Array): SnapshotRuntimeState {
     notifications: parsed.notifications ?? [],
     notificationSnoozes: parsed.notificationSnoozes ?? [],
     populationStats: parsed.populationStats ?? null,
+    graphStats: parsed.graphStats ?? null,
   };
 }

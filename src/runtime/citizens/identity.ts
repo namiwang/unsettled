@@ -1,5 +1,6 @@
 import { Component, ECSComponent } from "@esengine/ecs-framework";
 
+import { MAX_CLOTHING_DURABILITY } from "../happiness";
 import { MAX_TOOL_DURABILITY } from "./tools";
 
 export const LIFE_STAGES = ["child", "adult", "elder", "dead"] as const;
@@ -28,6 +29,10 @@ export class Identity extends Component {
   lastBirth: number | null = null;
   followCitizenId: number | null = null;
   toolDurability = MAX_TOOL_DURABILITY;
+  clothingDurability = MAX_CLOTHING_DURABILITY;
+  schoolAttendanceDays = 0;
+  schoolEligibleDays = 0;
+  educated = false;
 
   constructor(id = 0, name = "Citizen", ageYears = 2, lifeStage: LifeStage = "adult") {
     super();

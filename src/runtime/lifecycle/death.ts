@@ -11,6 +11,7 @@ import { FREEZING_THRESHOLD, HUNGER_MAX, Needs } from "../citizens/needs";
 import type { NotificationCenter } from "../citizens/notifications";
 import { Position } from "../citizens/position";
 import type { CitizenRegistry } from "../citizens/registry";
+import { resolveEducationAtAdultTransition } from "../happiness";
 import type { HouseholdRegistry } from "../households";
 import type { LooseItemRegistry } from "../items";
 import type { JobQueue, ReservationLedger } from "../jobs";
@@ -87,7 +88,11 @@ export class LifecycleSystem extends EntitySystem {
     }
 
     ensureLifecycleMetadata(identity, tick, this.rng);
+    const previousStage = identity.lifeStage;
     recomputeAge(identity, tick);
+    if (previousStage === "child" && identity.lifeStage === "adult") {
+      resolveEducationAtAdultTransition(identity);
+    }
 
     const oldAgeDeath = this.oldAgeCause(identity, tick);
     if (oldAgeDeath) {

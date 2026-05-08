@@ -1,5 +1,6 @@
 import type { RawMaterialFlag } from "../../engine/content/schema";
 import { RAW_MATERIAL_FLAGS } from "../../engine/content/schema";
+import type { NutritionGroup } from "../happiness/diet";
 import type { ResourceCatalog } from "../resources";
 
 export interface StockpileSlotSnapshot {
@@ -170,6 +171,7 @@ export class StockpileRegistry {
     catalog: ResourceCatalog,
     isSlotReserved: (zoneId: number, slotIndex: number) => boolean,
     origin: { readonly x: number; readonly y: number },
+    preferredGroups: readonly NutritionGroup[] = [],
   ): {
     zoneId: number;
     slotIndex: number;
@@ -184,7 +186,9 @@ export class StockpileRegistry {
       tileY: number;
       resourceId: string;
       distance: number;
+      preferred: boolean;
     } | null = null;
+    const preferred = new Set(preferredGroups);
     for (const zone of this.sortedMutableZones()) {
       for (let slotIndex = 0; slotIndex < zone.slots.length; slotIndex++) {
         const slot = zone.slots[slotIndex];
@@ -192,11 +196,14 @@ export class StockpileRegistry {
         if (!catalog.isEdible(slot.resourceId)) continue;
         const tile = slotTile(zone, slotIndex);
         const distance = Math.abs(tile.x - origin.x) + Math.abs(tile.y - origin.y);
+        const isPreferred = preferred.has(catalog.nutritionGroup(slot.resourceId) as NutritionGroup);
         if (
           !best ||
-          distance < best.distance ||
-          (distance === best.distance &&
-            (zone.id < best.zoneId || (zone.id === best.zoneId && slotIndex < best.slotIndex)))
+          (isPreferred && !best.preferred) ||
+          (isPreferred === best.preferred &&
+            (distance < best.distance ||
+              (distance === best.distance &&
+                (zone.id < best.zoneId || (zone.id === best.zoneId && slotIndex < best.slotIndex)))))
         ) {
           best = {
             zoneId: zone.id,
@@ -205,6 +212,7 @@ export class StockpileRegistry {
             tileY: tile.y,
             resourceId: slot.resourceId,
             distance,
+            preferred: isPreferred,
           };
         }
       }

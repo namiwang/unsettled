@@ -14,6 +14,8 @@ import { Identity } from "../citizens/identity";
 import { Movement } from "../citizens/movement";
 import { HUNGRY_THRESHOLD, Needs } from "../citizens/needs";
 import { Position } from "../citizens/position";
+import type { NutritionGroup } from "../happiness/diet";
+import type { HouseholdRegistry } from "../households";
 import type { LooseItemRegistry } from "../items";
 import type { ResourceCatalog } from "../resources";
 import {
@@ -26,6 +28,7 @@ import {
 } from "../resources";
 import {
   BUILDING_BLACKSMITH,
+  BUILDING_BREWER,
   BUILDING_CROP_FIELD,
   BUILDING_FISHER,
   BUILDING_FORAGER,
@@ -34,6 +37,7 @@ import {
   BUILDING_HERBALIST_HUT,
   BUILDING_MARKET,
   BUILDING_SAWMILL,
+  BUILDING_TAILOR,
   BUILDING_TOOLMAKER,
   BUILDING_WOODCUTTER,
 } from "../survival";
@@ -70,6 +74,7 @@ export interface JobMarketSystemOptions {
   readonly getTick: () => number;
   readonly enableAutonomousStarterJobs?: boolean;
   readonly buildings?: BuildingRegistry;
+  readonly households?: HouseholdRegistry;
   readonly professionDefs?: readonly ProfessionDef[];
   readonly canProduceResource?: (resourceId: string, count: number) => boolean;
 }
@@ -98,6 +103,8 @@ const WORKPLACE_RECIPE_PROFESSIONS: Record<WorkplaceRecipeKind, string> = {
   sawmill: "profession.woodcutter",
   smith: "profession.blacksmith",
   toolmaker: "profession.toolmaker",
+  tailor: "profession.tailor",
+  brewer: "profession.brewer",
   woodcutter: "profession.woodcutter",
 };
 const GATHERER_PROFESSION_ID = "profession.gatherer";
@@ -117,6 +124,7 @@ export class JobMarketSystem extends EntitySystem {
   private readonly getTick: () => number;
   private readonly enableAutonomousStarterJobs: boolean;
   private readonly buildings: BuildingRegistry | null;
+  private readonly households: HouseholdRegistry | null;
   private readonly professionsById: ReadonlyMap<string, ProfessionDef>;
   private readonly canProduceResource: ((resourceId: string, count: number) => boolean) | null;
 
@@ -132,6 +140,7 @@ export class JobMarketSystem extends EntitySystem {
     this.getTick = options.getTick;
     this.enableAutonomousStarterJobs = options.enableAutonomousStarterJobs ?? false;
     this.buildings = options.buildings ?? null;
+    this.households = options.households ?? null;
     this.professionsById = new Map(
       options.professionDefs?.map((profession) => [profession.id, profession]) ?? [],
     );
@@ -377,7 +386,7 @@ export class JobMarketSystem extends EntitySystem {
             job.kind === "buildingHaul" && job.mode === "market" && job.toBuildingId === market.id,
         ).length;
       if (active >= market.assignedWorkers) continue;
-      const candidate = this.findVendorHaulCandidate(market);
+      const candidate = this.findVendorHaulCandidate(market, this.preferredDietGroupsForMarket(market));
       if (!candidate) continue;
       this.jobs.enqueue({
         kind: "buildingHaul",
@@ -402,7 +411,7 @@ export class JobMarketSystem extends EntitySystem {
     }
   }
 
-  private findVendorHaulCandidate(market: BuildingSnapshot): {
+  private findVendorHaulCandidate(market: BuildingSnapshot, preferredGroups: readonly NutritionGroup[]): {
     readonly fromBuildingId: number;
     readonly resourceId: string;
     readonly fromTileX: number;
@@ -417,6 +426,8 @@ export class JobMarketSystem extends EntitySystem {
       fromTileY: number;
       distance: number;
     } | null = null;
+    let bestPreferred = false;
+    const preferred = new Set(preferredGroups);
     for (const producer of this.buildings.all()) {
       if (
         producer.state !== "built" ||
@@ -441,13 +452,16 @@ export class JobMarketSystem extends EntitySystem {
           )
         )
           continue;
+        const isPreferred = preferred.has(this.resourceCatalog.nutritionGroup(line.resourceId) as NutritionGroup);
         if (
           !best ||
-          distance < best.distance ||
-          (distance === best.distance &&
-            (producer.id < best.fromBuildingId ||
-              (producer.id === best.fromBuildingId &&
-                line.resourceId.localeCompare(best.resourceId) < 0)))
+          (isPreferred && !bestPreferred) ||
+          (isPreferred === bestPreferred &&
+            (distance < best.distance ||
+              (distance === best.distance &&
+                (producer.id < best.fromBuildingId ||
+                  (producer.id === best.fromBuildingId &&
+                    line.resourceId.localeCompare(best.resourceId) < 0)))))
         ) {
           best = {
             fromBuildingId: producer.id,
@@ -456,10 +470,29 @@ export class JobMarketSystem extends EntitySystem {
             fromTileY: producer.deliveryTileY,
             distance,
           };
+          bestPreferred = isPreferred;
         }
       }
     }
     return best;
+  }
+
+  private preferredDietGroupsForMarket(market: BuildingSnapshot): readonly NutritionGroup[] {
+    if (!this.buildings || !this.households) return [];
+    const groups = new Set<NutritionGroup>();
+    for (const building of this.buildings.all()) {
+      if (building.householdId === null) continue;
+      const homeDistance =
+        Math.abs(building.deliveryTileX - market.deliveryTileX) +
+        Math.abs(building.deliveryTileY - market.deliveryTileY);
+      if (market.radius > 0 && homeDistance > market.radius) continue;
+      for (const group of this.households.missingDietGroups(building.householdId, this.getTick())) {
+        groups.add(group);
+      }
+    }
+    return ["Protein", "Fruit", "Vegetable", "Grain"].filter((group): group is NutritionGroup =>
+      groups.has(group as NutritionGroup),
+    );
   }
 
   private emitBuildingOutputJobs(): void {
@@ -773,6 +806,10 @@ export class JobMarketSystem extends EntitySystem {
         this.emitProductionRecipeWork(building, active, "smith");
       else if (building.defId === BUILDING_TOOLMAKER)
         this.emitProductionRecipeWork(building, active, "toolmaker");
+      else if (building.defId === BUILDING_TAILOR)
+        this.emitProductionRecipeWork(building, active, "tailor");
+      else if (building.defId === BUILDING_BREWER)
+        this.emitProductionRecipeWork(building, active, "brewer");
     }
   }
 
@@ -830,7 +867,7 @@ export class JobMarketSystem extends EntitySystem {
   private emitProductionRecipeWork(
     building: BuildingSnapshot,
     active: number,
-    recipe: "sawmill" | "smith" | "toolmaker",
+    recipe: "sawmill" | "smith" | "toolmaker" | "tailor" | "brewer",
   ): void {
     if (!this.buildings || !building.recipe) return;
     if (!this.buildings.canRunProductionRecipe(building.id, this.resourceCatalog)) return;
@@ -1016,9 +1053,14 @@ export class JobMarketSystem extends EntitySystem {
           ? null
           : this.buildings?.homeTile(home.homeId);
       const pullOrigin = homeTile ?? { x: position.tileX, y: position.tileY };
+      const preferredGroups =
+        identity.householdId === null || !this.households
+          ? []
+          : this.households.missingDietGroups(identity.householdId, this.getTick());
       const buildingFood = this.buildings?.findEdibleInternalSource(
         this.resourceCatalog,
         pullOrigin,
+        preferredGroups,
       );
       if (buildingFood) {
         this.jobs.enqueue({
@@ -1037,6 +1079,7 @@ export class JobMarketSystem extends EntitySystem {
         this.resourceCatalog,
         (zoneId, slotIndex) => this.reservations.isReserved(slotReservationKey(zoneId, slotIndex)),
         pullOrigin,
+        preferredGroups,
       );
       if (!slot) continue;
       this.jobs.enqueue({

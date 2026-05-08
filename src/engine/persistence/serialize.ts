@@ -33,6 +33,9 @@ export interface SerializedCitizen {
   readonly sickDurationTicks?: number;
   readonly treatedAt?: number | null;
   readonly treatmentsReceived?: number;
+  readonly happiness?: number;
+  readonly happinessDrivers?: SnapshotRuntimeState["citizenNeeds"][number]["happinessDrivers"];
+  readonly spiritualSatisfaction?: number;
   readonly carryResourceId?: string | null;
   readonly carryCount?: number;
   readonly currentJobId?: number | null;
@@ -51,6 +54,10 @@ export interface SerializedCitizen {
   readonly lastBirth?: number | null;
   readonly followCitizenId?: number | null;
   readonly toolDurability?: number;
+  readonly clothingDurability?: number;
+  readonly schoolAttendanceDays?: number;
+  readonly schoolEligibleDays?: number;
+  readonly educated?: boolean;
 }
 
 export interface SerializedSaveBody {
@@ -83,6 +90,7 @@ export interface SerializedSaveBody {
   readonly notifications: SnapshotRuntimeState["notifications"];
   readonly notificationSnoozes: SnapshotRuntimeState["notificationSnoozes"];
   readonly populationStats?: SnapshotRuntimeState["populationStats"];
+  readonly graphStats?: SnapshotRuntimeState["graphStats"];
 }
 
 export interface SerializeOptions {
@@ -188,6 +196,7 @@ export function snapshotToSaveBody(state: SnapshotState): SerializedSaveBody {
       left.warningKind.localeCompare(right.warningKind),
     ),
     populationStats: runtime.populationStats ?? null,
+    graphStats: runtime.graphStats ?? null,
   };
 }
 
@@ -227,6 +236,9 @@ function serializeCitizen(
           sickDurationTicks: extra.needs.sickDurationTicks,
           treatedAt: extra.needs.treatedAt,
           treatmentsReceived: extra.needs.treatmentsReceived,
+          happiness: extra.needs.happiness,
+          happinessDrivers: extra.needs.happinessDrivers,
+          spiritualSatisfaction: extra.needs.spiritualSatisfaction,
         }
       : {}),
     ...(extra.carry
@@ -254,6 +266,10 @@ function serializeCitizen(
           lastBirth: extra.identity.lastBirth ?? null,
           followCitizenId: extra.identity.followCitizenId ?? null,
           toolDurability: extra.identity.toolDurability ?? 0,
+          clothingDurability: extra.identity.clothingDurability ?? 0,
+          schoolAttendanceDays: extra.identity.schoolAttendanceDays ?? 0,
+          schoolEligibleDays: extra.identity.schoolEligibleDays ?? 0,
+          educated: extra.identity.educated ?? false,
         }
       : {}),
   };

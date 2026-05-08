@@ -2,6 +2,8 @@ import type { Entity } from "@esengine/ecs-framework";
 import { Component, ECSComponent, EntitySystem, Matcher } from "@esengine/ecs-framework";
 
 import type { BuildingRegistry } from "../buildings";
+import type { HappinessDriverSnapshot } from "../happiness";
+import { clampSpiritualSatisfaction, winterClothingColdPenalty } from "../happiness";
 import type { HealthDriverSnapshot } from "../health/health";
 import { temperatureAtTick } from "../world";
 import { Home } from "./components";
@@ -32,6 +34,9 @@ export class Needs extends Component {
   sickDurationTicks: number;
   treatedAt: number | null;
   treatmentsReceived: number;
+  happiness: number;
+  happinessDrivers: HappinessDriverSnapshot[];
+  spiritualSatisfaction: number;
 
   constructor(
     hunger = 17,
@@ -46,6 +51,9 @@ export class Needs extends Component {
     sickDurationTicks = 0,
     treatedAt: number | null = null,
     treatmentsReceived = 0,
+    happiness = 7,
+    happinessDrivers: readonly HappinessDriverSnapshot[] = [],
+    spiritualSatisfaction = 0,
   ) {
     super();
     this.hunger = clampHunger(hunger);
@@ -60,6 +68,9 @@ export class Needs extends Component {
     this.sickDurationTicks = Math.max(0, Math.trunc(sickDurationTicks));
     this.treatedAt = treatedAt === null ? null : Math.max(0, Math.trunc(treatedAt));
     this.treatmentsReceived = clampNeed(treatmentsReceived, 0xff);
+    this.happiness = clampNeed(happiness, 10);
+    this.happinessDrivers = happinessDrivers.map((driver) => ({ ...driver }));
+    this.spiritualSatisfaction = clampSpiritualSatisfaction(spiritualSatisfaction);
   }
 
   addHunger(amount: number): void {
@@ -140,10 +151,13 @@ export class NeedsSystem extends EntitySystem {
   }
 
   private updateCold(entity: Entity, needs: Needs, tick: number): void {
+    const identity = entity.getComponent(Identity);
     const position = entity.getComponent(Position);
     const home = entity.getComponent(Home);
-    if (!position || !home) return;
+    if (!identity || !position || !home) return;
     const temperatureC = this.getTemperatureC(tick);
+    const season = temperatureC < 0 ? "Winter" : "Mild";
+    const clothingPenalty = winterClothingColdPenalty(identity, season);
     const hasHeatedHome = home.homeId !== null && this.buildings.homeHasHeat(home.homeId);
     if (temperatureC < 0 && hasHeatedHome) {
       needs.recoverCold(2);
@@ -153,11 +167,11 @@ export class NeedsSystem extends EntitySystem {
       if (temperatureC >= 0 || home.homeId === null || this.buildings.homeHasHeat(home.homeId)) {
         needs.recoverCold(2);
       } else {
-        needs.addCold(2);
+        needs.addCold(2 + clothingPenalty);
       }
       return;
     }
-    if (temperatureC < 0) needs.addCold(1);
+    if (temperatureC < 0) needs.addCold(1 + clothingPenalty);
   }
   private isIndoors(position: Position, home: Home): boolean {
     if (home.atHome) return true;

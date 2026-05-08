@@ -76,11 +76,48 @@
     "weight": 1
   },
   {
+    "id": "resource.vegetable",
+    "schemaVersion": 1,
+    "contentVersion": "0.16.1",
+    "name": "Vegetables",
+    "flags": ["Edible", "Vegetable"],
+    "subFlags": ["Vegetable"],
+    "stackSize": 25,
+    "weight": 1
+  },
+  {
     "id": "resource.herbs",
     "schemaVersion": 1,
     "contentVersion": "0.15.2",
     "name": "Herbs",
     "flags": ["Health"],
+    "stackSize": 25,
+    "weight": 1
+  },
+  {
+    "id": "resource.textile",
+    "schemaVersion": 1,
+    "contentVersion": "0.16.2",
+    "name": "Textile",
+    "flags": ["Textile"],
+    "stackSize": 25,
+    "weight": 2
+  },
+  {
+    "id": "resource.clothing",
+    "schemaVersion": 1,
+    "contentVersion": "0.16.2",
+    "name": "Clothing",
+    "flags": ["Clothing"],
+    "stackSize": 25,
+    "weight": 2
+  },
+  {
+    "id": "resource.ale",
+    "schemaVersion": 1,
+    "contentVersion": "0.16.6",
+    "name": "Ale",
+    "flags": ["Alcohol"],
     "stackSize": 25,
     "weight": 1
   },

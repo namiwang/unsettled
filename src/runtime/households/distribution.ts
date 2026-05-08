@@ -1,4 +1,5 @@
 import type { BuildingInventorySnapshot, BuildingSnapshot } from "../buildings";
+import type { NutritionGroup } from "../happiness/diet";
 import type { ResourceCatalog } from "../resources";
 
 export type DistributionCategory = "food" | "fuel";
@@ -22,10 +23,11 @@ export function selectHouseholdPullSource(
   catalog: ResourceCatalog,
   origin: { readonly x: number; readonly y: number },
   category: DistributionCategory,
+  preferredGroups: readonly NutritionGroup[] = [],
 ): DistributionSource | null {
   return (
-    selectMarketSource(buildings, catalog, origin, category) ??
-    selectFallbackBuildingSource(buildings, catalog, origin, category)
+    selectMarketSource(buildings, catalog, origin, category, preferredGroups) ??
+    selectFallbackBuildingSource(buildings, catalog, origin, category, preferredGroups)
   );
 }
 
@@ -34,8 +36,9 @@ export function selectMarketSource(
   catalog: ResourceCatalog,
   origin: { readonly x: number; readonly y: number },
   category: DistributionCategory,
+  preferredGroups: readonly NutritionGroup[] = [],
 ): DistributionSource | null {
-  return selectBuildingSource(buildings, catalog, origin, category, "market");
+  return selectBuildingSource(buildings, catalog, origin, category, "market", preferredGroups);
 }
 
 export function selectFallbackBuildingSource(
@@ -43,8 +46,9 @@ export function selectFallbackBuildingSource(
   catalog: ResourceCatalog,
   origin: { readonly x: number; readonly y: number },
   category: DistributionCategory,
+  preferredGroups: readonly NutritionGroup[] = [],
 ): DistributionSource | null {
-  return selectBuildingSource(buildings, catalog, origin, category, "building");
+  return selectBuildingSource(buildings, catalog, origin, category, "building", preferredGroups);
 }
 
 export function stockBreakdownForInventory(
@@ -72,8 +76,11 @@ function selectBuildingSource(
   origin: { readonly x: number; readonly y: number },
   category: DistributionCategory,
   source: "market" | "building",
+  preferredGroups: readonly NutritionGroup[],
 ): DistributionSource | null {
+  const preferred = new Set(preferredGroups);
   let best: DistributionSource | null = null;
+  let bestPreferred = false;
   for (const building of buildings) {
     if (building.state !== "built") continue;
     const isMarket = isMarketBuilding(building);
@@ -81,9 +88,15 @@ function selectBuildingSource(
     if (source === "building" && isMarket) continue;
     const distance = Math.abs(building.deliveryTileX - origin.x) + Math.abs(building.deliveryTileY - origin.y);
     if (source === "market" && building.radius > 0 && distance > building.radius) continue;
-    const resourceId = firstMatchingResource(building.internalInventory, catalog, category);
+    const resourceId = firstMatchingResource(building.internalInventory, catalog, category, preferred);
     if (!resourceId) continue;
-    if (!best || distance < best.distance || (distance === best.distance && building.id < best.buildingId)) {
+    const isPreferred = preferred.has(catalog.nutritionGroup(resourceId) as NutritionGroup);
+    if (
+      !best ||
+      (isPreferred && !bestPreferred) ||
+      (isPreferred === bestPreferred &&
+        (distance < best.distance || (distance === best.distance && building.id < best.buildingId)))
+    ) {
       best = {
         buildingId: building.id,
         resourceId,
@@ -92,6 +105,7 @@ function selectBuildingSource(
         distance,
         source,
       };
+      bestPreferred = isPreferred;
     }
   }
   return best;
@@ -101,13 +115,20 @@ function firstMatchingResource(
   inventory: readonly BuildingInventorySnapshot[],
   catalog: ResourceCatalog,
   category: DistributionCategory,
+  preferredGroups: ReadonlySet<NutritionGroup>,
 ): string | null {
+  let fallback: string | null = null;
   for (const line of [...inventory].sort((left, right) => left.resourceId.localeCompare(right.resourceId))) {
     if (line.count <= 0) continue;
-    if (category === "food" && catalog.isEdible(line.resourceId)) return line.resourceId;
+    if (category === "food" && catalog.isEdible(line.resourceId)) {
+      const group = catalog.nutritionGroup(line.resourceId);
+      if (group && preferredGroups.has(group)) return line.resourceId;
+      fallback ??= line.resourceId;
+      continue;
+    }
     if (category === "fuel" && catalog.isFuel(line.resourceId)) return line.resourceId;
   }
-  return null;
+  return fallback;
 }
 
 function categoryForResource(resourceId: string, catalog: ResourceCatalog): string {

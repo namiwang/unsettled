@@ -57,7 +57,7 @@ describe("save migrations", () => {
         now: () => 100,
       });
 
-      expect(decoded.migrationSteps).toHaveLength(8);
+      expect(decoded.migrationSteps).toHaveLength(9);
       expect(decoded.snapshot.runtime.calendar).not.toBeNull();
       expect(decoded.snapshot.runtime.citizenNeeds[0]?.health).toBe(8);
       expect((await adapter.listMigrationLogs("old-save")).map((log) => log.message)).toEqual([
@@ -69,6 +69,7 @@ describe("save migrations", () => {
         "v6 -> v7 citizen tool durability",
         "v7 -> v8 trade and resource limits",
         "v8 -> v9 health and sickness",
+        "v9 -> v10 happiness services",
       ]);
     } finally {
       sim.dispose();

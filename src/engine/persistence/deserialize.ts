@@ -127,6 +127,7 @@ export function saveBodyToSnapshot(
       left.warningKind.localeCompare(right.warningKind),
     ),
     populationStats: body.populationStats ?? null,
+    graphStats: body.graphStats ?? null,
   };
   return {
     tick: header.tick,
@@ -175,6 +176,7 @@ function normalizeBody(body: SerializedSaveBody): SerializedSaveBody {
     notifications: body.notifications ?? [],
     notificationSnoozes: body.notificationSnoozes ?? [],
     populationStats: body.populationStats ?? null,
+    graphStats: body.graphStats ?? null,
   };
 }
 

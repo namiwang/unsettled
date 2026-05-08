@@ -32,8 +32,9 @@
 import type { CalendarSnapshot } from "../../runtime/calendar";
 import type { DeathCause } from "../../runtime/citizens";
 import type { ResourceLimitStateSnapshot } from "../../runtime/economy";
+import type { DietEntrySnapshot, HappinessDriverSnapshot } from "../../runtime/happiness";
 import type { HealthDriverSnapshot } from "../../runtime/health";
-import type { PopulationStatsSnapshot } from "../../runtime/stats";
+import type { GraphStatsSnapshot, PopulationStatsSnapshot } from "../../runtime/stats";
 import type { TradeStateSnapshot } from "../../runtime/trade";
 import type { EnvironmentSnapshot } from "../../runtime/world";
 
@@ -104,6 +105,8 @@ export interface SnapshotRuntimeState {
       readonly startedAt: number;
       readonly remaining: number;
     }[];
+    readonly diet?: readonly DietEntrySnapshot[];
+    readonly aleHappinessUntil?: number | null;
   }[];
   readonly citizenHomes: readonly {
     readonly citizenId: number;
@@ -126,6 +129,9 @@ export interface SnapshotRuntimeState {
     readonly sickDurationTicks?: number;
     readonly treatedAt?: number | null;
     readonly treatmentsReceived?: number;
+    readonly happiness?: number;
+    readonly happinessDrivers?: readonly HappinessDriverSnapshot[];
+    readonly spiritualSatisfaction?: number;
   }[];
   readonly citizenIdentities: readonly {
     readonly citizenId: number;
@@ -146,6 +152,10 @@ export interface SnapshotRuntimeState {
     readonly lastBirth?: number | null;
     readonly followCitizenId?: number | null;
     readonly toolDurability?: number;
+    readonly clothingDurability?: number;
+    readonly schoolAttendanceDays?: number;
+    readonly schoolEligibleDays?: number;
+    readonly educated?: boolean;
   }[];
   readonly citizenCarry: readonly {
     readonly citizenId: number;
@@ -178,6 +188,7 @@ export interface SnapshotRuntimeState {
     readonly untilDay: number;
   }[];
   readonly populationStats: PopulationStatsSnapshot | null;
+  readonly graphStats?: GraphStatsSnapshot | null;
 }
 
 export const EMPTY_RUNTIME_STATE: SnapshotRuntimeState = {
@@ -209,6 +220,7 @@ export const EMPTY_RUNTIME_STATE: SnapshotRuntimeState = {
   notifications: [],
   notificationSnoozes: [],
   populationStats: null,
+  graphStats: null,
 };
 
 export interface SnapshotState {

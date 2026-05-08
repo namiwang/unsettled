@@ -12,6 +12,10 @@ export const BUILDING_SAWMILL = "building.sawmill";
 export const BUILDING_BLACKSMITH = "building.blacksmith";
 export const BUILDING_TOOLMAKER = "building.toolmaker";
 export const BUILDING_MARKET = "building.market";
+export const BUILDING_TAILOR = "building.tailor";
+export const BUILDING_SCHOOL = "building.school";
+export const BUILDING_CHAPEL = "building.chapel";
+export const BUILDING_BREWER = "building.brewer";
 export const BUILDING_HERBALIST_HUT = "building.herbalist_hut";
 export const BUILDING_HEALER_HOUSE = "building.healer_house";
 

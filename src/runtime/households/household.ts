@@ -1,4 +1,13 @@
 import type { BuildingSnapshot } from "../buildings";
+import {
+  type DietEntrySnapshot,
+  dietGroupsSince,
+  foodVarietyBonus,
+  missingDietGroups,
+  normalizeDietHistory,
+  type NutritionGroup,
+  recordDietEntry,
+} from "../happiness/diet";
 
 export const HOUSEHOLD_INVENTORY_SLOTS = 8;
 
@@ -24,6 +33,8 @@ export interface HouseholdSnapshot {
   readonly inventory: readonly HouseholdInventoryStack[];
   readonly happiness: number;
   readonly grief: readonly HouseholdGriefSnapshot[];
+  readonly diet: readonly DietEntrySnapshot[];
+  readonly aleHappinessUntil: number | null;
 }
 
 interface MutableHousehold {
@@ -33,6 +44,8 @@ interface MutableHousehold {
   inventory: HouseholdInventoryStack[];
   happiness: number;
   grief: HouseholdGriefSnapshot[];
+  diet: DietEntrySnapshot[];
+  aleHappinessUntil: number | null;
 }
 
 export const HOUSEHOLD_BASE_HAPPINESS = 10;
@@ -59,6 +72,8 @@ export class HouseholdRegistry {
       inventory: [],
       happiness: HOUSEHOLD_BASE_HAPPINESS,
       grief: [],
+      diet: [],
+      aleHappinessUntil: null,
     };
     this.householdsById.set(household.id, household);
     this.householdIdByBuildingId.set(buildingId, household.id);
@@ -114,6 +129,33 @@ export class HouseholdRegistry {
     recomputeHappiness(household);
   }
 
+  recordFoodConsumption(householdId: number, tick: number, group: NutritionGroup | null): void {
+    if (group === null) return;
+    const household = this.householdsById.get(householdId);
+    if (!household) return;
+    household.diet = recordDietEntry(household.diet, tick, group);
+  }
+
+  dietGroups(householdId: number, tick: number): readonly NutritionGroup[] {
+    const household = this.householdsById.get(householdId);
+    return household ? dietGroupsSince(household.diet, tick) : [];
+  }
+
+  foodVarietyBonus(householdId: number, tick: number): number {
+    return foodVarietyBonus(this.dietGroups(householdId, tick).length);
+  }
+
+  missingDietGroups(householdId: number, tick: number): readonly NutritionGroup[] {
+    const household = this.householdsById.get(householdId);
+    return household ? missingDietGroups(household.diet, tick) : [];
+  }
+
+  activateAleBonus(householdId: number, untilTick: number): void {
+    const household = this.householdsById.get(householdId);
+    if (!household) return;
+    household.aleHappinessUntil = Math.max(0, Math.trunc(untilTick));
+  }
+
   recoverGrief(tick: number | null = null): void {
     for (const household of this.householdsById.values()) {
       if (household.grief.length === 0) {
@@ -148,6 +190,11 @@ export class HouseholdRegistry {
         inventory: normalizeInventory(snapshot.inventory),
         happiness: clampHappiness(snapshot.happiness),
         grief: normalizeGrief(snapshot.grief ?? []),
+        diet: normalizeDietHistory(snapshot.diet ?? []),
+        aleHappinessUntil:
+          snapshot.aleHappinessUntil === null || snapshot.aleHappinessUntil === undefined
+            ? null
+            : Math.max(0, Math.trunc(snapshot.aleHappinessUntil)),
       };
       recomputeHappiness(household);
       this.householdsById.set(household.id, household);
@@ -180,6 +227,8 @@ function snapshotHousehold(household: MutableHousehold): HouseholdSnapshot {
     inventory: normalizeInventory(household.inventory),
     happiness: clampHappiness(household.happiness),
     grief: normalizeGrief(household.grief),
+    diet: normalizeDietHistory(household.diet),
+    aleHappinessUntil: household.aleHappinessUntil,
   };
 }
 

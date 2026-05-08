@@ -69,6 +69,7 @@ export function createMainThreadSimRuntime(options: SimRuntimeOptions = {}): Sim
     getHouseholds: () => sim.getHouseholds(),
     getHousehold: (householdId) => sim.getHousehold(householdId),
     getPopulationStats: () => sim.getPopulationStats(),
+    getGraphStats: () => sim.getGraphStats(),
     validateBuildingPlacement: (input) => sim.validateBuildingPlacement(input),
     getJobs: () => sim.getJobs(),
     commandEnqueueChop: (nodeId) => sim.commandEnqueueChop(nodeId),

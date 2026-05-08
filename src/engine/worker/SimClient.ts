@@ -10,7 +10,7 @@ import type { HouseholdSnapshot } from "../../runtime/households";
 import type { LooseItemSnapshot } from "../../runtime/items";
 import type { JobSnapshot } from "../../runtime/jobs";
 import type { PathfindingDiagnostics } from "../../runtime/pathfinding";
-import type { PopulationStatsSnapshot } from "../../runtime/stats";
+import type { GraphStatsSnapshot, PopulationStatsSnapshot } from "../../runtime/stats";
 import type {
   CropUnlockSnapshot,
   TradeCommandInput,
@@ -109,6 +109,7 @@ export class SimClient {
   private buildings: readonly BuildingSnapshot[] = [];
   private households: readonly HouseholdSnapshot[] = [];
   private populationStats: PopulationStatsSnapshot = emptyPopulationStats();
+  private graphStats: GraphStatsSnapshot = emptyGraphStats();
   private resourceNodes: readonly ResourceNodeSnapshot[] = [];
   private looseItems: readonly LooseItemSnapshot[] = [];
   private stockpiles: readonly StockpileZoneSnapshot[] = [];
@@ -275,6 +276,7 @@ export class SimClient {
       getHousehold: (householdId) =>
         this.households.find((household) => household.id === householdId) ?? null,
       getPopulationStats: () => this.populationStats,
+      getGraphStats: () => this.graphStats,
       validateBuildingPlacement: (input) =>
         validateBuildingPlacement(input, {
           catalog: this.buildingCatalog,
@@ -486,8 +488,13 @@ export class SimClient {
     this.looseItems = message.looseItems;
     this.stockpiles = message.stockpiles;
     this.buildings = message.buildings;
-    this.households = message.households;
+    this.households = message.households.map((household) => ({
+      ...household,
+      diet: household.diet ?? [],
+      aleHappinessUntil: household.aleHappinessUntil ?? null,
+    }));
     this.populationStats = message.populationStats;
+    this.graphStats = message.graphStats;
     this.jobs = message.jobs;
     this.trade = message.trade;
     this.cropOptions = message.cropOptions;
@@ -563,6 +570,10 @@ function emptyPopulationStats(): PopulationStatsSnapshot {
     deathsByCause: { oldAge: 0, cold: 0, starvation: 0, sickness: 0, accident: 0 },
     lastSampleMonth: -1,
   };
+}
+
+function emptyGraphStats(): GraphStatsSnapshot {
+  return { samples: [], lastSampleMonth: -1, lastGoodsByResource: null, lastDeathsByCause: null };
 }
 
 function emptyTradeState(): TradeStateSnapshot {

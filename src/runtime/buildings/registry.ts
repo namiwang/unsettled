@@ -1,4 +1,5 @@
 import type { BuildingDef, RawMaterialFlag } from "../../engine/content/schema";
+import type { NutritionGroup } from "../happiness/diet";
 import {
   selectHouseholdPullSource,
   selectMarketSource,
@@ -635,8 +636,9 @@ export class BuildingRegistry {
   findEdibleInternalSource(
     catalog: ResourceCatalog,
     origin: { readonly x: number; readonly y: number },
+    preferredGroups: readonly NutritionGroup[] = [],
   ): { buildingId: number; resourceId: string; tileX: number; tileY: number; distance: number } | null {
-    const source = selectHouseholdPullSource(this.all(), catalog, origin, "food");
+    const source = selectHouseholdPullSource(this.all(), catalog, origin, "food", preferredGroups);
     return source
       ? {
           buildingId: source.buildingId,

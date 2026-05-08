@@ -29,6 +29,7 @@ import {
   Movement,
   movementStateFromByte,
   MovementSystem,
+  Needs,
   NeedsSystem,
   NotificationCenter,
   Position,
@@ -36,6 +37,24 @@ import {
   spawnInitialCitizens,
 } from "../../runtime/citizens";
 import { createResourceLimits, type ResourceLimitStatusSnapshot } from "../../runtime/economy";
+import {
+  CHAPEL_SERVICE,
+  clampClothingDurability,
+  clampHappiness,
+  clampSpiritualSatisfaction,
+  createStaffedServiceBuildings,
+  decayClothing,
+  decaySpiritualSatisfaction,
+  normalizeHappinessDrivers,
+  NUTRITION_GROUPS,
+  recomputeCitizenHappiness,
+  recordSchoolDay,
+  recordWeeklyWorshipVisit,
+  SCHOOL_SERVICE,
+  serviceCandidateIds,
+  type ServiceCitizenSnapshot,
+  tryFetchFreshClothing,
+} from "../../runtime/happiness";
 import { HealthSystem, normalizeHealthDrivers } from "../../runtime/health";
 import {
   createHouseholdRegistry,
@@ -65,8 +84,20 @@ import {
 } from "../../runtime/pathfinding";
 import { ProfessionAssignment, type ProfessionQuota } from "../../runtime/professions";
 import type { SimCommand, TileCoord } from "../../runtime/protocol";
-import { createResourceCatalog, RESOURCE_FIREWOOD, RESOURCE_HERBS } from "../../runtime/resources";
-import { createPopulationStatsRegistry, type PopulationStatsSnapshot } from "../../runtime/stats";
+import {
+  createResourceCatalog,
+  RESOURCE_ALE,
+  RESOURCE_FIREWOOD,
+  RESOURCE_HERBS,
+} from "../../runtime/resources";
+import {
+  createGraphStatsRegistry,
+  createPopulationStatsRegistry,
+  type FoodByCategory,
+  type GraphStatsSnapshot,
+  type PopulationStatsSnapshot,
+  type ResourceAmountMap,
+} from "../../runtime/stats";
 import {
   BUILDING_CROP_FIELD,
   BUILDING_FORAGER,
@@ -151,6 +182,7 @@ export interface Sim {
   getHouseholds(): HouseholdSnapshot[];
   getHousehold(householdId: number): HouseholdSnapshot | null;
   getPopulationStats(): PopulationStatsSnapshot;
+  getGraphStats(): GraphStatsSnapshot;
   validateBuildingPlacement(input: BuildingPlacementInput): BuildingPlacementValidation;
   getJobs(): JobSnapshot[];
   getReservations(): ReservationSnapshot[];
@@ -238,6 +270,7 @@ export function createSim(options: SimOptions = {}): Sim {
   const trade = createTradeManager(createTradeCatalog(contentBundle));
   const households = createHouseholdRegistry();
   const populationStats = createPopulationStatsRegistry();
+  const graphStats = createGraphStatsRegistry();
   const resourceNodes = createResourceNodeRegistry(world);
   const looseItems = createLooseItemRegistry();
   const stockpiles = createStockpileRegistry(world.terrain.width, world.terrain.height);
@@ -289,6 +322,7 @@ export function createSim(options: SimOptions = {}): Sim {
       pathfinding,
       notifications,
       populationStats,
+      graphStats,
       professions,
       resourceLimits,
       trade,
@@ -376,6 +410,7 @@ export function createSim(options: SimOptions = {}): Sim {
     getTick: () => tick,
     enableAutonomousStarterJobs: autonomousJobs,
     buildings,
+    households,
     professionDefs: options.contentBundle?.professions ?? [],
     canProduceResource,
   });
@@ -393,6 +428,7 @@ export function createSim(options: SimOptions = {}): Sim {
     getTick: () => tick,
     buildings,
     citizens,
+    households,
     notifications,
     canProduceResource,
   });
@@ -422,6 +458,22 @@ export function createSim(options: SimOptions = {}): Sim {
         return entity ? citizenSnapshotFromEntity(entity) : null;
       })
       .filter((citizen): citizen is CitizenRenderSnapshot => citizen !== null);
+
+  const readServiceCitizens = (): ServiceCitizenSnapshot[] =>
+    citizenEntities(citizens)
+      .map((entity) => {
+        const identity = entity.getComponent(Identity);
+        const position = entity.getComponent(Position);
+        if (!identity || !position) return null;
+        return {
+          citizenId: identity.citizenId,
+          lifeStage: identity.lifeStage,
+          professionId: identity.professionId,
+          tileX: position.tileX,
+          tileY: position.tileY,
+        };
+      })
+      .filter((citizen): citizen is ServiceCitizenSnapshot => citizen !== null);
 
   const runSurvivalDailyTick = (nextTick: number): void => {
     const nextCalendar = calendarFromTick(nextTick);
@@ -453,12 +505,180 @@ export function createSim(options: SimOptions = {}): Sim {
       updateCropFields(nextCalendar.month);
       regrowForage(nextTick);
       regrowHerbs(nextTick);
+      runDailyServices(nextTick);
+      runWeeklyAleConsumption(nextTick, absoluteDayFromTick(nextTick));
       emitDailyWarnings(nextTick, absoluteDayFromTick(nextTick), temperatureC);
     }
     if (nextTick !== 0 && nextTick % TICKS_PER_MONTH === 0) {
       households.recoverGrief(nextTick);
+      runMonthlyServices(nextTick, nextCalendar.season);
+      sampleGraphStats(nextTick);
       populationStats.sample(nextTick, readCitizens());
     }
+  };
+
+  const runDailyServices = (nextTick: number): void => {
+    const buildingList = buildings.all();
+    const serviceCitizens = readServiceCitizens();
+    const schoolServices = createStaffedServiceBuildings(
+      buildingList,
+      serviceCitizens,
+      SCHOOL_SERVICE,
+    );
+    const chapelServices = createStaffedServiceBuildings(
+      buildingList,
+      serviceCitizens,
+      CHAPEL_SERVICE,
+    );
+    const schoolAttendees = serviceCandidateIds(
+      schoolServices,
+      serviceCitizens,
+      (citizen) => citizen.lifeStage === "child",
+    );
+    const absoluteDay = absoluteDayFromTick(nextTick);
+    const chapelVisitors = serviceCandidateIds(
+      chapelServices,
+      serviceCitizens,
+      (citizen) => citizen.lifeStage !== "dead" && absoluteDay % 7 === citizen.citizenId % 7,
+    );
+    for (const entity of citizenEntities(citizens)) {
+      const identity = entity.getComponent(Identity);
+      const needs = entity.getComponent(Needs);
+      if (!identity || !needs || identity.lifeStage === "dead") continue;
+      recordSchoolDay(identity, schoolAttendees.has(identity.citizenId));
+      recordWeeklyWorshipVisit(identity, needs, absoluteDay, chapelVisitors.has(identity.citizenId));
+    }
+  };
+
+  const runMonthlyServices = (nextTick: number, season: string): void => {
+    const buildingList = buildings.all();
+    const serviceCitizens = readServiceCitizens();
+    const schoolServices = createStaffedServiceBuildings(
+      buildingList,
+      serviceCitizens,
+      SCHOOL_SERVICE,
+    );
+    const chapelServices = createStaffedServiceBuildings(
+      buildingList,
+      serviceCitizens,
+      CHAPEL_SERVICE,
+    );
+    const educationAccess = serviceCandidateIds(
+      schoolServices,
+      serviceCitizens,
+      (citizen) => citizen.lifeStage === "child",
+    );
+    const worshipAccess = serviceCandidateIds(
+      chapelServices,
+      serviceCitizens,
+      (citizen) => citizen.lifeStage !== "dead",
+    );
+    for (const entity of citizenEntities(citizens)) {
+      const identity = entity.getComponent(Identity);
+      const needs = entity.getComponent(Needs);
+      const home = entity.getComponent(Home) ?? null;
+      const position = entity.getComponent(Position);
+      if (!identity || !needs || identity.lifeStage === "dead") continue;
+      decaySpiritualSatisfaction(needs);
+      if (position) {
+        decayClothing(identity, season);
+        tryFetchFreshClothing(identity, position, { stockpiles, buildings, resourceCatalog });
+      }
+      recomputeCitizenHappiness({
+        identity,
+        needs,
+        home,
+        household: identity.householdId === null ? null : households.get(identity.householdId),
+        buildings: buildingList,
+        serviceAccess: {
+          education: educationAccess.has(identity.citizenId),
+          worship: worshipAccess.has(identity.citizenId),
+        },
+        tick: nextTick,
+        season,
+      });
+    }
+  };
+
+  const runWeeklyAleConsumption = (nextTick: number, absoluteDay: number): void => {
+    for (const household of households.all()) {
+      if (household.memberIds.length === 0) continue;
+      if (absoluteDay % 7 !== household.id % 7) continue;
+      const home = buildings.get(household.address.buildingId);
+      const origin = home
+        ? { x: home.deliveryTileX, y: home.deliveryTileY }
+        : firstCitizenOrigin(readCitizens()) ?? { x: 0, y: 0 };
+      if (takeOneResourceNear(RESOURCE_ALE, origin)) {
+        households.activateAleBonus(household.id, nextTick + TICKS_PER_DAY * 7);
+      }
+    }
+  };
+
+  const sampleGraphStats = (nextTick: number): void => {
+    const goodsByResource: Record<string, number> = {};
+    const foodByCategory = Object.fromEntries(
+      NUTRITION_GROUPS.map((group) => [group, 0]),
+    ) as Record<keyof FoodByCategory, number>;
+    for (const resource of resourceCatalog.all()) {
+      const count = countResourceTotal(resource.id);
+      if (count > 0) goodsByResource[resource.id] = count;
+      const nutritionGroup = resourceCatalog.nutritionGroup(resource.id);
+      if (nutritionGroup !== null) foodByCategory[nutritionGroup] += count;
+    }
+    const populationSnapshot = populationStats.snapshot();
+    graphStats.sample(nextTick, {
+      citizens: readCitizens(),
+      foodByCategory,
+      fuel: countResourceTotal(RESOURCE_FIREWOOD),
+      goodsByResource: goodsByResource as ResourceAmountMap,
+      deathsByCause: populationSnapshot.deathsByCause,
+    });
+  };
+
+  const takeOneResourceNear = (
+    resourceId: string,
+    origin: { readonly x: number; readonly y: number },
+  ): boolean => {
+    let best:
+      | { readonly kind: "building"; readonly buildingId: number; readonly distance: number }
+      | {
+          readonly kind: "stockpile";
+          readonly zoneId: number;
+          readonly slotIndex: number;
+          readonly distance: number;
+        }
+      | null = null;
+    for (const building of buildings.all()) {
+      if (buildings.internalCount(building.id, resourceId) <= 0) continue;
+      const candidate = {
+        kind: "building" as const,
+        buildingId: building.id,
+        distance: manhattan(building.deliveryTileX, building.deliveryTileY, origin.x, origin.y),
+      };
+      if (!best || resourceSourceOrder(candidate, best) < 0) best = candidate;
+    }
+    for (const zone of stockpiles.all()) {
+      for (let slotIndex = 0; slotIndex < zone.slots.length; slotIndex += 1) {
+        const slot = zone.slots[slotIndex];
+        if (!slot || slot.resourceId !== resourceId || slot.count <= 0) continue;
+        const tileX = zone.x + (slotIndex % zone.w);
+        const tileY = zone.y + Math.trunc(slotIndex / zone.w);
+        const candidate = {
+          kind: "stockpile" as const,
+          zoneId: zone.id,
+          slotIndex,
+          distance: manhattan(tileX, tileY, origin.x, origin.y),
+        };
+        if (!best || resourceSourceOrder(candidate, best) < 0) best = candidate;
+      }
+    }
+    if (!best) return false;
+    if (best.kind === "building") {
+      const taken = buildings.takeInternal(best.buildingId, resourceId, 1);
+      return taken?.resourceId === resourceId && taken.count === 1;
+    }
+    const taken = stockpiles.take(best.zoneId, best.slotIndex, 1);
+    return taken?.resourceId === resourceId && taken.count === 1;
   };
 
   const updateCropFields = (month: number): void => {
@@ -890,6 +1110,9 @@ export function createSim(options: SimOptions = {}): Sim {
     getPopulationStats(): PopulationStatsSnapshot {
       return populationStats.snapshot();
     },
+    getGraphStats(): GraphStatsSnapshot {
+      return graphStats.snapshot();
+    },
     validateBuildingPlacement(input: BuildingPlacementInput): BuildingPlacementValidation {
       return validateBuildingPlacement(input, {
         catalog: buildingCatalog,
@@ -1043,6 +1266,7 @@ export function createSim(options: SimOptions = {}): Sim {
           coldWarningEmitted,
           notifications,
           populationStats,
+          graphStats,
           professions,
           trade,
           resourceLimits,
@@ -1127,6 +1351,7 @@ function restoreSimState(options: {
   readonly pathfinding: PathfindingService;
   readonly notifications: NotificationCenter;
   readonly populationStats: ReturnType<typeof createPopulationStatsRegistry>;
+  readonly graphStats: ReturnType<typeof createGraphStatsRegistry>;
   readonly professions: ProfessionAssignment;
   readonly resourceLimits: ReturnType<typeof createResourceLimits>;
   readonly trade: ReturnType<typeof createTradeManager>;
@@ -1146,6 +1371,7 @@ function restoreSimState(options: {
     runtime.notificationSnoozes as never,
   );
   options.populationStats.restore(runtime.populationStats);
+  options.graphStats.restore(runtime.graphStats);
   if (runtime.professions) {
     options.professions.restore(runtime.professions);
   }
@@ -1187,6 +1413,15 @@ function restoreSimState(options: {
     spawned.identity.toolDurability = clampToolDurability(
       identity?.toolDurability ?? spawned.identity.toolDurability,
     );
+    spawned.identity.clothingDurability = clampClothingDurability(
+      identity?.clothingDurability ?? spawned.identity.clothingDurability,
+    );
+    spawned.identity.schoolAttendanceDays = Math.max(
+      0,
+      Math.trunc(identity?.schoolAttendanceDays ?? 0),
+    );
+    spawned.identity.schoolEligibleDays = Math.max(0, Math.trunc(identity?.schoolEligibleDays ?? 0));
+    spawned.identity.educated = identity?.educated ?? false;
     spawned.position.tileX = citizen.tileX;
     spawned.position.tileY = citizen.tileY;
     spawned.movement.prevTileX = citizen.prevTileX;
@@ -1219,6 +1454,11 @@ function restoreSimState(options: {
       spawned.needs.sickDurationTicks = Math.max(0, Math.trunc(needs.sickDurationTicks ?? 0));
       spawned.needs.treatedAt = needs.treatedAt ?? null;
       spawned.needs.treatmentsReceived = Math.max(0, Math.trunc(needs.treatmentsReceived ?? 0));
+      spawned.needs.happiness = clampHappiness(needs.happiness ?? spawned.needs.happiness);
+      spawned.needs.happinessDrivers = [...normalizeHappinessDrivers(needs.happinessDrivers)];
+      spawned.needs.spiritualSatisfaction = clampSpiritualSatisfaction(
+        needs.spiritualSatisfaction ?? spawned.needs.spiritualSatisfaction,
+      );
     }
 
     const carry = carryByCitizen.get(citizen.id);
@@ -1496,6 +1736,7 @@ function runtimeSnapshot(
   coldWarningEmitted: boolean,
   notifications: NotificationCenter,
   populationStats: ReturnType<typeof createPopulationStatsRegistry>,
+  graphStats: ReturnType<typeof createGraphStatsRegistry>,
   professions: ProfessionAssignment,
   trade: ReturnType<typeof createTradeManager>,
   resourceLimits: ReturnType<typeof createResourceLimits>,
@@ -1537,6 +1778,9 @@ function runtimeSnapshot(
         sickDurationTicks: citizen.sickDurationTicks,
         treatedAt: citizen.treatedAt,
         treatmentsReceived: citizen.treatmentsReceived,
+        happiness: citizen.happiness,
+        happinessDrivers: citizen.happinessDrivers.map((driver) => ({ ...driver })),
+        spiritualSatisfaction: citizen.spiritualSatisfaction,
       }))
       .sort((left, right) => left.citizenId - right.citizenId),
     citizenIdentities: citizenIds
@@ -1562,6 +1806,10 @@ function runtimeSnapshot(
               lastBirth: identity.lastBirth,
               followCitizenId: identity.followCitizenId,
               toolDurability: identity.toolDurability,
+              clothingDurability: identity.clothingDurability,
+              schoolAttendanceDays: identity.schoolAttendanceDays,
+              schoolEligibleDays: identity.schoolEligibleDays,
+              educated: identity.educated,
             }
           : {
               citizenId,
@@ -1582,6 +1830,10 @@ function runtimeSnapshot(
               lastBirth: null,
               followCitizenId: null,
               toolDurability: 0,
+              clothingDurability: 0,
+              schoolAttendanceDays: 0,
+              schoolEligibleDays: 0,
+              educated: false,
             };
       })
       .sort((left, right) => left.citizenId - right.citizenId),
@@ -1617,6 +1869,7 @@ function runtimeSnapshot(
     notifications: notifications.all().map((notification) => ({ ...notification })),
     notificationSnoozes: notifications.snoozes().map((snooze) => ({ ...snooze })),
     populationStats: populationStats.snapshot(),
+    graphStats: graphStats.snapshot(),
   };
 }
 
@@ -1648,4 +1901,33 @@ function cancelConstructionJobs(
 
 function manhattan(leftX: number, leftY: number, rightX: number, rightY: number): number {
   return Math.abs(leftX - rightX) + Math.abs(leftY - rightY);
+}
+
+function citizenEntities(citizens: ReturnType<typeof createCitizenRegistry>): Entity[] {
+  return citizens
+    .ids()
+    .map((citizenId) => citizens.getEntity(citizenId))
+    .filter((entity): entity is Entity => entity !== null)
+    .sort((left, right) => {
+      const leftIdentity = left.getComponent(Identity);
+      const rightIdentity = right.getComponent(Identity);
+      return (leftIdentity?.citizenId ?? 0) - (rightIdentity?.citizenId ?? 0);
+    });
+}
+
+function resourceSourceOrder(
+  left:
+    | { readonly kind: "building"; readonly buildingId: number; readonly distance: number }
+    | { readonly kind: "stockpile"; readonly zoneId: number; readonly slotIndex: number; readonly distance: number },
+  right:
+    | { readonly kind: "building"; readonly buildingId: number; readonly distance: number }
+    | { readonly kind: "stockpile"; readonly zoneId: number; readonly slotIndex: number; readonly distance: number },
+): number {
+  if (left.distance !== right.distance) return left.distance - right.distance;
+  if (left.kind !== right.kind) return left.kind === "building" ? -1 : 1;
+  if (left.kind === "building" && right.kind === "building") return left.buildingId - right.buildingId;
+  if (left.kind === "stockpile" && right.kind === "stockpile") {
+    return left.zoneId - right.zoneId || left.slotIndex - right.slotIndex;
+  }
+  return 0;
 }

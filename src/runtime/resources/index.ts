@@ -1,6 +1,8 @@
 export {
   createResourceCatalog,
+  RESOURCE_ALE,
   RESOURCE_BERRY,
+  RESOURCE_CLOTHING,
   RESOURCE_FIREWOOD,
   RESOURCE_FISH,
   RESOURCE_GRAIN,
@@ -8,6 +10,8 @@ export {
   RESOURCE_IRON_ORE,
   RESOURCE_LOG,
   RESOURCE_PLANK,
+  RESOURCE_TEXTILE,
   RESOURCE_TOOL,
+  RESOURCE_VEGETABLE,
   ResourceCatalog,
 } from "./catalog";

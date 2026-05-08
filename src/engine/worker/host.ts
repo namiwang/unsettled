@@ -278,6 +278,7 @@ export function createSimWorkerHost(options: SimWorkerHostOptions): SimWorkerHos
       buildings: sim.getBuildings(),
       households: sim.getHouseholds(),
       populationStats: sim.getPopulationStats(),
+      graphStats: sim.getGraphStats(),
       jobs: sim.getJobs(),
       trade: sim.getTradeState(),
       cropOptions: sim.getCropOptions(),

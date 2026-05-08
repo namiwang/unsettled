@@ -446,6 +446,224 @@
     "tags": ["workplace", "toolmaker"]
   },
   {
+    "id": "building.tailor",
+    "schemaVersion": 1,
+    "contentVersion": "0.16.2",
+    "name": "Tailor",
+    "footprint": {
+      "w": 2,
+      "h": 2,
+      "tiles": [
+        [0, 0],
+        [1, 0],
+        [0, 1],
+        [1, 1]
+      ],
+      "allowedTerrain": ["grass", "forest"]
+    },
+    "build": {
+      "workRequired": 110,
+      "buildRequirement": [
+        {
+          "resource": "resource.log",
+          "count": 6
+        },
+        {
+          "resource": "resource.plank",
+          "count": 4
+        }
+      ]
+    },
+    "work": {
+      "default": 0,
+      "min": 0,
+      "max": 1,
+      "allowCountChange": true
+    },
+    "storage": {
+      "flags": ["Textile", "Clothing"],
+      "volumeLimit": 80
+    },
+    "produce": {
+      "recipe": "recipe.clothing_from_textile",
+      "inputs": [
+        {
+          "resource": "resource.textile",
+          "count": 2
+        }
+      ],
+      "outputs": [
+        {
+          "resource": "resource.clothing",
+          "count": 4
+        }
+      ],
+      "workTicks": 80,
+      "profession": "profession.tailor"
+    },
+    "capacity": 0,
+    "depth": 2,
+    "decorationOffsets": [],
+    "tags": ["workplace", "tailor"]
+  },
+  {
+    "id": "building.school",
+    "schemaVersion": 1,
+    "contentVersion": "0.16.3",
+    "name": "School",
+    "footprint": {
+      "w": 3,
+      "h": 3,
+      "tiles": [
+        [0, 0],
+        [1, 0],
+        [2, 0],
+        [0, 1],
+        [1, 1],
+        [2, 1],
+        [0, 2],
+        [1, 2],
+        [2, 2]
+      ],
+      "allowedTerrain": ["grass", "forest"]
+    },
+    "build": {
+      "workRequired": 150,
+      "buildRequirement": [
+        {
+          "resource": "resource.log",
+          "count": 10
+        },
+        {
+          "resource": "resource.plank",
+          "count": 6
+        }
+      ]
+    },
+    "work": {
+      "default": 0,
+      "min": 0,
+      "max": 1,
+      "allowCountChange": true
+    },
+    "serviceRadius": 16,
+    "capacity": 0,
+    "depth": 2,
+    "decorationOffsets": [],
+    "tags": ["workplace", "service", "school", "education"]
+  },
+  {
+    "id": "building.chapel",
+    "schemaVersion": 1,
+    "contentVersion": "0.16.4",
+    "name": "Chapel",
+    "footprint": {
+      "w": 3,
+      "h": 3,
+      "tiles": [
+        [0, 0],
+        [1, 0],
+        [2, 0],
+        [0, 1],
+        [1, 1],
+        [2, 1],
+        [0, 2],
+        [1, 2],
+        [2, 2]
+      ],
+      "allowedTerrain": ["grass", "forest"]
+    },
+    "build": {
+      "workRequired": 160,
+      "buildRequirement": [
+        {
+          "resource": "resource.log",
+          "count": 12
+        },
+        {
+          "resource": "resource.plank",
+          "count": 6
+        }
+      ]
+    },
+    "work": {
+      "default": 0,
+      "min": 0,
+      "max": 1,
+      "allowCountChange": true
+    },
+    "serviceRadius": 16,
+    "capacity": 0,
+    "depth": 2,
+    "decorationOffsets": [],
+    "tags": ["workplace", "service", "chapel", "worship"]
+  },
+  {
+    "id": "building.brewer",
+    "schemaVersion": 1,
+    "contentVersion": "0.16.6",
+    "name": "Brewer",
+    "footprint": {
+      "w": 2,
+      "h": 2,
+      "tiles": [
+        [0, 0],
+        [1, 0],
+        [0, 1],
+        [1, 1]
+      ],
+      "allowedTerrain": ["grass", "forest"]
+    },
+    "build": {
+      "workRequired": 120,
+      "buildRequirement": [
+        {
+          "resource": "resource.log",
+          "count": 8
+        },
+        {
+          "resource": "resource.plank",
+          "count": 4
+        }
+      ]
+    },
+    "work": {
+      "default": 0,
+      "min": 0,
+      "max": 1,
+      "allowCountChange": true
+    },
+    "storage": {
+      "flags": ["Edible", "Fruit", "Grain", "Alcohol"],
+      "volumeLimit": 100
+    },
+    "produce": {
+      "recipe": "recipe.ale_from_fruit_grain",
+      "inputs": [
+        {
+          "resource": "resource.berry",
+          "count": 2
+        },
+        {
+          "resource": "resource.grain",
+          "count": 1
+        }
+      ],
+      "outputs": [
+        {
+          "resource": "resource.ale",
+          "count": 4
+        }
+      ],
+      "workTicks": 90,
+      "profession": "profession.brewer"
+    },
+    "capacity": 0,
+    "depth": 2,
+    "decorationOffsets": [],
+    "tags": ["workplace", "brewer"]
+  },
+  {
     "id": "building.market",
     "schemaVersion": 1,
     "contentVersion": "0.13.3",
@@ -493,7 +711,19 @@
       "allowCountChange": true
     },
     "storage": {
-      "flags": ["Edible", "Fuel", "WoodFuel", "Tool"],
+      "flags": [
+        "Edible",
+        "Protein",
+        "Fruit",
+        "Vegetable",
+        "Grain",
+        "Fuel",
+        "WoodFuel",
+        "Tool",
+        "Clothing",
+        "Textile",
+        "Alcohol"
+      ],
       "volumeLimit": 16
     },
     "serviceRadius": 16,
@@ -670,7 +900,14 @@
         "Fuel",
         "WoodFuel",
         "Tool",
+        "Clothing",
+        "Textile",
+        "Alcohol",
         "Edible",
+        "Protein",
+        "Fruit",
+        "Vegetable",
+        "Grain",
         "Custom0",
         "Custom1",
         "Custom2"

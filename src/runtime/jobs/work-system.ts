@@ -16,6 +16,7 @@ import {
   type ToolWorkState,
 } from "../citizens/tools";
 import { applyTreatment, recomputeHealthForCitizen } from "../health";
+import type { HouseholdRegistry } from "../households";
 import type { LooseItemRegistry } from "../items";
 import { pickupLooseItem } from "../items";
 import type { PathfindingService } from "../pathfinding";
@@ -40,6 +41,7 @@ export interface WorkSystemOptions {
   readonly getTick: () => number;
   readonly buildings?: BuildingRegistry;
   readonly citizens?: CitizenRegistry;
+  readonly households?: HouseholdRegistry;
   readonly notifications?: NotificationCenter;
   readonly canProduceResource?: (resourceId: string, count: number) => boolean;
 }
@@ -60,6 +62,7 @@ export class WorkSystem extends EntitySystem {
   private readonly getTick: () => number;
   private readonly buildings: BuildingRegistry | null;
   private readonly citizens: CitizenRegistry | null;
+  private readonly households: HouseholdRegistry | null;
   private readonly notifications: NotificationCenter | null;
   private readonly canProduceResource: ((resourceId: string, count: number) => boolean) | null;
 
@@ -75,6 +78,7 @@ export class WorkSystem extends EntitySystem {
     this.getTick = options.getTick;
     this.buildings = options.buildings ?? null;
     this.citizens = options.citizens ?? null;
+    this.households = options.households ?? null;
     this.notifications = options.notifications ?? null;
     this.canProduceResource = options.canProduceResource ?? null;
   }
@@ -187,6 +191,8 @@ export class WorkSystem extends EntitySystem {
         identity?.lifeStage ?? "adult",
         toolState,
         needs?.sick ?? false,
+        needs?.happiness ?? null,
+        identity?.educated ?? false,
       );
       if (outputCount > 0) {
         this.looseItems.create(depleted.dropResource, outputCount, depleted.tileX, depleted.tileY);
@@ -437,8 +443,22 @@ export class WorkSystem extends EntitySystem {
     const lifeStage = identity?.lifeStage ?? "adult";
     const sick = needs?.sick ?? false;
     const toolState = this.resolveToolState(entity, job.id, recipeRequiresTool(job.recipe));
+    const outputModifier = workYieldModifier(
+      lifeStage,
+      toolState,
+      sick,
+      needs?.happiness ?? null,
+      identity?.educated ?? false,
+    );
     if (job.recipe === "woodcutter") {
-      const outputCount = applyWorkYield(4, lifeStage, toolState, sick);
+      const outputCount = applyWorkYield(
+        4,
+        lifeStage,
+        toolState,
+        sick,
+        needs?.happiness ?? null,
+        identity?.educated ?? false,
+      );
       if (!this.canCompleteOutput(job.buildingId, RESOURCE_FIREWOOD, outputCount)) {
         this.failJob(entity, job);
         return;
@@ -449,11 +469,14 @@ export class WorkSystem extends EntitySystem {
         outputCount,
       );
     } else if (job.recipe === "foresterPlant") completed = this.completeForesterPlant(job);
-    else if (job.recipe === "sawmill" || job.recipe === "smith" || job.recipe === "toolmaker") {
-      const outputCount = scaledOutputCount(
-        job.outputCount,
-        workYieldModifier(lifeStage, toolState, sick),
-      );
+    else if (
+      job.recipe === "sawmill" ||
+      job.recipe === "smith" ||
+      job.recipe === "toolmaker" ||
+      job.recipe === "tailor" ||
+      job.recipe === "brewer"
+    ) {
+      const outputCount = scaledOutputCount(job.outputCount, outputModifier);
       if (
         job.outputResourceId !== null &&
         !this.canCompleteOutput(job.buildingId, job.outputResourceId, outputCount)
@@ -464,11 +487,18 @@ export class WorkSystem extends EntitySystem {
       completed = this.buildings.completeProductionRecipe(
         job.buildingId,
         this.resourceCatalog,
-        workYieldModifier(lifeStage, toolState, sick),
+        outputModifier,
         recipeStatus(job.recipe),
       );
     } else if (job.outputResourceId !== null) {
-      const outputCount = applyWorkYield(job.outputCount, lifeStage, toolState, sick);
+      const outputCount = applyWorkYield(
+        job.outputCount,
+        lifeStage,
+        toolState,
+        sick,
+        needs?.happiness ?? null,
+        identity?.educated ?? false,
+      );
       if (!this.canCompleteOutput(job.buildingId, job.outputResourceId, outputCount)) {
         this.failJob(entity, job);
         return;
@@ -528,6 +558,8 @@ export class WorkSystem extends EntitySystem {
       identity?.lifeStage ?? "adult",
       toolState,
       needs?.sick ?? false,
+      needs?.happiness ?? null,
+      identity?.educated ?? false,
     );
     if (!this.canCompleteOutput(job.buildingId, job.outputResourceId, outputCount)) {
       this.failJob(entity, job);
@@ -569,6 +601,7 @@ export class WorkSystem extends EntitySystem {
       return;
     }
     needs.eat(EAT_HUNGER_RECOVERY);
+    this.recordDietConsumption(entity, taken.resourceId);
     this.completeJob(entity, job);
   }
 
@@ -663,6 +696,7 @@ export class WorkSystem extends EntitySystem {
       return;
     }
     needs.eat(EAT_HUNGER_RECOVERY);
+    this.recordDietConsumption(entity, taken.resourceId);
     this.completeJob(entity, job);
   }
 
@@ -728,6 +762,17 @@ export class WorkSystem extends EntitySystem {
     if (identity) degradeToolUse(identity);
   }
 
+  private recordDietConsumption(entity: Entity, resourceId: string): void {
+    if (!this.households) return;
+    const identity = entity.getComponent(Identity);
+    if (!identity || identity.householdId === null) return;
+    this.households.recordFoodConsumption(
+      identity.householdId,
+      this.getTick(),
+      this.resourceCatalog.nutritionGroup(resourceId),
+    );
+  }
+
   private completeJob(entity: Entity, job: JobSnapshot): void {
     const work = entity.getComponent(Work);
     this.jobs.complete(job.id);
@@ -758,6 +803,8 @@ function workTicksForCitizen(entity: Entity, baseTicks: number): number {
     identity?.lifeStage ?? "adult",
     "notRequired",
     needs?.sick ?? false,
+    needs?.happiness ?? null,
+    identity?.educated ?? false,
   );
   if (modifier <= 0) return Math.max(1, Math.trunc(baseTicks));
   return Math.max(1, Math.ceil(Math.trunc(baseTicks) / modifier));
@@ -782,6 +829,10 @@ function recipeStatus(recipe: Extract<JobSnapshot, { kind: "workplaceWork" }>["r
     case "smith":
     case "toolmaker":
       return "tools ready";
+    case "tailor":
+      return "clothing ready";
+    case "brewer":
+      return "ale ready";
     default:
       return "output ready";
   }

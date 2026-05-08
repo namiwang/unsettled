@@ -67,6 +67,8 @@ export function CitizenInspector({ runtime, citizenId, onClose }: CitizenInspect
         <dd>{citizen.cold}/20</dd>
         <dt>Health</dt>
         <dd title={healthTitle(citizen)}>{citizen.health}/10</dd>
+        <dt>Happiness</dt>
+        <dd title={happinessTitle(citizen)}>{citizen.happiness}/10</dd>
         <dt>Status</dt>
         <dd>{citizen.sick ? sickText(citizen, currentTick) : "healthy"}</dd>
         {citizen.sick && (
@@ -77,15 +79,24 @@ export function CitizenInspector({ runtime, citizenId, onClose }: CitizenInspect
         )}
         <dt>Tool</dt>
         <dd>{citizen.toolDurability > 0 ? citizen.toolDurability + "/24" : "no tool"}</dd>
+        <dt>Clothing</dt>
+        <dd>{citizen.clothingDurability > 0 ? citizen.clothingDurability + "/48" : "none"}</dd>
+        <dt>Education</dt>
+        <dd>{educationText(citizen)}</dd>
+        <dt>Worship</dt>
+        <dd>{citizen.spiritualSatisfaction > 0 ? citizen.spiritualSatisfaction + "/10" : "unmet"}</dd>
         <dt>Home</dt>
         <dd>{citizen.homeId === null ? "none" : "#" + citizen.homeId}</dd>
         <dt>Household</dt>
         <dd>{citizen.householdId === null ? "none" : "#" + citizen.householdId}</dd>
         {household && (
           <>
-            <dt>Happiness</dt>
+            <dt>Household Mood</dt>
             <dd title={griefTitle(household)}>
               {household.happiness}/10{griefPenalty(household) > 0 ? " · -" + griefPenalty(household) + " grief" : ""}
+              {household.aleHappinessUntil !== null && household.aleHappinessUntil !== undefined && currentTick < household.aleHappinessUntil
+                ? " · ale"
+                : ""}
             </dd>
           </>
         )}
@@ -131,6 +142,20 @@ function healthTitle(citizen: NonNullable<CitizenDetails>): string {
   return citizen.healthDrivers
     .map((driver) => driver.label + " " + (driver.value > 0 ? "+" : "") + driver.value)
     .join(", ");
+}
+
+function happinessTitle(citizen: NonNullable<CitizenDetails>): string {
+  if (citizen.happinessDrivers.length === 0) return "Baseline " + citizen.happiness + "/10";
+  return citizen.happinessDrivers
+    .map((driver) => driver.label + " " + (driver.value > 0 ? "+" : "") + driver.value)
+    .join(", ");
+}
+
+function educationText(citizen: NonNullable<CitizenDetails>): string {
+  if (citizen.educated) return "educated";
+  if (citizen.schoolEligibleDays <= 0) return citizen.lifeStage === "child" ? "waiting" : "uneducated";
+  const percent = Math.round((citizen.schoolAttendanceDays / citizen.schoolEligibleDays) * 100);
+  return String(percent) + "% attendance";
 }
 
 function sickText(citizen: NonNullable<CitizenDetails>, currentTick: number): string {
