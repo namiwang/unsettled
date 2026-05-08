@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 import type { ResourceDef } from "../engine/content/schema";
 import type { SimRuntime } from "../runtime/sim";
+import { Icon } from "./shell/Icon";
 
 interface TraderPanelProps {
   readonly runtime: SimRuntime | null;
@@ -45,7 +46,7 @@ export function TraderPanel({ runtime, resources }: TraderPanelProps) {
         onClick={() => setOpen((current) => !current)}
         aria-expanded={open}
       >
-        Trade{activeCount > 0 ? " " + activeCount : ""}
+        <Icon name="trader" />Trade{activeCount > 0 ? " " + activeCount : ""}
       </button>
       {open && (
         <div className="trader-panel__body">

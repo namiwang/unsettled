@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 
 import type { SimRuntime } from "../runtime/sim";
 import type { GraphStatsSnapshot } from "../runtime/stats";
+import { Icon } from "./shell/Icon";
 
 interface GraphsPanelProps {
   readonly runtime: SimRuntime | null;
@@ -78,7 +79,7 @@ export function GraphsPanel({ runtime }: GraphsPanelProps) {
         aria-expanded={open}
         onClick={() => setOpen((current) => !current)}
       >
-        Graphs
+        <Icon name="graphs" />Graphs
       </button>
       {open && (
         <div className="graphs-panel__body">

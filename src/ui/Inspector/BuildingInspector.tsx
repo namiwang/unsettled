@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import type { BuildingSnapshot, SimRuntime } from "../../runtime/sim";
+import { Icon } from "../shell/Icon";
 
 interface BuildingInspectorProps {
   readonly runtime: SimRuntime | null;
@@ -84,7 +85,7 @@ export function BuildingInspector({ runtime, buildingId, onClose }: BuildingInsp
       <header className="building-inspector__head">
         <h2>{building.name}</h2>
         <button type="button" aria-label="Close inspector" onClick={onClose}>
-          ×
+          <Icon name="close" />
         </button>
       </header>
       <dl className="building-inspector__body">
@@ -128,7 +129,7 @@ export function BuildingInspector({ runtime, buildingId, onClose }: BuildingInsp
                 disabled={building.assignedWorkers <= 0}
                 onClick={() => setWorkers(building.assignedWorkers - 1)}
               >
-                -
+                <Icon name="minus" />
               </button>
               <span>
                 {building.assignedWorkers}/{building.workerCapacity}
@@ -139,7 +140,7 @@ export function BuildingInspector({ runtime, buildingId, onClose }: BuildingInsp
                 disabled={building.assignedWorkers >= building.workerCapacity}
                 onClick={() => setWorkers(building.assignedWorkers + 1)}
               >
-                +
+                <Icon name="plus" />
               </button>
             </dd>
           </>
@@ -222,7 +223,7 @@ export function BuildingInspector({ runtime, buildingId, onClose }: BuildingInsp
         className="building-inspector__demolish"
         onClick={() => (needsConfirmation ? setConfirming(true) : demolish())}
       >
-        Demolish
+        <Icon name="delete" />Demolish
       </button>
       {confirming && (
         <div
@@ -243,7 +244,7 @@ export function BuildingInspector({ runtime, buildingId, onClose }: BuildingInsp
                 Cancel
               </button>
               <button type="button" onClick={demolish} className="building-inspector__demolish">
-                Demolish
+                <Icon name="delete" />Demolish
               </button>
             </div>
           </div>

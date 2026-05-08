@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import { RENDERER_DEFAULT } from "../../src/render/Renderer";
+import { ThreeRenderer } from "../../src/render/three/Renderer";
 
 describe("renderer default", () => {
-  it("defaults development rendering to three while keeping the renderer flag explicit", () => {
-    expect(RENDERER_DEFAULT).toBe("three");
+  it("uses three as the sole renderer kind", () => {
+    expect(new ThreeRenderer().kind).toBe("three");
   });
 });

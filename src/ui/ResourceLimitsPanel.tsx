@@ -2,6 +2,7 @@ import { type Dispatch, type SetStateAction, useEffect, useMemo, useState } from
 
 import type { ResourceDef } from "../engine/content/schema";
 import type { SimRuntime } from "../runtime/sim";
+import { Icon } from "./shell/Icon";
 
 interface ResourceLimitsPanelProps {
   readonly runtime: SimRuntime | null;
@@ -39,7 +40,7 @@ export function ResourceLimitsPanel({ runtime, resources }: ResourceLimitsPanelP
         onClick={() => setOpen((current) => !current)}
         aria-expanded={open}
       >
-        Limits{atLimit.length > 0 ? " " + atLimit.length : ""}
+        <Icon name="limits" />Limits{atLimit.length > 0 ? " " + atLimit.length : ""}
       </button>
       {open && (
         <div className="resource-limits-panel__body">

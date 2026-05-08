@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 
 import type { ProfessionDef } from "../engine/content/schema";
 import type { SimRuntime } from "../runtime/sim";
+import { Icon } from "./shell/Icon";
 
 interface TownHallPanelProps {
   readonly runtime: SimRuntime | null;
@@ -48,7 +49,7 @@ export function TownHallPanel({ runtime, professionDefs }: TownHallPanelProps) {
         aria-expanded={open}
         onClick={() => setOpen((current) => !current)}
       >
-        Town Hall
+        <Icon name="home" />Town Hall
       </button>
       {open && (
         <div className="town-hall-panel__body">
@@ -71,7 +72,7 @@ export function TownHallPanel({ runtime, professionDefs }: TownHallPanelProps) {
                       disabled={target === 0}
                       aria-label={`decrease ${prof.name}`}
                     >
-                      −
+                      <Icon name="minus" />
                     </button>
                     <span className="town-hall-panel__value">
                       {current}/{target}
@@ -82,7 +83,7 @@ export function TownHallPanel({ runtime, professionDefs }: TownHallPanelProps) {
                       onClick={() => handleSetQuota(prof.id, 1)}
                       aria-label={`increase ${prof.name}`}
                     >
-                      +
+                      <Icon name="plus" />
                     </button>
                   </div>
                 </div>

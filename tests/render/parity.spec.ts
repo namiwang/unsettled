@@ -1,6 +1,6 @@
 import "./three/mockThree";
 
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 
 import buildingsJson from "../../content/base/buildings.json";
 import manifestJson from "../../content/base/manifest.json";
@@ -10,8 +10,6 @@ import tradersJson from "../../content/base/traders.json";
 import type { ContentBundle } from "../../src/engine/content/schema";
 import { createSim, type Sim } from "../../src/engine/ecs";
 import { createCamera } from "../../src/render/camera";
-import { TileRenderer } from "../../src/render/primitives/TileRenderer";
-import type { Renderer } from "../../src/render/Renderer";
 import { ThreeRenderer } from "../../src/render/three/Renderer";
 import type { RendererFrameInput, RenderSurface } from "../../src/render/types";
 import type { SimRuntime } from "../../src/runtime/sim";
@@ -90,28 +88,36 @@ const SCENARIOS: readonly ParityScenario[] = [
   },
 ];
 
-describe("renderer sim-byte parity", () => {
+describe("three renderer sim-byte isolation", () => {
   for (const scenario of SCENARIOS) {
-    it(`keeps snapshot bytes equal for ${scenario.name}`, () => {
+    it(`keeps snapshot bytes equal to a no-render run for ${scenario.name}`, () => {
       resetThreeMock();
-      const primitive = runScenarioWithRenderer(scenario, () => new TileRenderer());
+      const headless = runScenarioWithoutRenderer(scenario);
       resetThreeMock();
-      const three = runScenarioWithRenderer(scenario, () => new ThreeRenderer());
+      const three = runScenarioWithThreeRenderer(scenario);
 
-      expect(three).toEqual(primitive);
+      expect(three).toEqual(headless);
     });
   }
 });
 
-function runScenarioWithRenderer(
-  scenario: ParityScenario,
-  createRenderer: () => Renderer,
-): readonly number[] {
+function runScenarioWithoutRenderer(scenario: ParityScenario): readonly number[] {
   const sim = scenario.createSim();
-  const renderer = createRenderer();
   try {
     scenario.applyCommands?.(sim);
-    const canvas = mountCanvas(renderer);
+    for (let tick = 0; tick < scenario.ticks; tick += 1) sim.tickOnce();
+    return Array.from(sim.takeSnapshot().bytes);
+  } finally {
+    sim.dispose();
+  }
+}
+
+function runScenarioWithThreeRenderer(scenario: ParityScenario): readonly number[] {
+  const sim = scenario.createSim();
+  const renderer = new ThreeRenderer();
+  try {
+    scenario.applyCommands?.(sim);
+    const canvas = document.createElement("canvas");
     expect(renderer.mount(canvas)).toBe(true);
     renderer.resize(SURFACE.width, SURFACE.height, SURFACE.dpr);
     const input = frameInputForSim(sim);
@@ -157,42 +163,4 @@ function runtimeForSim(sim: Sim): SimRuntime {
       simMs: 0,
     }),
   } as unknown as SimRuntime;
-}
-
-function mountCanvas(renderer: Renderer): HTMLCanvasElement {
-  const canvas = document.createElement("canvas");
-  if (renderer.kind === "primitive") {
-    const ctx = mockContext();
-    vi.spyOn(canvas, "getContext").mockImplementation((contextId) =>
-      contextId === "2d" ? ctx : null,
-    );
-  }
-  return canvas;
-}
-
-function mockContext(): CanvasRenderingContext2D {
-  return {
-    setTransform: vi.fn(),
-    fillRect: vi.fn(),
-    strokeRect: vi.fn(),
-    save: vi.fn(),
-    restore: vi.fn(),
-    beginPath: vi.fn(),
-    closePath: vi.fn(),
-    moveTo: vi.fn(),
-    lineTo: vi.fn(),
-    arc: vi.fn(),
-    fill: vi.fn(),
-    stroke: vi.fn(),
-    fillText: vi.fn(),
-    measureText: vi.fn(() => ({ width: 24 })),
-    setLineDash: vi.fn(),
-    imageSmoothingEnabled: true,
-    fillStyle: "",
-    strokeStyle: "",
-    lineWidth: 1,
-    font: "",
-    textAlign: "start",
-    textBaseline: "alphabetic",
-  } as unknown as CanvasRenderingContext2D;
 }

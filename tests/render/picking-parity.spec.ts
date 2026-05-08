@@ -1,11 +1,10 @@
 import "./three/mockThree";
 
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 
 import { createCamera } from "../../src/render/camera";
 import { TILE_SIZE } from "../../src/render/constants";
 import { tileToScreen } from "../../src/render/picking";
-import { TileRenderer } from "../../src/render/primitives/TileRenderer";
 import type { RenderCitizen } from "../../src/render/three/entities/CitizenMesh";
 import { ThreeRenderer } from "../../src/render/three/Renderer";
 import type { RendererFrameInput, RenderSurface } from "../../src/render/types";
@@ -29,17 +28,14 @@ const SURFACE: RenderSurface = {
   bufferHeight: MATRIX_SIZE * TILE_SIZE,
 };
 
-describe("primitive/three picking parity", () => {
-  it("returns identical tile-id values for a 256-click matrix", () => {
+describe("three picking", () => {
+  it("returns stable tile-id values for a 256-click matrix", () => {
     resetThreeMock();
     const terrain = createMatrixTerrain();
-    const primitive = new TileRenderer();
     const three = new ThreeRenderer();
     const input = frameInputForTerrain(terrain);
     try {
-      expect(primitive.mount(mockCanvas())).toBe(true);
       expect(three.mount(document.createElement("canvas"))).toBe(true);
-      primitive.resize(SURFACE.width, SURFACE.height, SURFACE.dpr);
       three.resize(SURFACE.width, SURFACE.height, SURFACE.dpr);
       three.frame(0, input);
       expect(three.getTerrainDebugInfo()).toMatchObject({
@@ -54,15 +50,13 @@ describe("primitive/three picking parity", () => {
           const screen = tileToScreen(tileX, tileY, input.camera);
           const screenX = screen.x + TILE_SIZE / 2;
           const screenY = screen.y + TILE_SIZE / 2;
-          const primitivePick = primitive.pick({ screenX, screenY, frame: input });
           const threePick = three.pick({ screenX, screenY, frame: input });
-          expect(threePick?.tileId).toBe(primitivePick?.tileId);
+          expect(threePick?.tileId).toBe(tileY * MATRIX_SIZE + tileX);
           checked += 1;
         }
       }
       expect(checked).toBe(256);
     } finally {
-      primitive.dispose();
       three.dispose();
     }
   });
@@ -78,13 +72,10 @@ describe("primitive/three picking parity", () => {
       buildings: [building],
       resourceNodes: [resourceNode],
     });
-    const primitive = new TileRenderer();
     const three = new ThreeRenderer();
     const input = frameInputForRuntime(runtime);
     try {
-      expect(primitive.mount(mockCanvas())).toBe(true);
       expect(three.mount(document.createElement("canvas"))).toBe(true);
-      primitive.resize(SURFACE.width, SURFACE.height, SURFACE.dpr);
       three.resize(SURFACE.width, SURFACE.height, SURFACE.dpr);
       three.frame(0, input);
 
@@ -101,14 +92,11 @@ describe("primitive/three picking parity", () => {
         const screen = tileToScreen(fixture.tileX, fixture.tileY, input.camera);
         const screenX = screen.x + TILE_SIZE / 2;
         const screenY = screen.y + TILE_SIZE / 2;
-        const primitivePick = primitive.pick({ screenX, screenY, frame: input });
         const threePick = three.pick({ screenX, screenY, frame: input });
-        expect(threePick?.tileId).toBe(primitivePick?.tileId);
-        expect(primitivePick?.entity).toMatchObject({ kind: fixture.kind, id: fixture.id });
-        expect(threePick?.entity).toMatchObject(primitivePick?.entity ?? {});
+        expect(threePick?.tileId).toBe(fixture.tileY * MATRIX_SIZE + fixture.tileX);
+        expect(threePick?.entity).toMatchObject({ kind: fixture.kind, id: fixture.id });
       }
     } finally {
-      primitive.dispose();
       three.dispose();
     }
   });
@@ -124,13 +112,10 @@ describe("primitive/three picking parity", () => {
       resourceNodes: [],
       stockpiles: [stockpile],
     });
-    const primitive = new TileRenderer();
     const three = new ThreeRenderer();
     const input = frameInputForRuntime(runtime);
     try {
-      expect(primitive.mount(mockCanvas())).toBe(true);
       expect(three.mount(document.createElement("canvas"))).toBe(true);
-      primitive.resize(SURFACE.width, SURFACE.height, SURFACE.dpr);
       three.resize(SURFACE.width, SURFACE.height, SURFACE.dpr);
       three.frame(0, input);
 
@@ -141,15 +126,11 @@ describe("primitive/three picking parity", () => {
         const screen = tileToScreen(fixture.tileX, fixture.tileY, input.camera);
         const screenX = screen.x + TILE_SIZE / 2;
         const screenY = screen.y + TILE_SIZE / 2;
-        const primitivePick = primitive.pick({ screenX, screenY, frame: input });
         const threePick = three.pick({ screenX, screenY, frame: input });
-        expect(primitivePick?.tileId).toBe(fixture.tileY * MATRIX_SIZE + fixture.tileX);
-        expect(threePick?.tileId).toBe(primitivePick?.tileId);
-        expect(primitivePick?.entity).toMatchObject({ kind: fixture.kind, id: fixture.id });
-        expect(threePick?.entity).toMatchObject(primitivePick?.entity ?? {});
+        expect(threePick?.tileId).toBe(fixture.tileY * MATRIX_SIZE + fixture.tileX);
+        expect(threePick?.entity).toMatchObject({ kind: fixture.kind, id: fixture.id });
       }
     } finally {
-      primitive.dispose();
       three.dispose();
     }
   });
@@ -339,39 +320,4 @@ function stockpileAt(id: number, x: number, y: number, w: number, h: number): St
     occupancy: 0,
     slots: Array.from({ length: w * h }, () => ({ resourceId: null, count: 0 })),
   };
-}
-
-function mockCanvas(): HTMLCanvasElement {
-  const canvas = document.createElement("canvas");
-  vi.spyOn(canvas, "getContext").mockImplementation((contextId) =>
-    contextId === "2d" ? mockContext() : null,
-  );
-  return canvas;
-}
-
-function mockContext(): CanvasRenderingContext2D {
-  return {
-    setTransform: vi.fn(),
-    fillRect: vi.fn(),
-    strokeRect: vi.fn(),
-    save: vi.fn(),
-    restore: vi.fn(),
-    beginPath: vi.fn(),
-    closePath: vi.fn(),
-    moveTo: vi.fn(),
-    lineTo: vi.fn(),
-    arc: vi.fn(),
-    fill: vi.fn(),
-    stroke: vi.fn(),
-    fillText: vi.fn(),
-    measureText: vi.fn(() => ({ width: 24 })),
-    setLineDash: vi.fn(),
-    imageSmoothingEnabled: true,
-    fillStyle: "",
-    strokeStyle: "",
-    lineWidth: 1,
-    font: "",
-    textAlign: "start",
-    textBaseline: "alphabetic",
-  } as unknown as CanvasRenderingContext2D;
 }

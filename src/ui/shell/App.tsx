@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { AudioBus, type AudioBusSettings, type AudioChannel } from "../../audio/AudioBus";
 import { type AppStatus, bootContent, type BootResult } from "../../engine/content/loader";
 import type { SnapshotState } from "../../engine/snapshot";
 import { terrainName } from "../../render/colors";
 import type { PickedTile } from "../../render/picking";
-import { RENDERER_DEFAULT } from "../../render/Renderer";
 import { type MapFocusTarget, RenderRoot } from "../../render/RenderRoot";
 import type { RenderStatsSnapshot } from "../../render/stats";
 import {
@@ -45,7 +45,13 @@ export function App() {
   const [boot, setBoot] = useState<BootResult | null>(null);
   const [runtime, setRuntime] = useState<SimRuntime | null>(null);
   const [useWorker, setUseWorker] = useState(true);
-  const [useThree, setUseThree] = useState(RENDERER_DEFAULT === "three");
+  const [reducedMotion, setReducedMotion] = useState(readReducedMotionPreference);
+  const [audioBus] = useState(
+    () => new AudioBus({ reducedMotion: readReducedMotionPreference() }),
+  );
+  const [audioSettings, setAudioSettings] = useState<AudioBusSettings>(() =>
+    audioBus.getSettings(),
+  );
   const [shadowQuality, setShadowQuality] = useState<ShadowQuality>(() =>
     import.meta.env.DEV ? readStoredShadowQuality(window.localStorage) : DEFAULT_SHADOW_QUALITY,
   );
@@ -122,6 +128,25 @@ export function App() {
     writeStoredShadowQuality(window.localStorage, shadowQuality);
   }, [shadowQuality]);
 
+  useEffect(() => {
+    const query =
+      typeof window.matchMedia === "function"
+        ? window.matchMedia("(prefers-reduced-motion: reduce)")
+        : null;
+    if (!query) return undefined;
+    const applyPreference = (matches: boolean) => {
+      setReducedMotion(matches);
+      audioBus.setReducedMotion(matches);
+      setAudioSettings(audioBus.getSettings());
+    };
+    applyPreference(query.matches);
+    const onChange = (event: MediaQueryListEvent) => applyPreference(event.matches);
+    query.addEventListener("change", onChange);
+    return () => query.removeEventListener("change", onChange);
+  }, [audioBus]);
+
+  useEffect(() => () => audioBus.dispose(), [audioBus]);
+
   const handleRenderStats = useCallback((stats: RenderStatsSnapshot) => {
     setRenderStats(stats);
   }, []);
@@ -184,11 +209,26 @@ export function App() {
     [runtime],
   );
 
+  const handleAudioVolumeChange = useCallback(
+    (channel: AudioChannel, volume: number) => {
+      audioBus.setVolume(channel, volume);
+      setAudioSettings(audioBus.getSettings());
+    },
+    [audioBus],
+  );
+
+  const handleAudioMutedChange = useCallback(
+    (muted: boolean) => {
+      audioBus.setMuted(muted);
+      setAudioSettings(audioBus.getSettings());
+    },
+    [audioBus],
+  );
+
   return (
     <div className="app-shell" role="main">
       <RenderRoot
         runtime={runtime}
-        useThree={useThree}
         focusTarget={mapFocusTarget}
         overlayMask={overlayMask}
         onOverlayMaskChange={setOverlayMask}
@@ -201,6 +241,8 @@ export function App() {
         buildingDefinitions={buildingDefinitions}
         placement={placement}
         shadowQuality={shadowQuality}
+        audioBus={audioBus}
+        reducedMotion={reducedMotion}
         onPlacementChange={setPlacement}
         onBuildMenuOpen={handleBuildMenuOpen}
       />
@@ -270,14 +312,20 @@ export function App() {
           onOverlayMaskChange={setOverlayMask}
           useWorker={useWorker}
           onUseWorkerChange={setUseWorker}
-          useThree={useThree}
-          onUseThreeChange={setUseThree}
           shadowQuality={shadowQuality}
           onShadowQualityChange={setShadowQuality}
+          audioSettings={audioSettings}
+          onAudioVolumeChange={handleAudioVolumeChange}
+          onAudioMutedChange={handleAudioMutedChange}
         />
       )}
     </div>
   );
+}
+
+function readReducedMotionPreference(): boolean {
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") return false;
+  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
 function isInspectableResourcePick(tile: PickedTile | null): boolean {

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 
 import type { PickedTile } from "../../render/picking";
 import type { SimRuntime } from "../../runtime/sim";
+import { Icon } from "../shell/Icon";
 
 interface TileInspectorProps {
   readonly runtime: SimRuntime | null;
@@ -35,7 +36,7 @@ export function TileInspector({ runtime, tile, onClose }: TileInspectorProps) {
       <header className="building-inspector__head">
         <h2>Tile {tile.x}, {tile.y}</h2>
         <button type="button" aria-label="Close tile inspector" onClick={onClose}>
-          ×
+          <Icon name="close" />
         </button>
       </header>
       <dl className="building-inspector__body">

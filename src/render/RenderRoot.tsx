@@ -1,5 +1,6 @@
 import { type Dispatch, type SetStateAction, useCallback, useEffect, useMemo, useRef } from "react";
 
+import type { AudioBus } from "../audio/AudioBus";
 import type { BuildingDef } from "../engine/content/schema";
 import type { SimRuntime } from "../runtime/sim";
 import { overlayMaskFromDigit } from "../ui/debug/overlays";
@@ -11,7 +12,6 @@ import { centerCamera, centerCameraOnTile, createCamera } from "./camera";
 import { RENDER_STATS_REFRESH_MS } from "./constants";
 import { createRenderLoop } from "./loop";
 import type { HoverTile, PickedTile } from "./picking";
-import { TileRenderer } from "./primitives/TileRenderer";
 import type { Renderer } from "./Renderer";
 import { createRenderStatsSampler, type RenderStatsSnapshot } from "./stats";
 import type { ShadowQuality } from "./three/lighting/shadows";
@@ -25,7 +25,6 @@ import {
 
 interface RenderRootProps {
   runtime: SimRuntime | null;
-  useThree: boolean;
   focusTarget: MapFocusTarget | null;
   overlayMask: number;
   onOverlayMaskChange: Dispatch<SetStateAction<number>>;
@@ -38,6 +37,8 @@ interface RenderRootProps {
   buildingDefinitions: readonly BuildingDef[];
   placement: PlacementState;
   shadowQuality: ShadowQuality;
+  audioBus: AudioBus;
+  reducedMotion: boolean;
   onPlacementChange: (placement: PlacementState) => void;
   onBuildMenuOpen: () => void;
 }
@@ -58,7 +59,6 @@ const INITIAL_SURFACE: RenderSurface = {
 
 export function RenderRoot({
   runtime,
-  useThree,
   focusTarget,
   overlayMask,
   onOverlayMaskChange,
@@ -71,6 +71,8 @@ export function RenderRoot({
   buildingDefinitions,
   placement,
   shadowQuality,
+  audioBus,
+  reducedMotion,
   onPlacementChange,
   onBuildMenuOpen,
 }: RenderRootProps) {
@@ -82,14 +84,13 @@ export function RenderRoot({
   const runtimeRef = useRef<SimRuntime | null>(runtime);
   const overlayRef = useRef(overlayMask);
   const shadowQualityRef = useRef(shadowQuality);
+  const audioBusRef = useRef(audioBus);
+  const reducedMotionRef = useRef(reducedMotion);
   const selectedCitizenIdsRef = useRef<readonly number[]>(selectedCitizenIds);
   const selectedBuildingIdRef = useRef<number | null>(selectedBuildingId);
   const pathOverlayHeldRef = useRef(false);
   const centeredRef = useRef(false);
-  const renderer = useMemo<Renderer>(
-    () => (useThree ? new ThreeRenderer() : new TileRenderer()),
-    [useThree],
-  );
+  const renderer = useMemo<Renderer>(() => new ThreeRenderer(), []);
   const rendererKey = renderer.kind;
   const placementGhost = useMemo(
     () => placementGhostForState(placement, buildingDefinitions),
@@ -100,6 +101,8 @@ export function RenderRoot({
   runtimeRef.current = runtime;
   overlayRef.current = overlayMask;
   shadowQualityRef.current = shadowQuality;
+  audioBusRef.current = audioBus;
+  reducedMotionRef.current = reducedMotion;
   selectedCitizenIdsRef.current = selectedCitizenIds;
   selectedBuildingIdRef.current = selectedBuildingId;
 
@@ -120,6 +123,8 @@ export function RenderRoot({
       pathOverlayHeld: pathOverlayHeldRef.current,
       placementGhost: placementGhostRef.current,
       shadowQuality: shadowQualityRef.current,
+      audioBus: audioBusRef.current,
+      reducedMotion: reducedMotionRef.current,
     }),
     [],
   );

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 
 import { TICKS_PER_DAY } from "../../runtime/calendar";
 import type { SimRuntime } from "../../runtime/sim";
+import { Icon } from "../shell/Icon";
 
 interface CitizenInspectorProps {
   readonly runtime: SimRuntime | null;
@@ -37,7 +38,7 @@ export function CitizenInspector({ runtime, citizenId, onClose }: CitizenInspect
       <header className="building-inspector__head">
         <h2>{citizen.name}</h2>
         <button type="button" aria-label="Close citizen inspector" onClick={onClose}>
-          ×
+          <Icon name="close" />
         </button>
       </header>
       <dl className="building-inspector__body">

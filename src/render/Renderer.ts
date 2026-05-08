@@ -2,9 +2,7 @@ import type { PickedTile } from "./picking";
 import type { RenderSnapshotView } from "./snapshot-decoder";
 import type { RendererFrameInput } from "./types";
 
-export type RendererKind = "primitive" | "three";
-
-export const RENDERER_DEFAULT: RendererKind = "three";
+export type RendererKind = "three";
 
 export interface RendererPickInput {
   readonly screenX: number;

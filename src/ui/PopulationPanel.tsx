@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 
 import type { SimRuntime } from "../runtime/sim";
 import { countPopulation, type PopulationStatsSnapshot } from "../runtime/stats";
+import { Icon } from "./shell/Icon";
 
 interface PopulationPanelProps {
   readonly runtime: SimRuntime | null;
@@ -33,7 +34,7 @@ export function PopulationPanel({ runtime }: PopulationPanelProps) {
         aria-expanded={open}
         onClick={() => setOpen((current) => !current)}
       >
-        Population
+        <Icon name="population" />Population
       </button>
       {open && (
         <div className="population-panel__body">

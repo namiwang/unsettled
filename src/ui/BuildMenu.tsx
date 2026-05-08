@@ -6,6 +6,7 @@ import {
   rotatePlacement,
   startPlacement,
 } from "./placement";
+import { Icon } from "./shell/Icon";
 
 interface BuildMenuProps {
   readonly definitions: readonly BuildingDef[];
@@ -24,7 +25,7 @@ export function BuildMenu({ definitions, placement, onPlacementChange }: BuildMe
         onClick={() => onPlacementChange(isOpen ? cancelPlacement(placement) : openBuildMenu(placement))}
         aria-expanded={isOpen}
       >
-        Build
+        <Icon name="build" />Build
       </button>
       {isOpen && (
         <div className="build-menu__popover">
@@ -44,10 +45,10 @@ export function BuildMenu({ definitions, placement, onPlacementChange }: BuildMe
             <div className="build-menu__placing">
               <span>{selected.name}</span>
               <button type="button" onClick={() => onPlacementChange(rotatePlacement(placement))}>
-                Rotate
+                <Icon name="rotate" />Rotate
               </button>
               <button type="button" onClick={() => onPlacementChange(cancelPlacement(placement))}>
-                Cancel
+                <Icon name="cancel" />Cancel
               </button>
             </div>
           )}

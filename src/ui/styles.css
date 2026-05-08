@@ -63,6 +63,19 @@ body {
   touch-action: none;
 }
 
+.ui-icon {
+  display: inline-block;
+  flex: 0 0 auto;
+  vertical-align: -0.16em;
+  image-rendering: pixelated;
+}
+
+button .ui-icon,
+header .ui-icon,
+.calendar-readout .ui-icon {
+  margin-right: 4px;
+}
+
 .app-shell__title {
   font-size: 1.25rem;
   font-weight: 500;
@@ -240,6 +253,23 @@ body {
 
 .dev-panel__flag-toggle input {
   margin: 0;
+}
+
+.dev-panel__audio-slider {
+  display: inline-grid;
+  grid-template-columns: auto max-content 72px;
+  gap: 4px;
+  align-items: center;
+  min-height: 28px;
+  padding: 2px 5px;
+  border: 1px solid var(--fg-mute);
+  border-radius: 3px;
+  color: var(--fg);
+}
+
+.dev-panel__audio-slider input {
+  width: 72px;
+  accent-color: var(--accent);
 }
 
 .build-menu {

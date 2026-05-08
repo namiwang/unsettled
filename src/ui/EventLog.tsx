@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 
 import type { CitizenNotification } from "../runtime/citizens";
 import type { SimRuntime } from "../runtime/sim";
+import { Icon } from "./shell/Icon";
 
 interface EventLogProps {
   readonly runtime: SimRuntime | null;
@@ -23,7 +24,9 @@ export function EventLog({ runtime }: EventLogProps) {
 
   return (
     <aside className="event-log" aria-label="event log">
-      <header className="event-log__head">Events</header>
+      <header className="event-log__head">
+        <Icon name="event" />Events
+      </header>
       <ol className="event-log__list" aria-live="polite" aria-relevant="additions text">
         {events.slice(0, 8).map((event) => (
           <li key={event.id} className="event-log__item">

@@ -16,6 +16,7 @@ import {
   walkRenderSnapshot,
 } from "../snapshot-decoder";
 import type { RendererFrameInput } from "../types";
+import { ThreeAudioEventMapper } from "./audio-events";
 import { ThreeCameraController } from "./Camera";
 import { BuildingMeshes, type BuildingMeshesDebugInfo } from "./entities/BuildingMeshes";
 import { CitizenMesh, type CitizenMeshDebugInfo } from "./entities/CitizenMesh";
@@ -43,6 +44,7 @@ import {
   updateTerrainMeshColors,
 } from "./terrain/MeshBuilder";
 import { normalizeSeasonIndex, type SeasonIndex } from "./terrain/season";
+import { type WeatherLayerDebugInfo, WeatherParticleLayer } from "./weather/WeatherLayer";
 
 export class ThreeRenderer implements Renderer {
   readonly kind = "three" as const;
@@ -64,8 +66,10 @@ export class ThreeRenderer implements Renderer {
   private resourceMeshes: ResourceMeshes | null = null;
   private selectionLayer: SelectionLayer | null = null;
   private shadowLayer: BlobShadowLayer | null = null;
+  private weatherLayer: WeatherParticleLayer | null = null;
   private shadowQuality: ShadowQuality = DEFAULT_SHADOW_QUALITY;
   private lastLightingDebug: ThreeLightingDebugInfo | null = null;
+  private readonly audioEvents = new ThreeAudioEventMapper();
   private readonly surface = {
     width: 1,
     height: 1,
@@ -119,6 +123,7 @@ export class ThreeRenderer implements Renderer {
     this.currentSeason = seasonIndexFromFrame(input);
     const snapshot = updateRenderSnapshotFromFrame(input, this.snapshot);
     walkRenderSnapshot(snapshot, this.walkStats);
+    this.audioEvents.update(snapshot, input);
     this.syncScene(snapshot, input);
     const graph = this.graph;
     if (!graph || !this.rafGate.active()) return;
@@ -182,6 +187,7 @@ export class ThreeRenderer implements Renderer {
     readonly resources: ResourceMeshDebugInfo;
     readonly selection: SelectionLayerDebugInfo;
     readonly shadows: BlobShadowDebugInfo;
+    readonly weather: WeatherLayerDebugInfo;
     readonly drawCalls: number;
   } | null {
     if (
@@ -189,7 +195,8 @@ export class ThreeRenderer implements Renderer {
       !this.buildingMeshes ||
       !this.resourceMeshes ||
       !this.selectionLayer ||
-      !this.shadowLayer
+      !this.shadowLayer ||
+      !this.weatherLayer
     ) {
       return null;
     }
@@ -198,15 +205,18 @@ export class ThreeRenderer implements Renderer {
     const resources = this.resourceMeshes.getDebugInfo();
     const selection = this.selectionLayer.getDebugInfo();
     const shadows = this.shadowLayer.getDebugInfo();
+    const weather = this.weatherLayer.getDebugInfo();
     return {
       citizens,
       buildings,
       resources,
       selection,
       shadows,
+      weather,
       drawCalls:
         (this.terrainMesh ? 1 : 0) +
         shadows.drawCalls +
+        weather.drawCalls +
         citizens.drawCalls +
         buildings.drawCalls +
         resources.drawCalls +
@@ -216,6 +226,10 @@ export class ThreeRenderer implements Renderer {
 
   getLightingDebugInfo(): ThreeLightingDebugInfo | null {
     return this.lastLightingDebug ? { ...this.lastLightingDebug } : null;
+  }
+
+  getWeatherDebugInfo(): WeatherLayerDebugInfo | null {
+    return this.weatherLayer?.getDebugInfo() ?? null;
   }
 
   dispose(): void {
@@ -230,6 +244,7 @@ export class ThreeRenderer implements Renderer {
     disposeRenderer(this.graph?.renderer ?? null);
     this.graph = null;
     this.rafGate.resume();
+    this.audioEvents.reset();
   }
 
   private syncScene(snapshot: RenderSnapshotView, input: RendererFrameInput | null): void {
@@ -237,6 +252,7 @@ export class ThreeRenderer implements Renderer {
     this.syncTerrain(snapshot);
     this.syncEntityLayers(snapshot, input, mood);
     this.syncShadowQuality(snapshot);
+    this.syncWeather(snapshot, input);
   }
 
   private syncTerrain(snapshot: RenderSnapshotView): void {
@@ -306,11 +322,13 @@ export class ThreeRenderer implements Renderer {
   private initializeEntityLayers(graph: ThreeSceneGraph): void {
     this.disposeEntityLayers();
     this.shadowLayer = new BlobShadowLayer();
+    this.weatherLayer = new WeatherParticleLayer();
     this.resourceMeshes = new ResourceMeshes();
     this.buildingMeshes = new BuildingMeshes();
     this.citizenMesh = new CitizenMesh();
     this.selectionLayer = new SelectionLayer();
     graph.scene.add(this.shadowLayer.object);
+    graph.scene.add(this.weatherLayer.object);
     graph.scene.add(this.resourceMeshes.object);
     graph.scene.add(this.buildingMeshes.object);
     graph.scene.add(this.citizenMesh.object);
@@ -333,17 +351,20 @@ export class ThreeRenderer implements Renderer {
   private disposeEntityLayers(): void {
     if (this.graph) {
       if (this.shadowLayer) this.graph.scene.remove(this.shadowLayer.object);
+      if (this.weatherLayer) this.graph.scene.remove(this.weatherLayer.object);
       if (this.resourceMeshes) this.graph.scene.remove(this.resourceMeshes.object);
       if (this.buildingMeshes) this.graph.scene.remove(this.buildingMeshes.object);
       if (this.citizenMesh) this.graph.scene.remove(this.citizenMesh.object);
       if (this.selectionLayer) this.graph.scene.remove(this.selectionLayer.object);
     }
     this.shadowLayer?.dispose();
+    this.weatherLayer?.dispose();
     this.resourceMeshes?.dispose();
     this.buildingMeshes?.dispose();
     this.citizenMesh?.dispose();
     this.selectionLayer?.dispose();
     this.shadowLayer = null;
+    this.weatherLayer = null;
     this.resourceMeshes = null;
     this.buildingMeshes = null;
     this.citizenMesh = null;
@@ -370,6 +391,10 @@ export class ThreeRenderer implements Renderer {
     }
     this.lastLightingDebug = lightingDebugInfo(day, mood, shadowQuality);
     return mood;
+  }
+
+  private syncWeather(snapshot: RenderSnapshotView, input: RendererFrameInput | null): void {
+    this.weatherLayer?.update(snapshot, input, this.currentSeason);
   }
 
   private syncShadowQuality(snapshot: RenderSnapshotView): void {

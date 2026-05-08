@@ -1,3 +1,4 @@
+import type { AudioBus } from "../audio/AudioBus";
 import type { SimRuntime } from "../runtime/sim";
 import type { PlacementGhost } from "../ui/placement";
 import type { Camera, WorldPixelBounds } from "./camera";
@@ -26,6 +27,8 @@ export interface RendererFrameInput {
   pathOverlayHeld: boolean;
   placementGhost: PlacementGhost | null;
   shadowQuality?: ShadowQuality;
+  audioBus?: AudioBus;
+  reducedMotion?: boolean;
 }
 
 export function effectiveDpr(rawDpr: number): number {

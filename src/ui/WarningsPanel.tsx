@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 
 import type { CitizenNotification } from "../runtime/citizens";
 import type { SimRuntime } from "../runtime/sim";
+import { Icon } from "./shell/Icon";
 
 interface WarningsPanelProps {
   readonly runtime: SimRuntime | null;
@@ -38,7 +39,9 @@ export function WarningsPanel({
 
   return (
     <aside className="warnings-panel" aria-label="warnings">
-      <header className="warnings-panel__head">Warnings</header>
+      <header className="warnings-panel__head">
+        <Icon name="warning" />Warnings
+      </header>
       <ul className="warnings-panel__list">
         {warnings.slice(0, 5).map((warning) => (
           <li key={warning.id} className={"warnings-panel__item warnings-panel__item--" + warning.severity}>

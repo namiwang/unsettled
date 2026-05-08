@@ -1,5 +1,7 @@
 import {
+  type ChangeEvent,
   type Dispatch,
+  type FormEvent,
   type SetStateAction,
   useCallback,
   useEffect,
@@ -7,6 +9,11 @@ import {
   useState,
 } from "react";
 
+import {
+  AUDIO_CHANNELS,
+  type AudioBusSettings,
+  type AudioChannel,
+} from "../../audio/AudioBus";
 import type { AppStatus, BootResult } from "../../engine/content/loader";
 import { RAW_MATERIAL_FLAGS, type RawMaterialFlag } from "../../engine/content/schema";
 import type { PickedTile } from "../../render/picking";
@@ -20,6 +27,7 @@ import type { CitizenNotification } from "../../runtime/citizens";
 import type { PathfindingDiagnostics } from "../../runtime/pathfinding";
 import type { SimRuntime, SimRuntimeStats } from "../../runtime/sim";
 import { type Speed, SPEEDS } from "../../runtime/sim";
+import { Icon } from "../shell/Icon";
 import {
   DEBUG_OVERLAYS,
   EMPTY_OVERLAYS,
@@ -40,10 +48,11 @@ interface Props {
   onOverlayMaskChange?: Dispatch<SetStateAction<OverlayMask>>;
   useWorker?: boolean;
   onUseWorkerChange?: (useWorker: boolean) => void;
-  useThree?: boolean;
-  onUseThreeChange?: (useThree: boolean) => void;
   shadowQuality?: ShadowQuality;
   onShadowQualityChange?: (quality: ShadowQuality) => void;
+  audioSettings?: AudioBusSettings;
+  onAudioVolumeChange?: (channel: AudioChannel, volume: number) => void;
+  onAudioMutedChange?: (muted: boolean) => void;
 }
 
 const ECS_FRAMEWORK_VERSION =
@@ -60,6 +69,17 @@ const PLACEHOLDER_STATS: SimRuntimeStats = {
   simMs: 0,
 };
 
+const DEFAULT_AUDIO_SETTINGS: AudioBusSettings = {
+  muted: false,
+  reducedMotion: false,
+  volumes: {
+    ambient: 0.55,
+    sfx: 0.8,
+    music: 0.45,
+    ui: 0.7,
+  },
+};
+
 export function DevPanel({
   status,
   boot,
@@ -71,10 +91,11 @@ export function DevPanel({
   onOverlayMaskChange,
   useWorker = false,
   onUseWorkerChange,
-  useThree = false,
-  onUseThreeChange,
   shadowQuality = DEFAULT_SHADOW_QUALITY,
   onShadowQualityChange,
+  audioSettings = DEFAULT_AUDIO_SETTINGS,
+  onAudioVolumeChange,
+  onAudioMutedChange,
 }: Props) {
   const [collapsed, setCollapsed] = useState(false);
   const [stats, setStats] = useState<SimRuntimeStats | null>(runtime ? runtime.getStats() : null);
@@ -111,13 +132,19 @@ export function DevPanel({
     () => onUseWorkerChange?.(!useWorker),
     [onUseWorkerChange, useWorker],
   );
-  const onThreeToggle = useCallback(
-    () => onUseThreeChange?.(!useThree),
-    [onUseThreeChange, useThree],
-  );
   const onShadowQuality = useCallback(
     (quality: ShadowQuality) => () => onShadowQualityChange?.(quality),
     [onShadowQualityChange],
+  );
+  const onAudioMuteToggle = useCallback(
+    () => onAudioMutedChange?.(!audioSettings.muted),
+    [audioSettings.muted, onAudioMutedChange],
+  );
+  const onAudioVolume = useCallback(
+    (channel: AudioChannel) => (event: ChangeEvent<HTMLInputElement> | FormEvent<HTMLInputElement>) => {
+      onAudioVolumeChange?.(channel, Number(event.currentTarget.value) / 100);
+    },
+    [onAudioVolumeChange],
   );
   const onSpeed = useCallback((speed: Speed) => () => runtime?.setSpeed(speed), [runtime]);
   const onOverlay = useCallback(
@@ -180,7 +207,9 @@ export function DevPanel({
     >
       <header className="dev-panel__head" onClick={toggle} role="button" tabIndex={0}>
         <span className="dev-panel__title">unsettled · dev</span>
-        <span className="dev-panel__toggle">{collapsed ? "[+]" : "[−]"}</span>
+        <span className="dev-panel__toggle">
+          <Icon name={collapsed ? "plus" : "minus"} />
+        </span>
       </header>
       <div className="dev-panel__body">
         <span className="dev-panel__label">app</span>
@@ -197,12 +226,21 @@ export function DevPanel({
 
         <span className="dev-panel__label">renderer</span>
         <span className="dev-panel__value" data-testid="dev-panel-renderer">
-          {useThree ? "three" : "primitive"}
+          three
         </span>
 
         <span className="dev-panel__label">shadows</span>
         <span className="dev-panel__value" data-testid="dev-panel-shadows">
           {shadowQuality}
+        </span>
+
+        <span className="dev-panel__label">audio</span>
+        <span
+          className={`dev-panel__value ${audioSettings.muted ? "dev-panel__value--warn" : "dev-panel__value--ok"}`}
+          data-testid="dev-panel-audio-state"
+        >
+          {audioSettings.muted ? "muted" : "on"}
+          {audioSettings.reducedMotion ? " · reduced" : ""}
         </span>
 
         <span className="dev-panel__label">sim</span>
@@ -383,13 +421,29 @@ export function DevPanel({
           </button>
           <button
             type="button"
-            onClick={onThreeToggle}
-            data-testid="dev-panel-use-three"
-            aria-pressed={useThree}
-            className={useThree ? "is-active" : undefined}
+            onClick={onAudioMuteToggle}
+            data-testid="dev-panel-audio-mute"
+            aria-pressed={audioSettings.muted}
+            className={audioSettings.muted ? "is-active" : undefined}
           >
-            {useThree ? "three on" : "three off"}
+            <Icon name={audioSettings.muted ? "mute" : "audio"} />
+            {audioSettings.muted ? "muted" : "audio on"}
           </button>
+          {AUDIO_CHANNELS.map((channel) => (
+            <label key={channel} className="dev-panel__audio-slider">
+              <Icon name={audioIconForChannel(channel)} />
+              <span>{channel}</span>
+              <input
+                type="range"
+                min="0"
+                max="100"
+                value={Math.round(audioSettings.volumes[channel] * 100)}
+                onInput={onAudioVolume(channel)}
+                data-testid={`dev-panel-audio-${channel}`}
+                aria-label={`${channel} volume`}
+              />
+            </label>
+          ))}
           {SHADOW_QUALITIES.map((quality) => (
             <button
               key={quality}
@@ -408,7 +462,8 @@ export function DevPanel({
             data-testid="dev-panel-pause"
             aria-pressed={live.paused}
           >
-            {live.paused ? "▶ resume" : "❚❚ pause"}
+            <Icon name={live.paused ? "play" : "pause"} />
+            {live.paused ? "resume" : "pause"}
           </button>
           <button
             type="button"
@@ -417,7 +472,7 @@ export function DevPanel({
             disabled={!live.paused}
             title="step one tick (paused only)"
           >
-            ▷ step
+            <Icon name="step" />step
           </button>
           {speedButtons.map((s) => (
             <button
@@ -521,6 +576,13 @@ function overlaySummary(mask: OverlayMask): string {
   if (isOverlayEnabled(mask, DEBUG_OVERLAYS.costGrid)) names.push("cost");
   if (isOverlayEnabled(mask, DEBUG_OVERLAYS.stuckIndicators)) names.push("stuck");
   return names.length > 0 ? names.join(" · ") : "—";
+}
+
+function audioIconForChannel(channel: AudioChannel): "ambient" | "sfx" | "music" | "audio" {
+  if (channel === "ambient") return "ambient";
+  if (channel === "sfx") return "sfx";
+  if (channel === "music") return "music";
+  return "audio";
 }
 
 function readPathDiagnostics(runtime: SimRuntime | null): PathfindingDiagnostics | null {

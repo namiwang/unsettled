@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import type { AudioBusSettings, AudioChannel } from "../../src/audio/AudioBus";
 import type { BootResult } from "../../src/engine/content/loader";
 import type { PickedTile } from "../../src/render/picking";
 import type { RenderStatsSnapshot } from "../../src/render/stats";
@@ -20,10 +21,11 @@ async function mountPanel(props: {
   runtime?: SimRuntime | null;
   renderStats?: RenderStatsSnapshot | null;
   pickedTile?: PickedTile | null;
-  useThree?: boolean;
-  onUseThreeChange?: (useThree: boolean) => void;
   shadowQuality?: ShadowQuality;
   onShadowQualityChange?: (quality: ShadowQuality) => void;
+  audioSettings?: AudioBusSettings;
+  onAudioVolumeChange?: (channel: AudioChannel, volume: number) => void;
+  onAudioMutedChange?: (muted: boolean) => void;
 }) {
   const { createRoot } = await import("react-dom/client");
   const { flushSync } = await import("react-dom");
@@ -43,12 +45,15 @@ async function mountPanel(props: {
         runtime: props.runtime ?? null,
         renderStats: props.renderStats ?? null,
         pickedTile: props.pickedTile ?? null,
-        useThree: props.useThree ?? false,
-        ...(props.onUseThreeChange ? { onUseThreeChange: props.onUseThreeChange } : {}),
         ...(props.shadowQuality ? { shadowQuality: props.shadowQuality } : {}),
         ...(props.onShadowQualityChange
           ? { onShadowQualityChange: props.onShadowQualityChange }
           : {}),
+        ...(props.audioSettings ? { audioSettings: props.audioSettings } : {}),
+        ...(props.onAudioVolumeChange
+          ? { onAudioVolumeChange: props.onAudioVolumeChange }
+          : {}),
+        ...(props.onAudioMutedChange ? { onAudioMutedChange: props.onAudioMutedChange } : {}),
       }),
     );
   });
@@ -212,26 +217,18 @@ describe("DevPanel", () => {
     expect(runtime.setSpeed).toHaveBeenCalledWith(4);
   });
 
-  it("shows and toggles the renderer mode without touching runtime controls", async () => {
+  it("shows three as the sole renderer mode without a fallback toggle", async () => {
     const runtime = fakeRuntime({ tick: 0, tps: 4, speed: 1, paused: false });
-    const onUseThreeChange = vi.fn();
     const container = await mountPanel({
       status: "ready",
       boot: null,
       runtime,
-      useThree: true,
-      onUseThreeChange,
     });
 
     expect(container.querySelector('[data-testid="dev-panel-renderer"]')?.textContent).toBe(
       "three",
     );
-    const toggle = container.querySelector(
-      '[data-testid="dev-panel-use-three"]',
-    ) as HTMLButtonElement;
-    expect(toggle.getAttribute("aria-pressed")).toBe("true");
-    toggle.click();
-    expect(onUseThreeChange).toHaveBeenCalledWith(false);
+    expect(container.querySelector('[data-testid="dev-panel-use-three"]')).toBeNull();
     expect(runtime.pause).not.toHaveBeenCalled();
   });
 
@@ -242,7 +239,6 @@ describe("DevPanel", () => {
       status: "ready",
       boot: null,
       runtime,
-      useThree: true,
       shadowQuality: "blob",
       onShadowQualityChange,
     });
@@ -255,5 +251,40 @@ describe("DevPanel", () => {
     maps.click();
     expect(onShadowQualityChange).toHaveBeenCalledWith("maps");
     expect(runtime.pause).not.toHaveBeenCalled();
+  });
+
+  it("shows and updates audio mute and per-channel volume controls", async () => {
+    const runtime = fakeRuntime({ tick: 0, tps: 4, speed: 1, paused: false });
+    const onAudioVolumeChange = vi.fn();
+    const onAudioMutedChange = vi.fn();
+    const container = await mountPanel({
+      status: "ready",
+      boot: null,
+      runtime,
+      audioSettings: {
+        muted: false,
+        reducedMotion: true,
+        volumes: { ambient: 0.7, sfx: 0.6, music: 0.5, ui: 0.4 },
+      },
+      onAudioVolumeChange,
+      onAudioMutedChange,
+    });
+
+    expect(container.querySelector('[data-testid="dev-panel-audio-state"]')?.textContent).toBe(
+      "on · reduced",
+    );
+    const mute = container.querySelector(
+      '[data-testid="dev-panel-audio-mute"]',
+    ) as HTMLButtonElement;
+    mute.click();
+    expect(onAudioMutedChange).toHaveBeenCalledWith(true);
+
+    const ambient = container.querySelector(
+      '[data-testid="dev-panel-audio-ambient"]',
+    ) as HTMLInputElement;
+    expect(ambient.value).toBe("70");
+    ambient.value = "25";
+    ambient.dispatchEvent(new Event("input", { bubbles: true }));
+    expect(onAudioVolumeChange).toHaveBeenCalledWith("ambient", 0.25);
   });
 });

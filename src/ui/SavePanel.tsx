@@ -19,6 +19,7 @@ import {
 import type { SnapshotState } from "../engine/snapshot";
 import type { SimRuntime } from "../runtime/sim";
 import { Modal } from "./Modal";
+import { Icon } from "./shell/Icon";
 
 interface SavePanelProps {
   readonly runtime: SimRuntime | null;
@@ -192,7 +193,7 @@ export function SavePanel({
         onClick={() => setOpen((current) => !current)}
         aria-expanded={open}
       >
-        Save / Load
+        <Icon name="save" />Save / Load
       </button>
       {open && (
         <div className="save-panel__popover">
@@ -201,7 +202,7 @@ export function SavePanel({
             <input value={title} onChange={(event) => setTitle(event.target.value)} />
           </label>
           <button type="button" onClick={save} disabled={!runtime || busy}>
-            Save
+            <Icon name="save" />Save
           </button>
           {error && <p className="save-panel__error">{error}</p>}
           <div className="save-panel__list" role="list" aria-label="saved games">
@@ -221,18 +222,18 @@ export function SavePanel({
                       type="button"
                       onClick={() => setConfirm({ kind: "load", item })}
                     >
-                      Load
+                      <Icon name="load" />Load
                     </button>
                     {item.kind === "manual" && (
                       <>
                         <button type="button" onClick={() => startRename(item.save)}>
-                          Rename
+                          <Icon name="rename" />Rename
                         </button>
                         <button
                           type="button"
                           onClick={() => setConfirm({ kind: "delete", save: item.save })}
                         >
-                          Delete
+                          <Icon name="delete" />Delete
                         </button>
                       </>
                     )}

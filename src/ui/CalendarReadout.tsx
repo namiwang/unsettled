@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 
 import type { SimRuntime } from "../runtime/sim";
+import { Icon } from "./shell/Icon";
 
 interface Props {
   readonly runtime: SimRuntime | null;
@@ -33,9 +34,11 @@ export function CalendarReadout({ runtime }: Props) {
   return (
     <div className="calendar-readout" aria-label="calendar and temperature">
       <span data-testid="calendar-readout-date">
+        <Icon name="calendar" />{" "}
         Year {snapshot.year}, {snapshot.season}, Month {snapshot.month}, Day {snapshot.dayOfMonth}
       </span>
       <span className="calendar-readout__temp" data-testid="calendar-readout-temp">
+        <Icon name="temp" />{" "}
         Temp {Math.round(snapshot.temperatureC)}°C
       </span>
     </div>
