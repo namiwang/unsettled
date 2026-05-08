@@ -87,6 +87,8 @@ export function createMainThreadSimRuntime(options: SimRuntimeOptions = {}): Sim
     getLatestNotification: () => sim.getLatestNotification(),
     getNotifications: () => sim.getNotifications(),
     getWarnings: () => sim.getWarnings(),
+    getProfessionQuotas: () => sim.getProfessionQuotas(),
+    commandSetProfessionQuota: (professionId, target) => sim.commandSetProfessionQuota(professionId, target),
   };
 
   function readStats(): SimRuntimeStats {

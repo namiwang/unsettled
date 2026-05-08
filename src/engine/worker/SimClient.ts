@@ -309,6 +309,18 @@ export class SimClient {
       getLatestNotification: () => this.latestNotification,
       getNotifications: () => this.notifications,
       getWarnings: () => this.warnings,
+      getProfessionQuotas: () => {
+        // For worker runtime, this would need to be fetched from the worker
+        // For now, return empty array as profession UI mainly uses commands
+        return [];
+      },
+      commandSetProfessionQuota: (professionId, target) => {
+        void this.applyInput({ kind: "setProfessionQuota", professionId, target }).catch((err) => {
+          this.status = "error";
+          this.lastError = errorMessage(err);
+        });
+        return true;
+      },
     };
   }
 

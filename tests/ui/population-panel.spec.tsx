@@ -69,6 +69,7 @@ function citizen(id: number, lifeStage: CitizenRenderSnapshot["lifeStage"]): Cit
     name: "Citizen " + id,
     ageYears: lifeStage === "child" ? 1 : lifeStage === "elder" ? 12 : 3,
     lifeStage,
+    professionId: lifeStage === "adult" ? "profession.laborer" : null,
     partnerId: null,
     householdId: null,
     parentIds: null,

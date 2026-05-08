@@ -835,3 +835,107 @@ body {
 .building-inspector__workers span {
   text-align: center;
 }
+
+/* Town Hall Panel */
+.town-hall-panel {
+  position: fixed;
+  top: 168px;
+  right: 10px;
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+}
+
+.town-hall-panel__trigger {
+  min-width: 128px;
+  padding: 8px 14px;
+  font: inherit;
+  background: var(--panel-bg);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  cursor: pointer;
+  color: var(--fg);
+  transition: background-color 0.15s;
+}
+
+.town-hall-panel__trigger[aria-expanded="true"],
+.town-hall-panel__trigger:hover {
+  background: var(--panel-hover);
+}
+
+.town-hall-panel__body {
+  width: 340px;
+  margin-top: 6px;
+  padding: 10px 12px;
+  background: var(--panel-bg);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+}
+
+.town-hall-panel__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border);
+}
+
+.town-hall-panel__head h2 {
+  margin: 0;
+  font-size: 15px;
+}
+
+.town-hall-panel__rows {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.town-hall-panel__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 8px;
+  background: rgba(255, 255, 255, 0.02);
+  border-radius: 3px;
+}
+
+.town-hall-panel__name {
+  flex: 1;
+  font-size: 13px;
+}
+
+.town-hall-panel__controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.town-hall-panel__btn {
+  min-width: 28px;
+  min-height: 28px;
+  padding: 0;
+  font: inherit;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  background: transparent;
+  color: var(--fg);
+  cursor: pointer;
+}
+
+.town-hall-panel__btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.4;
+}
+
+.town-hall-panel__btn:not(:disabled):hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.town-hall-panel__value {
+  min-width: 48px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}

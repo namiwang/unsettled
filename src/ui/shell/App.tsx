@@ -18,6 +18,7 @@ import { TileInspector } from "../Inspector/TileInspector";
 import { IDLE_PLACEMENT, openBuildMenu, type PlacementState } from "../placement";
 import { PopulationPanel } from "../PopulationPanel";
 import { SavePanel } from "../SavePanel";
+import { TownHallPanel } from "../TownHallPanel";
 import { WarningsPanel } from "../WarningsPanel";
 
 const DEFAULT_SIM_SEED = 1n;
@@ -194,6 +195,9 @@ export function App() {
       )}
       {status === "ready" && <EventLog runtime={runtime} />}
       {status === "ready" && <PopulationPanel runtime={runtime} />}
+      {status === "ready" && boot && boot.ok && (
+        <TownHallPanel runtime={runtime} professionDefs={boot.bundle.professions} />
+      )}
       <BuildingInspector
         runtime={runtime}
         buildingId={selectedBuildingId}

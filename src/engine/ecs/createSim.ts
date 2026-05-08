@@ -1,3 +1,5 @@
+import type { Entity } from "@esengine/ecs-framework";
+
 import {
   type BuildingPlacementInput,
   type BuildingPlacementValidation,
@@ -58,6 +60,10 @@ import {
   type PathfindingService,
   PathfindingSystem,
 } from "../../runtime/pathfinding";
+import {
+  ProfessionAssignment,
+  type ProfessionQuota,
+} from "../../runtime/professions";
 import type { SimCommand, TileCoord } from "../../runtime/protocol";
 import { createResourceCatalog, RESOURCE_FIREWOOD } from "../../runtime/resources";
 import {
@@ -150,6 +156,8 @@ export interface Sim {
   getWarnings(): CitizenNotification[];
   commandSetBuildingWorkers(buildingId: number, workers: number): boolean;
   commandSnoozeWarning(warningKind: WarningKind): boolean;
+  getProfessionQuotas(): readonly ProfessionQuota[];
+  commandSetProfessionQuota(professionId: string, target: number): boolean;
   takeSnapshot(): SimSnapshot;
   dispose(): void;
 }
@@ -202,6 +210,7 @@ export function createSim(options: SimOptions = {}): Sim {
   const resourceCatalog = createResourceCatalog(options.contentBundle);
   const buildingCatalog = createBuildingCatalog(options.contentBundle);
   const buildings = createBuildingRegistry(buildingCatalog);
+  const professions = new ProfessionAssignment(options.contentBundle ?? { contentVersion: "0.0.0", resources: [], buildings: [], professions: [] });
   const households = createHouseholdRegistry();
   const populationStats = createPopulationStatsRegistry();
   const resourceNodes = createResourceNodeRegistry(world);
@@ -235,6 +244,7 @@ export function createSim(options: SimOptions = {}): Sim {
       pathfinding,
       notifications,
       populationStats,
+      professions,
     });
     trace.ticks = tick;
   } else {
@@ -313,6 +323,7 @@ export function createSim(options: SimOptions = {}): Sim {
     getTick: () => tick,
     enableAutonomousStarterJobs: autonomousJobs,
     buildings,
+    professionDefs: options.contentBundle?.professions ?? [],
   });
   jobMarketSystem.updateOrder = PHASE_THIRD - 10;
   const movementSystem = new MovementSystem({ pathfinding, notifications, getTick: () => tick });
@@ -529,6 +540,18 @@ export function createSim(options: SimOptions = {}): Sim {
         });
       }
       runSurvivalDailyTick(nextTick);
+      // Re-assign professions monthly after lifecycle changes
+      if (nextTick !== 0 && nextTick % TICKS_PER_MONTH === 0) {
+        const adultEntities = citizens
+          .ids()
+          .map((cid) => citizens.getEntity(cid))
+          .filter((entity): entity is Entity => {
+            if (!entity) return false;
+            const identity = entity.getComponent(Identity);
+            return identity !== null && identity.lifeStage === "adult" && identity.deceasedAt === null;
+          });
+        professions.assignProfessions(adultEntities);
+      }
       tick = nextTick;
       trace.ticks = tick;
     },
@@ -623,6 +646,8 @@ export function createSim(options: SimOptions = {}): Sim {
           return sim.commandSetBuildingWorkers(command.buildingId, command.workers);
         case "snoozeWarning":
           return sim.commandSnoozeWarning(command.warningKind);
+        case "setProfessionQuota":
+          return sim.commandSetProfessionQuota(command.professionId, command.target);
       }
     },
     getResourceNodes(): ResourceNodeSnapshot[] {
@@ -757,6 +782,22 @@ export function createSim(options: SimOptions = {}): Sim {
       notifications.snooze(warningKind, absoluteDayFromTick(tick), 30);
       return true;
     },
+    getProfessionQuotas(): readonly ProfessionQuota[] {
+      return professions.getAllQuotas();
+    },
+    commandSetProfessionQuota(professionId: string, target: number): boolean {
+      professions.setQuota(professionId, target);
+      const adultEntities = citizens
+        .ids()
+        .map((cid) => citizens.getEntity(cid))
+        .filter((entity): entity is Entity => {
+          if (!entity) return false;
+          const identity = entity.getComponent(Identity);
+          return identity !== null && identity.lifeStage === "adult" && identity.deceasedAt === null;
+        });
+      professions.assignProfessions(adultEntities);
+      return true;
+    },
     takeSnapshot(): SimSnapshot {
       const citizenSnapshots = readCitizens();
       return takeSnapshot({
@@ -779,6 +820,7 @@ export function createSim(options: SimOptions = {}): Sim {
           coldWarningEmitted,
           notifications,
           populationStats,
+          professions,
         ),
       });
     },
@@ -837,6 +879,7 @@ function restoreSimState(options: {
   readonly pathfinding: PathfindingService;
   readonly notifications: NotificationCenter;
   readonly populationStats: ReturnType<typeof createPopulationStatsRegistry>;
+  readonly professions: ProfessionAssignment;
 }): void {
   const runtime = options.snapshot.runtime;
   options.resourceNodes.restore(runtime.resourceNodes as readonly ResourceNodeSnapshot[]);
@@ -853,6 +896,9 @@ function restoreSimState(options: {
     runtime.notificationSnoozes as never,
   );
   options.populationStats.restore(runtime.populationStats);
+  if (runtime.professions) {
+    options.professions.restore(runtime.professions);
+  }
 
   const identityByCitizen = new Map(
     runtime.citizenIdentities.map((entry) => [entry.citizenId, entry]),
@@ -872,6 +918,7 @@ function restoreSimState(options: {
     });
     spawned.identity.ageYears = identity?.ageYears ?? spawned.identity.ageYears;
     spawned.identity.lifeStage = (identity?.lifeStage ?? spawned.identity.lifeStage) as typeof spawned.identity.lifeStage;
+    spawned.identity.professionId = identity?.professionId ?? null;
     spawned.identity.partnerId = identity?.partnerId ?? null;
     spawned.identity.householdId = identity?.householdId ?? null;
     spawned.identity.parentIds = restoreParentIds(identity?.parentIds);
@@ -1170,6 +1217,7 @@ function runtimeSnapshot(
   coldWarningEmitted: boolean,
   notifications: NotificationCenter,
   populationStats: ReturnType<typeof createPopulationStatsRegistry>,
+  professions: ProfessionAssignment,
 ): SnapshotRuntimeState {
   const citizenIds = citizenRegistry.ids();
   return {
@@ -1212,6 +1260,7 @@ function runtimeSnapshot(
               name: identity.name,
               ageYears: identity.ageYears,
               lifeStage: identity.lifeStage,
+              professionId: identity.professionId,
               partnerId: identity.partnerId,
               householdId: identity.householdId,
               parentIds: identity.parentIds,
@@ -1230,6 +1279,7 @@ function runtimeSnapshot(
               name: "Citizen " + citizenId,
               ageYears: 2,
               lifeStage: "child",
+              professionId: null,
               partnerId: null,
               householdId: null,
               parentIds: null,
@@ -1271,6 +1321,7 @@ function runtimeSnapshot(
       .sort((left, right) => left.citizenId - right.citizenId),
     jobs: jobs.map((job) => ({ ...job })),
     reservations: reservations.all(),
+    professions: professions.snapshot(),
     notifications: notifications.all().map((notification) => ({ ...notification })),
     notificationSnoozes: notifications.snoozes().map((snooze) => ({ ...snooze })),
     populationStats: populationStats.snapshot(),

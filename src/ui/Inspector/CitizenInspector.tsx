@@ -41,6 +41,12 @@ export function CitizenInspector({ runtime, citizenId, onClose }: CitizenInspect
       <dl className="building-inspector__body">
         <dt>State</dt>
         <dd>{citizen.lifeStage}</dd>
+        {citizen.professionId && (
+          <>
+            <dt>Profession</dt>
+            <dd>{citizen.professionId.replace("profession.", "")}</dd>
+          </>
+        )}
         <dt>Age</dt>
         <dd>{formatAge(citizen.ageYears)} years</dd>
         {citizen.lifeStage === "dead" && (

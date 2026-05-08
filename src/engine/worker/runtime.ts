@@ -9,6 +9,7 @@ import type { HouseholdSnapshot } from "../../runtime/households";
 import type { LooseItemSnapshot } from "../../runtime/items";
 import type { JobSnapshot } from "../../runtime/jobs";
 import type { PathfindingDiagnostics } from "../../runtime/pathfinding";
+import type { ProfessionQuota } from "../../runtime/professions";
 import type { PopulationStatsSnapshot } from "../../runtime/stats";
 import type { WarningKind } from "../../runtime/survival";
 import type { EnvironmentSnapshot, ResourceNodeSnapshot } from "../../runtime/world";
@@ -98,6 +99,8 @@ export interface SimRuntimeProjection {
   getLatestNotification(): CitizenNotification | null;
   getNotifications(): readonly CitizenNotification[];
   getWarnings(): readonly CitizenNotification[];
+  getProfessionQuotas(): readonly ProfessionQuota[];
+  commandSetProfessionQuota(professionId: string, target: number): boolean;
 }
 
 export interface InterpolatedPositionBuffer {

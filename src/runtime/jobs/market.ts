@@ -1,6 +1,7 @@
 import type { Entity } from "@esengine/ecs-framework";
 import { EntitySystem, Matcher } from "@esengine/ecs-framework";
 
+import type { ProfessionDef } from "../../engine/content/schema";
 import { type BuildingRegistry, type BuildingSnapshot, stockpileSlotHasResource } from "../buildings";
 import { calendarFromTick } from "../calendar";
 import { Carry, Home } from "../citizens/components";
@@ -31,7 +32,7 @@ import {
   slotReservationKey,
 } from "./reservations";
 import { findAdjacentWorkTile } from "./targets";
-import type { JobSnapshot } from "./types";
+import type { JobKind, JobSnapshot, WorkplaceRecipeKind } from "./types";
 import { Work } from "./work";
 
 export interface JobMarketSystemOptions {
@@ -45,6 +46,7 @@ export interface JobMarketSystemOptions {
   readonly getTick: () => number;
   readonly enableAutonomousStarterJobs?: boolean;
   readonly buildings?: BuildingRegistry;
+  readonly professionDefs?: readonly ProfessionDef[];
 }
 
 const BUILD_HAUL_PRIORITY = 80;
@@ -53,6 +55,16 @@ const SURVIVAL_HAUL_PRIORITY = 68;
 const SURVIVAL_WORK_PRIORITY = 58;
 const HOME_FUEL_PRIORITY = 95;
 const MAX_LABOR_SLOTS = 2;
+const LABORER_PROFESSION_ID = "profession.laborer";
+const FALLBACK_JOB_KINDS = new Set<JobKind>(["chop", "gather", "haul", "buildHaul", "labor", "buildingHaul"]);
+const WORKPLACE_RECIPE_PROFESSIONS: Record<WorkplaceRecipeKind, string> = {
+  cropHarvest: "profession.farmer",
+  fisher: "profession.fisher",
+  foresterPlant: "profession.forester",
+  woodcutter: "profession.woodcutter",
+};
+
+type ProfessionClaimPass = "profession" | "fallback";
 
 export class JobMarketSystem extends EntitySystem {
   private readonly jobs: JobQueue;
@@ -65,6 +77,7 @@ export class JobMarketSystem extends EntitySystem {
   private readonly getTick: () => number;
   private readonly enableAutonomousStarterJobs: boolean;
   private readonly buildings: BuildingRegistry | null;
+  private readonly professionsById: ReadonlyMap<string, ProfessionDef>;
 
   constructor(options: JobMarketSystemOptions) {
     super(Matcher.all(Identity, Position, Movement, Carry, Work, Needs));
@@ -78,6 +91,7 @@ export class JobMarketSystem extends EntitySystem {
     this.getTick = options.getTick;
     this.enableAutonomousStarterJobs = options.enableAutonomousStarterJobs ?? false;
     this.buildings = options.buildings ?? null;
+    this.professionsById = new Map(options.professionDefs?.map((profession) => [profession.id, profession]) ?? []);
   }
 
   protected override process(entities: readonly Entity[]): void {
@@ -570,16 +584,22 @@ export class JobMarketSystem extends EntitySystem {
       if (work.currentJobId !== null || movement.state !== "idle") continue;
       if (home?.homeId !== null && isNightTick(this.getTick())) continue;
 
-      for (const job of this.jobs.pending()) {
-        if (!this.canClaim(job, identity.citizenId, carry)) continue;
-        if (!this.reserveJob(job)) continue;
-        const claimed = this.jobs.claim(job.id, identity.citizenId);
-        if (!claimed) {
-          this.reservations.releaseOwner(job.id);
-          continue;
+      for (const pass of claimPasses(identity.professionId)) {
+        let assigned = false;
+        for (const job of this.jobs.pending()) {
+          if (!this.canClaim(job, identity.citizenId, carry)) continue;
+          if (!canClaimJobForProfession(job, identity.professionId, this.professionsById, pass)) continue;
+          if (!this.reserveJob(job)) continue;
+          const claimed = this.jobs.claim(job.id, identity.citizenId);
+          if (!claimed) {
+            this.reservations.releaseOwner(job.id);
+            continue;
+          }
+          work.assign(claimed.id, initialStage(claimed));
+          assigned = true;
+          break;
         }
-        work.assign(claimed.id, initialStage(claimed));
-        break;
+        if (assigned) break;
       }
     }
   }
@@ -678,6 +698,53 @@ export class JobMarketSystem extends EntitySystem {
     }
     return ok;
   }
+}
+
+export function canClaimJobForProfession(
+  job: JobSnapshot,
+  professionId: string | null,
+  professionsById: ReadonlyMap<string, ProfessionDef>,
+  pass: ProfessionClaimPass,
+): boolean {
+  if (professionsById.size === 0) return true;
+  if (job.kind === "eat" || job.kind === "eatFromBuilding") return true;
+
+  const normalizedProfessionId = professionId ?? LABORER_PROFESSION_ID;
+  const requiredProfessionId = requiredProfessionForJob(job);
+  if (requiredProfessionId !== null) {
+    return pass === "profession" && normalizedProfessionId === requiredProfessionId;
+  }
+
+  if (pass === "profession") {
+    return professionHasJob(professionsById.get(normalizedProfessionId), job.kind);
+  }
+
+  if (!canFallbackToLaborer(professionsById.get(normalizedProfessionId), normalizedProfessionId)) {
+    return false;
+  }
+
+  const laborer = professionsById.get(LABORER_PROFESSION_ID);
+  return laborer ? professionHasJob(laborer, job.kind) : FALLBACK_JOB_KINDS.has(job.kind);
+}
+
+function claimPasses(professionId: string | null): readonly ProfessionClaimPass[] {
+  if (professionId === null || professionId === LABORER_PROFESSION_ID) return ["fallback"];
+  return ["profession", "fallback"];
+}
+
+function canFallbackToLaborer(profession: ProfessionDef | undefined, professionId: string): boolean {
+  if (professionId === LABORER_PROFESSION_ID) return true;
+  return profession?.fallbackToLaborer ?? true;
+}
+
+function professionHasJob(profession: ProfessionDef | undefined, kind: JobKind): boolean {
+  return profession?.jobs.includes(kind) ?? false;
+}
+
+function requiredProfessionForJob(job: JobSnapshot): string | null {
+  if (job.kind === "workplaceWork") return WORKPLACE_RECIPE_PROFESSIONS[job.recipe];
+  if (job.kind === "buildingGather") return "profession.gatherer";
+  return null;
 }
 
 export function createJobMarketDependencies(): { reservations: ReservationLedger } {

@@ -12,6 +12,7 @@ export class Identity extends Component {
   name: string;
   ageYears: number;
   lifeStage: LifeStage;
+  professionId: string | null = null;
   partnerId: number | null = null;
   householdId: number | null = null;
   parentIds: [number, number] | null = null;

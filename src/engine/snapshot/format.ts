@@ -118,6 +118,7 @@ export interface SnapshotRuntimeState {
     readonly name: string;
     readonly ageYears: number;
     readonly lifeStage?: string;
+    readonly professionId?: string | null;
     readonly partnerId?: number | null;
     readonly householdId?: number | null;
     readonly parentIds?: readonly number[] | null;
@@ -147,6 +148,9 @@ export interface SnapshotRuntimeState {
   }[];
   readonly jobs: readonly Record<string, unknown>[];
   readonly reservations: readonly { readonly key: string; readonly ownerJobId: number }[];
+  readonly professions?: {
+    readonly quotas: readonly { readonly professionId: string; readonly target: number; readonly current: number }[];
+  };
   readonly notifications: readonly Record<string, unknown>[];
   readonly notificationSnoozes: readonly { readonly warningKind: string; readonly untilDay: number }[];
   readonly populationStats: PopulationStatsSnapshot | null;
@@ -168,6 +172,7 @@ export const EMPTY_RUNTIME_STATE: SnapshotRuntimeState = {
   citizenWork: [],
   jobs: [],
   reservations: [],
+  professions: { quotas: [] },
   notifications: [],
   notificationSnoozes: [],
   populationStats: null,

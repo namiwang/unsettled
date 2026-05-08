@@ -12,6 +12,7 @@ export interface CitizenRenderSnapshot extends SnapshotCitizen {
   readonly name: string;
   readonly ageYears: number;
   readonly lifeStage: LifeStage;
+  readonly professionId: string | null;
   readonly partnerId: number | null;
   readonly householdId: number | null;
   readonly parentIds: readonly [number, number] | null;
@@ -50,6 +51,7 @@ export function citizenSnapshotFromEntity(entity: Entity): CitizenRenderSnapshot
     name: identity.name,
     ageYears: identity.ageYears,
     lifeStage: identity.lifeStage,
+    professionId: identity.professionId,
     partnerId: identity.partnerId,
     householdId: home.householdId ?? identity.householdId,
     parentIds: identity.parentIds ? ([...identity.parentIds] as [number, number]) : null,

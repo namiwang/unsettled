@@ -101,6 +101,11 @@ const SnoozeWarningInputSchema = Schema.Struct({
   kind: Schema.Literal("snoozeWarning"),
   warningKind: WarningKindSchema,
 });
+const SetProfessionQuotaInputSchema = Schema.Struct({
+  kind: Schema.Literal("setProfessionQuota"),
+  professionId: Schema.String,
+  target: U8Schema,
+});
 
 export const SimInputSchema = Schema.Union(
   GotoInputSchema,
@@ -113,6 +118,7 @@ export const SimInputSchema = Schema.Union(
   DemolishBuildingInputSchema,
   SetBuildingWorkersInputSchema,
   SnoozeWarningInputSchema,
+  SetProfessionQuotaInputSchema,
 );
 export type SimInput = typeof SimInputSchema.Type;
 
@@ -210,6 +216,7 @@ const CitizenSnapshotSchema = Schema.Struct({
   name: Schema.String,
   ageYears: NonNegativeNumberSchema,
   lifeStage: LifeStageSchema,
+  professionId: Schema.NullOr(Schema.String),
   partnerId: Schema.NullOr(U32Schema),
   householdId: Schema.NullOr(U32Schema),
   parentIds: Schema.NullOr(Schema.Tuple(U32Schema, U32Schema)),

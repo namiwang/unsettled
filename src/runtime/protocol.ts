@@ -60,6 +60,12 @@ export interface SnoozeWarningCommand {
   readonly warningKind: WarningKind;
 }
 
+export interface SetProfessionQuotaCommand {
+  readonly kind: "setProfessionQuota";
+  readonly professionId: string;
+  readonly target: number;
+}
+
 export type SimCommand =
   | GotoCommand
   | EnqueueChopCommand
@@ -70,4 +76,5 @@ export type SimCommand =
   | PlaceBuildingCommand
   | DemolishBuildingCommand
   | SetBuildingWorkersCommand
-  | SnoozeWarningCommand;
+  | SnoozeWarningCommand
+  | SetProfessionQuotaCommand;

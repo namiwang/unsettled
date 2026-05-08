@@ -133,6 +133,7 @@ describe("worker protocol", () => {
           carryResourceId: null,
           carryCount: 0,
           currentJobId: null,
+          professionId: "profession.laborer",
         },
       ],
       diagnostics: {
