@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 
+import { t } from "../i18n";
 import type { SimRuntime } from "../runtime/sim";
 import { countPopulation, type PopulationStatsSnapshot } from "../runtime/stats";
 import { Icon } from "./shell/Icon";
@@ -57,7 +58,7 @@ export function PopulationPanel({ runtime }: PopulationPanelProps) {
           <AgeBars children={counts.children} adults={counts.adults} elders={counts.elders} />
           <PopulationChart stats={stats} />
           <table className="population-panel__table">
-            <caption>Last monthly samples</caption>
+            <caption>{t("population.tableCaption")}</caption>
             <thead>
               <tr>
                 <th>Month</th>
@@ -69,7 +70,7 @@ export function PopulationPanel({ runtime }: PopulationPanelProps) {
             <tbody>
               {recentSamples.length === 0 ? (
                 <tr>
-                  <td colSpan={4}>No monthly samples yet</td>
+                  <td colSpan={4}>{t("population.empty")}</td>
                 </tr>
               ) : (
                 recentSamples.map((sample) => (

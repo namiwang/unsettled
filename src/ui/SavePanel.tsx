@@ -17,6 +17,7 @@ import {
   writeAutosave,
 } from "../engine/persistence";
 import type { SnapshotState } from "../engine/snapshot";
+import { t } from "../i18n";
 import type { SimRuntime } from "../runtime/sim";
 import { Modal } from "./Modal";
 import { Icon } from "./shell/Icon";
@@ -206,7 +207,7 @@ export function SavePanel({
           </button>
           {error && <p className="save-panel__error">{error}</p>}
           <div className="save-panel__list" role="list" aria-label="saved games">
-            {items.length === 0 && <p className="save-panel__empty">No saves</p>}
+            {items.length === 0 && <p className="save-panel__empty">{t("save.empty")}</p>}
             {items.map((item) => {
               const thumbnail =
                 item.kind === "manual" ? thumbnails.get(item.save.saveId) : undefined;

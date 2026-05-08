@@ -110,6 +110,7 @@ export function BuildingInspector({ runtime, buildingId, onClose }: BuildingInsp
             <dd>#{household.id}</dd>
             <dt>Members</dt>
             <dd>{householdMembersText(householdMembers)}</dd>
+            {/* eslint-disable-next-line no-restricted-syntax -- technical inspector field label */}
             <dt>House stash</dt>
             <dd>{householdInventoryText(household)}</dd>
             <dt>Happiness</dt>

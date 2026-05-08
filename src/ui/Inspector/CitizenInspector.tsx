@@ -92,6 +92,7 @@ export function CitizenInspector({ runtime, citizenId, onClose }: CitizenInspect
         <dd>{citizen.householdId === null ? "none" : "#" + citizen.householdId}</dd>
         {household && (
           <>
+            {/* eslint-disable-next-line no-restricted-syntax -- technical inspector field label */}
             <dt>Household Mood</dt>
             <dd title={griefTitle(household)}>
               {household.happiness}/10{griefPenalty(household) > 0 ? " · -" + griefPenalty(household) + " grief" : ""}

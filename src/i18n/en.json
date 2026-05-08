@@ -1,0 +1,103 @@
+{
+  "app.title": "Unsettled",
+  "app.loading": "Loading…",
+  "app.error": "Failed to load content",
+
+  "start.title": "Unsettled",
+  "start.newGame": "New Game",
+  "start.loadGame": "Load Game",
+  "start.tutorial": "Start Tutorial",
+  "start.selectPreset": "Choose a Map",
+  "start.startGame": "Start Game",
+  "start.back": "Back",
+
+  "preset.valley": "Valley",
+  "preset.valley.desc": "A fertile valley carved by a river. Abundant forest and fish. Moderate winters.",
+  "preset.plains": "Plains",
+  "preset.plains.desc": "Open grassland with scattered woodland. Ideal for farming. Harsh winters.",
+  "preset.coastline": "Coastline",
+  "preset.coastline.desc": "Rocky coastal cliffs with ocean access. Trade routes available. Challenging terrain.",
+  "preset.tutorial": "Tutorial",
+  "preset.tutorial.desc": "A guided introduction to Unsettled. Learn to build, harvest, and survive winter.",
+
+  "tutorial.chapter1.title": "Welcome to Unsettled",
+  "tutorial.chapter1.step1": "Place a cottage near the river to house your settlers.",
+  "tutorial.chapter1.step2": "Your settlers need shelter before winter arrives.",
+  "tutorial.chapter1.step3": "Good. Your settlers now have a home.",
+
+  "tutorial.chapter2.title": "Food and Storage",
+  "tutorial.chapter2.step1": "Place a Forager hut to gather berries from the forest.",
+  "tutorial.chapter2.step2": "Build a Granary to store your food supply.",
+  "tutorial.chapter2.step3": "Your settlers are eating. Watch the food supply in the inventory panel.",
+
+  "tutorial.chapter3.title": "Survive the Winter",
+  "tutorial.chapter3.step1": "Place a Woodcutter to chop timber for firewood.",
+  "tutorial.chapter3.step2": "Place a Forager to gather extra food before the cold arrives.",
+  "tutorial.chapter3.step3": "Winter is coming. Keep fuel and food stocks high.",
+  "tutorial.chapter3.complete": "You have survived your first winter! Congratulations.",
+
+  "tutorial.skip": "Skip Tutorial",
+  "tutorial.next": "Next",
+  "tutorial.close": "Close",
+  "tutorial.chapter": "Chapter {n} of {total}",
+
+  "inspector.citizen.title": "Citizen",
+  "inspector.building.title": "Building",
+  "inspector.close": "Close",
+
+  "panel.inventory": "Inventory",
+  "panel.limits": "Limits",
+  "panel.graphs": "Graphs",
+  "panel.events": "Events",
+  "panel.settings": "Settings",
+  "panel.population": "Population",
+  "panel.professions": "Town Hall",
+  "panel.warnings": "Warnings",
+
+  "settings.locale": "Language",
+  "settings.audio": "Audio",
+  "settings.game": "Game",
+  "settings.reducedMotion": "Reduced motion",
+  "settings.volume.music": "Music",
+  "settings.volume.sfx": "Sound Effects",
+  "settings.volume.ambient": "Ambient",
+  "settings.volume.ui": "UI Sounds",
+
+  "keymap.buildMenu": "Build menu (B)",
+  "keymap.pause": "Pause/Play (Space)",
+  "keymap.faster": "Speed up (=)",
+  "keymap.slower": "Slow down (-)",
+  "keymap.save": "Save (S)",
+  "keymap.closeInspector": "Close inspector (Escape)",
+
+  "dev.validator.title": "Content Validator",
+  "dev.validator.paste": "Paste content JSON here…",
+  "dev.validator.validate": "Validate",
+  "dev.validator.format": "Format",
+  "dev.validator.tryInGame": "Try in game",
+  "dev.validator.valid": "Valid",
+  "dev.validator.invalid": "Invalid",
+  "dev.validator.errors": "Errors",
+  "dev.validator.selectSchema": "Select schema type",
+
+  "onboarding.welcome": "Welcome to Unsettled",
+  "onboarding.continue": "Continue",
+
+  "warning.severity.critical": "Critical",
+  "warning.severity.high": "High",
+  "warning.severity.medium": "Medium",
+  "warning.severity.low": "Low",
+
+  "calendar.spring": "Spring",
+  "calendar.summer": "Summer",
+  "calendar.autumn": "Autumn",
+  "calendar.winter": "Winter",
+
+  "save.empty": "No saves",
+
+  "trader.empty": "No docked trader",
+  "trader.onHand": "on hand",
+
+  "population.tableCaption": "Last monthly samples",
+  "population.empty": "No monthly samples yet"
+}

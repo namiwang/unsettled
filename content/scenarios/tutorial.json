@@ -1,0 +1,91 @@
+{
+  "id": "scenario.tutorial",
+  "name": "Tutorial",
+  "contentVersion": "0.9.9",
+  "seed": "42",
+  "width": 48,
+  "height": 48,
+  "citizens": 4,
+  "startTick": 0,
+  "snapshot": {
+    "saveSchemaVersion": 3
+  },
+  "startingStock": {
+    "resource.log": 40,
+    "resource.firewood": 120,
+    "resource.berry": 30
+  },
+  "startingNeeds": {
+    "hunger": 0,
+    "cold": 0
+  },
+  "requiredBuildings": [
+    "building.timber_cottage",
+    "building.forager",
+    "building.granary",
+    "building.woodcutter"
+  ],
+  "isTutorial": true,
+  "tutorial": {
+    "chapters": [
+      {
+        "id": "cottage",
+        "title": "Welcome to Unsettled",
+        "steps": [
+          {
+            "id": "place_cottage",
+            "prompt": "Place a cottage near the river to house your settlers.",
+            "goal": { "type": "buildingPlaced", "defId": "building.timber_cottage" }
+          },
+          {
+            "id": "cottage_built",
+            "prompt": "Good. Your settlers now have a home.",
+            "goal": { "type": "buildingComplete", "defId": "building.timber_cottage" }
+          }
+        ]
+      },
+      {
+        "id": "food",
+        "title": "Food and Storage",
+        "steps": [
+          {
+            "id": "place_forager",
+            "prompt": "Place a Forager hut to gather berries from the forest.",
+            "goal": { "type": "buildingPlaced", "defId": "building.forager" }
+          },
+          {
+            "id": "place_granary",
+            "prompt": "Build a Granary to store your food supply.",
+            "goal": { "type": "buildingPlaced", "defId": "building.granary" }
+          },
+          {
+            "id": "food_stored",
+            "prompt": "Your settlers are eating. Watch the food supply in the inventory panel.",
+            "goal": { "type": "resourceCount", "resourceId": "resource.berry", "minimum": 20 }
+          }
+        ]
+      },
+      {
+        "id": "winter",
+        "title": "Survive the Winter",
+        "steps": [
+          {
+            "id": "place_woodcutter",
+            "prompt": "Place a Woodcutter to chop timber for firewood.",
+            "goal": { "type": "buildingPlaced", "defId": "building.woodcutter" }
+          },
+          {
+            "id": "stock_firewood",
+            "prompt": "Winter is coming. Keep fuel stocks high.",
+            "goal": { "type": "resourceCount", "resourceId": "resource.firewood", "minimum": 200 }
+          },
+          {
+            "id": "survive_winter",
+            "prompt": "You have survived your first winter! Congratulations.",
+            "goal": { "type": "surviveMonths", "months": 3 }
+          }
+        ]
+      }
+    ]
+  }
+}

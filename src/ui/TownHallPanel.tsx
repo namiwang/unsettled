@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 
 import type { ProfessionDef } from "../engine/content/schema";
+import { t } from "../i18n";
 import type { SimRuntime } from "../runtime/sim";
 import { Icon } from "./shell/Icon";
 
@@ -49,7 +50,7 @@ export function TownHallPanel({ runtime, professionDefs }: TownHallPanelProps) {
         aria-expanded={open}
         onClick={() => setOpen((current) => !current)}
       >
-        <Icon name="home" />Town Hall
+        <Icon name="home" />{t("panel.professions")}
       </button>
       {open && (
         <div className="town-hall-panel__body">

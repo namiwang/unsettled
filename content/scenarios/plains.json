@@ -1,0 +1,38 @@
+{
+  "id": "scenario.plains",
+  "name": "Plains",
+  "contentVersion": "0.9.9",
+  "seed": "1337",
+  "width": 64,
+  "height": 64,
+  "citizens": 5,
+  "startTick": 0,
+  "snapshot": {
+    "saveSchemaVersion": 3
+  },
+  "startingStock": {
+    "resource.log": 60,
+    "resource.firewood": 160,
+    "resource.berry": 20,
+    "resource.grain": 30
+  },
+  "startingNeeds": {
+    "hunger": 0,
+    "cold": 0
+  },
+  "requiredBuildings": [
+    "building.timber_cottage",
+    "building.woodcutter",
+    "building.forager",
+    "building.crop_field",
+    "building.granary",
+    "building.mill"
+  ],
+  "description": "Open grassland with scattered woodland. Ideal for farming. Harsh winters.",
+  "climate": "continental",
+  "terrain": {
+    "riverDensity": "low",
+    "forestDensity": "low",
+    "hilliness": "flat"
+  }
+}

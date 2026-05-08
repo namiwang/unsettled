@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import type { ResourceDef } from "../engine/content/schema";
+import { t } from "../i18n";
 import type { SimRuntime } from "../runtime/sim";
 import { Icon } from "./shell/Icon";
 
@@ -54,7 +55,7 @@ export function TraderPanel({ runtime, resources }: TraderPanelProps) {
             <h2>{statusText}</h2>
             {merchant && <span>{formatTicks(merchant.leaveTick - (runtime?.getTick() ?? 0))}</span>}
           </header>
-          {!merchant && <p className="trader-panel__empty">No docked trader</p>}
+          {!merchant && <p className="trader-panel__empty">{t("trader.empty")}</p>}
           {merchant && (
             <div className="trader-panel__grid">
               {merchant.goods.map((good) => {
@@ -78,7 +79,7 @@ export function TraderPanel({ runtime, resources }: TraderPanelProps) {
                       <span>
                         {good.offerCount} {resourceName(good.offerResourceId, resourceNames)}
                       </span>
-                      <span>{available} on hand</span>
+                      <span>{available} {t("trader.onHand")}</span>
                     </div>
                     <button
                       type="button"

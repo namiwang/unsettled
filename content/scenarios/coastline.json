@@ -1,0 +1,39 @@
+{
+  "id": "scenario.coastline",
+  "name": "Coastline",
+  "contentVersion": "0.9.9",
+  "seed": "9001",
+  "width": 64,
+  "height": 64,
+  "citizens": 5,
+  "startTick": 0,
+  "snapshot": {
+    "saveSchemaVersion": 3
+  },
+  "startingStock": {
+    "resource.log": 50,
+    "resource.firewood": 140,
+    "resource.berry": 15,
+    "resource.fish": 40
+  },
+  "startingNeeds": {
+    "hunger": 0,
+    "cold": 0
+  },
+  "requiredBuildings": [
+    "building.timber_cottage",
+    "building.woodcutter",
+    "building.fisher",
+    "building.forager",
+    "building.granary",
+    "building.market"
+  ],
+  "description": "Rocky coastal cliffs with ocean access. Trade routes available. Challenging terrain.",
+  "climate": "maritime",
+  "terrain": {
+    "riverDensity": "none",
+    "forestDensity": "sparse",
+    "hilliness": "high",
+    "coastalFeature": "cliffs"
+  }
+}

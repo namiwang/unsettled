@@ -121,5 +121,24 @@ export default tseslint.config(
       "no-console": "off",
     },
   },
+  // Hardcoded-string gate: reject multi-word JSX text in UI source files.
+  // Single-word JSXText (e.g. "Save", "Load") is tolerated; multi-word text
+  // is a reliable proxy for untranslated UI copy. Use t() from src/i18n.
+  // Exempt with {/* eslint-disable-next-line no-restricted-syntax -- reason */}
+  // for intentional technical/debug inspector labels.
+  {
+    files: ["src/ui/**/*.{ts,tsx}"],
+    ignores: ["src/ui/debug/**"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector: "JSXText[value=/\\w+ \\w+/]",
+          message:
+            "Hardcoded multi-word UI text in src/ui — use t() from src/i18n instead. Exempt technical strings with eslint-disable-next-line.",
+        },
+      ],
+    },
+  },
   prettier,
 );

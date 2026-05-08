@@ -1,0 +1,39 @@
+{
+  "id": "scenario.valley",
+  "name": "Valley",
+  "contentVersion": "0.9.9",
+  "seed": "777",
+  "width": 64,
+  "height": 64,
+  "citizens": 6,
+  "startTick": 0,
+  "snapshot": {
+    "saveSchemaVersion": 3
+  },
+  "startingStock": {
+    "resource.log": 80,
+    "resource.firewood": 200,
+    "resource.berry": 40,
+    "resource.fish": 20
+  },
+  "startingNeeds": {
+    "hunger": 0,
+    "cold": 0
+  },
+  "requiredBuildings": [
+    "building.timber_cottage",
+    "building.woodcutter",
+    "building.forager",
+    "building.fisher",
+    "building.forester",
+    "building.crop_field",
+    "building.granary"
+  ],
+  "description": "A fertile valley carved by a river. Abundant forest and fish. Moderate winters.",
+  "climate": "temperate",
+  "terrain": {
+    "riverDensity": "high",
+    "forestDensity": "high",
+    "hilliness": "moderate"
+  }
+}
