@@ -4,7 +4,7 @@ import type { RendererFrameInput } from "./types";
 
 export type RendererKind = "primitive" | "three";
 
-export const RENDERER_DEFAULT: RendererKind = "primitive";
+export const RENDERER_DEFAULT: RendererKind = "three";
 
 export interface RendererPickInput {
   readonly screenX: number;

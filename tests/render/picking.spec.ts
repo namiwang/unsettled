@@ -34,6 +34,7 @@ describe("picking", () => {
     expect(pickTile(TILE_SIZE + 1, 1, { x: 0, y: 0, zoom: 1 }, 1, terrain)).toEqual({
       x: 1,
       y: 0,
+      tileId: 1,
       terrainId: TILE_WATER,
       terrainName: "water",
     });

@@ -14,6 +14,7 @@ export interface TilePoint {
 }
 
 export interface PickedTile extends TilePoint {
+  tileId: number;
   terrainId: number;
   terrainName: string;
 }
@@ -61,9 +62,11 @@ export function pickTile(
 ): PickedTile | null {
   const tile = screenToTile(screenX, screenY, camera, dpr, terrain);
   if (tile === null) return null;
-  const terrainId = terrain.get(tile.x, tile.y);
+  const tileId = tile.y * terrain.width + tile.x;
+  const terrainId = terrain.cells[tileId] as number;
   return {
     ...tile,
+    tileId,
     terrainId,
     terrainName: terrainName(terrainId),
   };

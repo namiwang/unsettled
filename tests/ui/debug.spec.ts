@@ -129,7 +129,7 @@ describe("DevPanel", () => {
       status: "ready",
       boot: null,
       renderStats: { fps: 60, renderMs: 3.25, simMs: 0.1, frames: 120, overBudget: false },
-      pickedTile: { x: 4, y: 9, terrainId: 0, terrainName: "grass" },
+      pickedTile: { x: 4, y: 9, tileId: 580, terrainId: 0, terrainName: "grass" },
     });
     expect(container.querySelector('[data-testid="dev-panel-fps"]')?.textContent).toBe("60");
     expect(container.querySelector('[data-testid="dev-panel-render-ms"]')?.textContent).toBe(

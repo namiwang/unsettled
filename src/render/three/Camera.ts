@@ -6,6 +6,8 @@ import type { RenderSurface } from "../types";
 
 const MIN_CAMERA_HEIGHT = 4;
 const FAR_PADDING_TILES = 32;
+const CAMERA_TILT_RATIO = 0.02;
+const MAX_CAMERA_TILT_TILES = 0.5;
 
 export class ThreeCameraController {
   private readonly target = new Vector3();
@@ -23,7 +25,8 @@ export class ThreeCameraController {
     const fovRadians = (camera.fov * Math.PI) / 180;
     const height = Math.max(MIN_CAMERA_HEIGHT, verticalTiles / (2 * Math.tan(fovRadians / 2)));
 
-    camera.position.set(centerX, height, centerZ);
+    const tiltTiles = Math.min(MAX_CAMERA_TILT_TILES, verticalTiles * CAMERA_TILT_RATIO);
+    camera.position.set(centerX, height, centerZ - tiltTiles);
     camera.near = Math.max(0.05, height / 1024);
     camera.far = Math.max(camera.far, height + FAR_PADDING_TILES);
     camera.up.set(0, 0, -1);

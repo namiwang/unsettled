@@ -2,7 +2,7 @@ import { type MutableRefObject, type RefObject, useEffect } from "react";
 
 import type { Camera } from "../../render/camera";
 import { TILE_SIZE } from "../../render/constants";
-import { type HoverTile, type PickedTile, pickTile } from "../../render/picking";
+import type { HoverTile, PickedTile } from "../../render/picking";
 import type { RenderSurface } from "../../render/types";
 import type { BuildingPlacementValidation, SimRuntime } from "../../runtime/sim";
 import {
@@ -25,6 +25,7 @@ interface InputControllerProps {
   placement: PlacementState;
   onPlacementChange: (placement: PlacementState) => void;
   onBuildMenuOpen: () => void;
+  pickAtScreen: (screenX: number, screenY: number) => PickedTile | null;
   onPick: (tile: PickedTile | null) => void;
 }
 
@@ -46,6 +47,7 @@ export function InputController({
   placement,
   onPlacementChange,
   onBuildMenuOpen,
+  pickAtScreen,
   onPick,
 }: InputControllerProps) {
   useEffect(() => {
@@ -58,9 +60,7 @@ export function InputController({
     let zoneKeyHeld = false;
 
     const getPick = (point: { x: number; y: number }): PickedTile | null => {
-      const terrain = runtime?.sim.getWorld().terrain;
-      if (!terrain) return null;
-      return pickTile(point.x, point.y, cameraRef.current, surfaceRef.current.dpr, terrain);
+      return pickAtScreen(point.x, point.y);
     };
 
     const validatePlacement = (picked: PickedTile | null): BuildingPlacementValidation => {
@@ -98,13 +98,8 @@ export function InputController({
     };
 
     const onMouseMove = (event: MouseEvent) => {
-      const terrain = runtime?.sim.getWorld().terrain;
-      if (!terrain) {
-        hoverRef.current = null;
-        return;
-      }
       const point = eventPoint(canvas, event);
-      const picked = pickTile(point.x, point.y, cameraRef.current, surfaceRef.current.dpr, terrain);
+      const picked = getPick(point);
       hoverRef.current = picked ? { ...picked, screenX: point.x, screenY: point.y } : null;
       if (placement.mode === "placing" && picked) {
         onPlacementChange(updatePlacementHover(placement, picked.x, picked.y, validatePlacement(picked)));
@@ -266,6 +261,7 @@ export function InputController({
     onCitizenSelectionChange,
     onPick,
     onPlacementChange,
+    pickAtScreen,
     placement,
     runtime,
     selectedCitizenIds,

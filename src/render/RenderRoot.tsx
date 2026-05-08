@@ -15,7 +15,12 @@ import { TileRenderer } from "./primitives/TileRenderer";
 import type { Renderer } from "./Renderer";
 import { createRenderStatsSampler, type RenderStatsSnapshot } from "./stats";
 import { ThreeRenderer } from "./three/Renderer";
-import { type RenderSurface, resolveCanvasSize, worldBoundsForRuntime } from "./types";
+import {
+  type RendererFrameInput,
+  type RenderSurface,
+  resolveCanvasSize,
+  worldBoundsForRuntime,
+} from "./types";
 
 interface RenderRootProps {
   runtime: SimRuntime | null;
@@ -95,6 +100,29 @@ export function RenderRoot({
 
   const getWorldBounds = useCallback(() => worldBoundsForRuntime(runtimeRef.current), []);
   placementGhostRef.current = placementGhost;
+
+  const getRendererFrameInput = useCallback(
+    (rafNow: DOMHighResTimeStamp): RendererFrameInput => ({
+      runtime: runtimeRef.current,
+      camera: cameraRef.current,
+      surface: surfaceRef.current,
+      overlays: import.meta.env.DEV ? overlayRef.current : 0,
+      hover: hoverRef.current,
+      picked: pickedRef.current,
+      selectedCitizenIds: selectedCitizenIdsRef.current,
+      selectedBuildingId: selectedBuildingIdRef.current,
+      tickAlpha: runtimeRef.current?.getTickAlpha(rafNow) ?? 1,
+      pathOverlayHeld: pathOverlayHeldRef.current,
+      placementGhost: placementGhostRef.current,
+    }),
+    [],
+  );
+
+  const pickAtScreen = useCallback(
+    (screenX: number, screenY: number): PickedTile | null =>
+      renderer.pick({ screenX, screenY, frame: getRendererFrameInput(0) }),
+    [getRendererFrameInput, renderer],
+  );
 
   const handlePick = useCallback(
     (tile: PickedTile | null) => {
@@ -199,19 +227,7 @@ export function RenderRoot({
 
     const loop = createRenderLoop({
       renderer,
-      getFrameInput: (rafNow) => ({
-        runtime: runtimeRef.current,
-        camera: cameraRef.current,
-        surface: surfaceRef.current,
-        overlays: import.meta.env.DEV ? overlayRef.current : 0,
-        hover: hoverRef.current,
-        picked: pickedRef.current,
-        selectedCitizenIds: selectedCitizenIdsRef.current,
-        selectedBuildingId: selectedBuildingIdRef.current,
-        tickAlpha: runtimeRef.current?.getTickAlpha(rafNow) ?? 1,
-        pathOverlayHeld: pathOverlayHeldRef.current,
-        placementGhost: placementGhostRef.current,
-      }),
+      getFrameInput: getRendererFrameInput,
       ...(import.meta.env.DEV
         ? {
             onFrame: (sample) => {
@@ -259,7 +275,7 @@ export function RenderRoot({
       if (resizeHandle !== null) cancelAnimationFrame(resizeHandle);
       renderer.dispose();
     };
-  }, [getWorldBounds, onRenderStats, renderer]);
+  }, [getRendererFrameInput, getWorldBounds, onRenderStats, renderer]);
 
   useEffect(() => {
     if (!focusTarget) return;
@@ -302,6 +318,7 @@ export function RenderRoot({
         placement={placement}
         onPlacementChange={onPlacementChange}
         onBuildMenuOpen={onBuildMenuOpen}
+        pickAtScreen={pickAtScreen}
         onPick={handlePick}
       />
     </>

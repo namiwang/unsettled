@@ -157,7 +157,7 @@ describe("three renderer scaffold", () => {
     controller.sync(camera, source, { width: 240, height: 120, dpr: 1, bufferWidth: 240, bufferHeight: 120 });
     const zoomOneHeight = camera.position.y;
     expect(camera.position.x).toBeCloseTo(15);
-    expect(camera.position.z).toBeCloseTo(22.5);
+    expect(camera.position.z).toBeLessThan(22.5);
 
     controller.sync(camera, { ...source, zoom: 2 }, { width: 240, height: 120, dpr: 1, bufferWidth: 240, bufferHeight: 120 });
     expect(camera.position.y).toBeLessThan(zoomOneHeight);

@@ -159,7 +159,12 @@ export function App() {
       const terrainId = terrain.get(tile.x, tile.y);
       setSelectedBuildingId(null);
       setSelectedCitizenIds([]);
-      setPickedTile({ ...tile, terrainId, terrainName: terrainName(terrainId) });
+      setPickedTile({
+        ...tile,
+        tileId: tile.y * terrain.width + tile.x,
+        terrainId,
+        terrainName: terrainName(terrainId),
+      });
       setTileInspectorOpen(true);
     },
     [runtime],
