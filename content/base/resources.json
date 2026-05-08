@@ -76,6 +76,15 @@
     "weight": 1
   },
   {
+    "id": "resource.herbs",
+    "schemaVersion": 1,
+    "contentVersion": "0.15.2",
+    "name": "Herbs",
+    "flags": ["Health"],
+    "stackSize": 25,
+    "weight": 1
+  },
+  {
     "id": "resource.wheat_seed",
     "schemaVersion": 1,
     "contentVersion": "0.14.1",

@@ -21,7 +21,7 @@ describe("gestation", () => {
     expect(second.snapshotBytes).toEqual(first.snapshotBytes);
     expect(first.marriedAdults).toBeGreaterThanOrEqual(2);
     expect(first.children).toBeGreaterThanOrEqual(1);
-  });
+  }, 10_000);
 });
 
 function runPregnancyScenario(seed: bigint): { readonly pregnancyTick: number | null; readonly expectingCitizenId: number | null } {

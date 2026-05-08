@@ -36,6 +36,7 @@ import {
   spawnInitialCitizens,
 } from "../../runtime/citizens";
 import { createResourceLimits, type ResourceLimitStatusSnapshot } from "../../runtime/economy";
+import { HealthSystem, normalizeHealthDrivers } from "../../runtime/health";
 import {
   createHouseholdRegistry,
   GestationSystem,
@@ -64,12 +65,14 @@ import {
 } from "../../runtime/pathfinding";
 import { ProfessionAssignment, type ProfessionQuota } from "../../runtime/professions";
 import type { SimCommand, TileCoord } from "../../runtime/protocol";
-import { createResourceCatalog, RESOURCE_FIREWOOD } from "../../runtime/resources";
+import { createResourceCatalog, RESOURCE_FIREWOOD, RESOURCE_HERBS } from "../../runtime/resources";
 import { createPopulationStatsRegistry, type PopulationStatsSnapshot } from "../../runtime/stats";
 import {
   BUILDING_CROP_FIELD,
   BUILDING_FORAGER,
   BUILDING_GRANARY,
+  BUILDING_HEALER_HOUSE,
+  BUILDING_HERBALIST_HUT,
   type WarningKind,
 } from "../../runtime/survival";
 import {
@@ -323,6 +326,12 @@ export function createSim(options: SimOptions = {}): Sim {
     getTick: () => tick,
   });
   lifecycleSystem.updateOrder = PHASE_SECOND - 9;
+  const healthSystem = new HealthSystem({
+    rng: world.rng,
+    getTick: () => tick,
+    notifications,
+  });
+  healthSystem.updateOrder = PHASE_SECOND - 8;
   const homeSystem = new HomeSystem({
     buildings,
     households,
@@ -330,14 +339,14 @@ export function createSim(options: SimOptions = {}): Sim {
     notifications,
     getTick: () => tick,
   });
-  homeSystem.updateOrder = PHASE_SECOND - 8;
+  homeSystem.updateOrder = PHASE_SECOND - 7;
   const marriageSystem = new MarriageSystem({
     buildings,
     households,
     notifications,
     getTick: () => tick,
   });
-  marriageSystem.updateOrder = PHASE_SECOND - 7;
+  marriageSystem.updateOrder = PHASE_SECOND - 6;
   const gestationSystem = new GestationSystem({
     households,
     notifications,
@@ -383,6 +392,7 @@ export function createSim(options: SimOptions = {}): Sim {
     pathfinding,
     getTick: () => tick,
     buildings,
+    citizens,
     notifications,
     canProduceResource,
   });
@@ -392,6 +402,7 @@ export function createSim(options: SimOptions = {}): Sim {
   installed.scene.addSystem(new FirstPhaseSystem(trace));
   installed.scene.addSystem(needsSystem);
   installed.scene.addSystem(lifecycleSystem);
+  installed.scene.addSystem(healthSystem);
   installed.scene.addSystem(homeSystem);
   installed.scene.addSystem(marriageSystem);
   installed.scene.addSystem(gestationSystem);
@@ -441,6 +452,7 @@ export function createSim(options: SimOptions = {}): Sim {
     if (nextTick !== 0 && nextTick % TICKS_PER_DAY === 0) {
       updateCropFields(nextCalendar.month);
       regrowForage(nextTick);
+      regrowHerbs(nextTick);
       emitDailyWarnings(nextTick, absoluteDayFromTick(nextTick), temperatureC);
     }
     if (nextTick !== 0 && nextTick % TICKS_PER_MONTH === 0) {
@@ -510,6 +522,63 @@ export function createSim(options: SimOptions = {}): Sim {
     }
   };
 
+  const regrowHerbs = (nextTick: number): void => {
+    if (nextTick % (TICKS_PER_DAY * 7) !== 0) return;
+    const season = calendarFromTick(nextTick).season;
+    if (season === "Winter") return;
+    for (const building of buildings.all()) {
+      if (building.defId !== BUILDING_HERBALIST_HUT || building.state !== "built") continue;
+      const existing = resourceNodes
+        .byKind("herb")
+        .filter(
+          (node) =>
+            manhattan(node.tileX, node.tileY, building.deliveryTileX, building.deliveryTileY) <=
+            building.radius,
+        ).length;
+      if (existing >= 8) continue;
+      const candidates: { x: number; y: number; order: number }[] = [];
+      let order = 0;
+      for (let offsetY = -building.radius; offsetY <= building.radius; offsetY++) {
+        for (let offsetX = -building.radius; offsetX <= building.radius; offsetX++) {
+          if (Math.abs(offsetX) + Math.abs(offsetY) > building.radius) continue;
+          const tileX = building.deliveryTileX + offsetX;
+          const tileY = building.deliveryTileY + offsetY;
+          if (!world.costGrid.isWalkable(tileX, tileY)) continue;
+          if (
+            resourceNodes.getAtTile(tileX, tileY) ||
+            buildings.getAtTile(tileX, tileY) ||
+            stockpiles.atTile(tileX, tileY)
+          ) {
+            order += 1;
+            continue;
+          }
+          candidates.push({ x: tileX, y: tileY, order });
+          order += 1;
+        }
+      }
+      if (candidates.length === 0) continue;
+      const start = (building.id + nextTick) % candidates.length;
+      candidates.sort(
+        (left, right) =>
+          ((left.order - start + candidates.length) % candidates.length) -
+          ((right.order - start + candidates.length) % candidates.length),
+      );
+      const chosen = candidates[0];
+      if (!chosen) continue;
+      resourceNodes.create({
+        kind: "herb",
+        tileX: chosen.x,
+        tileY: chosen.y,
+        hits: 1,
+        maxHits: 1,
+        dropResource: RESOURCE_HERBS,
+        dropCount: 1,
+        createdTick: nextTick,
+        matureTick: null,
+      });
+    }
+  };
+
   const emitDailyWarnings = (nextTick: number, absoluteDay: number, temperatureC: number): void => {
     const livingCitizens = readCitizens().filter((citizen) => citizen.lifeStage !== "dead");
     const population = livingCitizens.length;
@@ -531,9 +600,22 @@ export function createSim(options: SimOptions = {}): Sim {
     const assignedBuilding = buildingList.find((building) => building.assignedWorkers > 0) ?? null;
     const activeWork = jobs
       .active()
-      .some((job) => job.kind === "workplaceWork" || job.kind === "buildingGather");
+      .some(
+        (job) =>
+          job.kind === "workplaceWork" || job.kind === "buildingGather" || job.kind === "treat",
+      );
     const blockedStorage =
       buildingList.find((building) => building.status === "storage blocked") ?? null;
+    const sickCitizen = livingCitizens.find((citizen) => citizen.sick) ?? null;
+    const staffedHealer =
+      buildingList.find(
+        (building) =>
+          building.defId === BUILDING_HEALER_HOUSE &&
+          building.state === "built" &&
+          building.assignedWorkers > 0,
+      ) ?? null;
+    const herbs =
+      stockpiles.countResource(RESOURCE_HERBS) + buildings.countInternalResource(RESOURCE_HERBS);
 
     if (population > 0 && food < population * 5) {
       emitWarning(
@@ -591,6 +673,15 @@ export function createSim(options: SimOptions = {}): Sim {
         nextTick,
         "storage is blocked",
         buildingWarningSource(blockedStorage),
+      );
+    }
+    if (sickCitizen && staffedHealer && herbs <= 0) {
+      emitWarning(
+        "no-herbs",
+        absoluteDay,
+        nextTick,
+        "healers need herbs",
+        buildingWarningSource(staffedHealer),
       );
     }
   };
@@ -1118,6 +1209,16 @@ function restoreSimState(options: {
       spawned.needs.hungerAccumulator = needs.hungerAccumulator ?? 0;
       spawned.needs.starvationQuarters = needs.starvationQuarters ?? 0;
       spawned.needs.coldQuarters = needs.coldQuarters ?? 0;
+      spawned.needs.health = Math.min(
+        10,
+        Math.max(0, Math.trunc(needs.health ?? spawned.needs.health)),
+      );
+      spawned.needs.healthDrivers = [...normalizeHealthDrivers(needs.healthDrivers)];
+      spawned.needs.sick = needs.sick ?? false;
+      spawned.needs.sickStart = needs.sickStart ?? null;
+      spawned.needs.sickDurationTicks = Math.max(0, Math.trunc(needs.sickDurationTicks ?? 0));
+      spawned.needs.treatedAt = needs.treatedAt ?? null;
+      spawned.needs.treatmentsReceived = Math.max(0, Math.trunc(needs.treatmentsReceived ?? 0));
     }
 
     const carry = carryByCitizen.get(citizen.id);
@@ -1429,6 +1530,13 @@ function runtimeSnapshot(
         hungerAccumulator: citizen.hungerAccumulator,
         starvationQuarters: citizen.starvationQuarters,
         coldQuarters: citizen.coldQuarters,
+        health: citizen.health,
+        healthDrivers: citizen.healthDrivers.map((driver) => ({ ...driver })),
+        sick: citizen.sick,
+        sickStart: citizen.sickStart,
+        sickDurationTicks: citizen.sickDurationTicks,
+        treatedAt: citizen.treatedAt,
+        treatmentsReceived: citizen.treatmentsReceived,
       }))
       .sort((left, right) => left.citizenId - right.citizenId),
     citizenIdentities: citizenIds

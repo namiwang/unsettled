@@ -8,6 +8,7 @@ export const RESOURCE_IRON_ORE = "resource.iron_ore";
 export const RESOURCE_TOOL = "resource.tool";
 export const RESOURCE_FISH = "resource.fish";
 export const RESOURCE_GRAIN = "resource.grain";
+export const RESOURCE_HERBS = "resource.herbs";
 
 const FALLBACK_RESOURCES: readonly ResourceDef[] = [
   {
@@ -90,6 +91,16 @@ const FALLBACK_RESOURCES: readonly ResourceDef[] = [
     stackSize: 25,
     weight: 1,
   },
+  {
+    id: RESOURCE_HERBS,
+    schemaVersion: 1,
+    contentVersion: "0.15.2",
+    name: "Herbs",
+    flags: ["Health"],
+    subFlags: [],
+    stackSize: 25,
+    weight: 1,
+  },
 ];
 
 export class ResourceCatalog {
@@ -123,6 +134,10 @@ export class ResourceCatalog {
 
   isTool(resourceId: string): boolean {
     return this.flagsFor(resourceId).includes("Tool");
+  }
+
+  isHealth(resourceId: string): boolean {
+    return this.flagsFor(resourceId).includes("Health");
   }
 
   stackSize(resourceId: string): number {

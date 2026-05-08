@@ -23,7 +23,7 @@ afterEach(async () => {
 });
 
 describe("save migrations", () => {
-  it("loads v1 saves through both migrations and audits the steps", async () => {
+  it("loads v1 saves through all migrations and audits the steps", async () => {
     const adapter = createAdapter();
     const sim = createSim({ seed: 9n, autonomousJobs: false });
     try {
@@ -57,8 +57,9 @@ describe("save migrations", () => {
         now: () => 100,
       });
 
-      expect(decoded.migrationSteps).toHaveLength(7);
+      expect(decoded.migrationSteps).toHaveLength(8);
       expect(decoded.snapshot.runtime.calendar).not.toBeNull();
+      expect(decoded.snapshot.runtime.citizenNeeds[0]?.health).toBe(8);
       expect((await adapter.listMigrationLogs("old-save")).map((log) => log.message)).toEqual([
         "v1 -> v2 no-op save schema exercise",
         "v2 -> v3 calendar and cold defaults",
@@ -67,6 +68,7 @@ describe("save migrations", () => {
         "v5 -> v6 lifecycle and population stats",
         "v6 -> v7 citizen tool durability",
         "v7 -> v8 trade and resource limits",
+        "v8 -> v9 health and sickness",
       ]);
     } finally {
       sim.dispose();

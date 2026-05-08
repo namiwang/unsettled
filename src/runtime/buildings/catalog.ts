@@ -12,6 +12,8 @@ export const BUILDING_SAWMILL = "building.sawmill";
 export const BUILDING_BLACKSMITH = "building.blacksmith";
 export const BUILDING_TOOLMAKER = "building.toolmaker";
 export const BUILDING_MARKET = "building.market";
+export const BUILDING_HERBALIST_HUT = "building.herbalist_hut";
+export const BUILDING_HEALER_HOUSE = "building.healer_house";
 
 export type BuildingRotation = 0 | 90 | 180 | 270;
 

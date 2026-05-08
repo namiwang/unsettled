@@ -2,6 +2,7 @@ import type { Entity } from "@esengine/ecs-framework";
 import { Component, ECSComponent, EntitySystem, Matcher } from "@esengine/ecs-framework";
 
 import type { BuildingRegistry } from "../buildings";
+import type { HealthDriverSnapshot } from "../health/health";
 import { temperatureAtTick } from "../world";
 import { Home } from "./components";
 import { Identity } from "./identity";
@@ -24,14 +25,41 @@ export class Needs extends Component {
   hungerAccumulator: number;
   starvationQuarters: number;
   coldQuarters: number;
+  health: number;
+  healthDrivers: HealthDriverSnapshot[];
+  sick: boolean;
+  sickStart: number | null;
+  sickDurationTicks: number;
+  treatedAt: number | null;
+  treatmentsReceived: number;
 
-  constructor(hunger = 17, cold = 0, hungerAccumulator = 0, starvationQuarters = 0, coldQuarters = 0) {
+  constructor(
+    hunger = 17,
+    cold = 0,
+    hungerAccumulator = 0,
+    starvationQuarters = 0,
+    coldQuarters = 0,
+    health = 8,
+    healthDrivers: readonly HealthDriverSnapshot[] = [],
+    sick = false,
+    sickStart: number | null = null,
+    sickDurationTicks = 0,
+    treatedAt: number | null = null,
+    treatmentsReceived = 0,
+  ) {
     super();
     this.hunger = clampHunger(hunger);
     this.cold = clampCold(cold);
     this.hungerAccumulator = Math.max(0, Math.trunc(hungerAccumulator));
     this.starvationQuarters = Math.max(0, Math.trunc(starvationQuarters));
     this.coldQuarters = Math.max(0, Math.trunc(coldQuarters));
+    this.health = clampNeed(health, 10);
+    this.healthDrivers = healthDrivers.map((driver) => ({ ...driver }));
+    this.sick = sick;
+    this.sickStart = sickStart === null ? null : Math.max(0, Math.trunc(sickStart));
+    this.sickDurationTicks = Math.max(0, Math.trunc(sickDurationTicks));
+    this.treatedAt = treatedAt === null ? null : Math.max(0, Math.trunc(treatedAt));
+    this.treatmentsReceived = clampNeed(treatmentsReceived, 0xff);
   }
 
   addHunger(amount: number): void {
@@ -146,6 +174,11 @@ function clampHunger(value: number): number {
 function clampCold(value: number): number {
   if (!Number.isFinite(value)) return 0;
   return Math.min(COLD_MAX, Math.max(0, Math.trunc(value)));
+}
+
+function clampNeed(value: number, max: number): number {
+  if (!Number.isFinite(value)) return 0;
+  return Math.min(max, Math.max(0, Math.trunc(value)));
 }
 
 function addHungerForLifeStage(identity: Identity, needs: Needs): void {

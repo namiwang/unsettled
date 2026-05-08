@@ -1,6 +1,7 @@
 import type { Entity } from "@esengine/ecs-framework";
 
 import type { SnapshotCitizen } from "../../engine/snapshot";
+import type { HealthDriverSnapshot } from "../health";
 import { Work } from "../jobs/work";
 import { Carry, Home } from "./components";
 import { type DeathCause, Identity, type LifeStage } from "./identity";
@@ -31,6 +32,13 @@ export interface CitizenRenderSnapshot extends SnapshotCitizen {
   readonly hungerAccumulator: number;
   readonly starvationQuarters: number;
   readonly coldQuarters: number;
+  readonly health: number;
+  readonly healthDrivers: readonly HealthDriverSnapshot[];
+  readonly sick: boolean;
+  readonly sickStart: number | null;
+  readonly sickDurationTicks: number;
+  readonly treatedAt: number | null;
+  readonly treatmentsReceived: number;
   readonly carryResourceId: string | null;
   readonly carryCount: number;
   readonly currentJobId: number | null;
@@ -83,6 +91,13 @@ export function citizenSnapshotFromEntity(entity: Entity): CitizenRenderSnapshot
     hungerAccumulator: needs.hungerAccumulator,
     starvationQuarters: needs.starvationQuarters,
     coldQuarters: needs.coldQuarters,
+    health: needs.health,
+    healthDrivers: needs.healthDrivers.map((driver) => ({ ...driver })),
+    sick: needs.sick,
+    sickStart: needs.sickStart,
+    sickDurationTicks: needs.sickDurationTicks,
+    treatedAt: needs.treatedAt,
+    treatmentsReceived: needs.treatmentsReceived,
     carryResourceId: carry.resourceId,
     carryCount: carry.count,
     currentJobId: work.currentJobId,

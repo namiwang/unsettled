@@ -5,6 +5,7 @@ import { migrationV4ToV5 } from "./migrations/v4-to-v5";
 import { migrationV5ToV6 } from "./migrations/v5-to-v6";
 import { migrationV6ToV7 } from "./migrations/v6-to-v7";
 import { migrationV7ToV8 } from "./migrations/v7-to-v8";
+import { migrationV8ToV9 } from "./migrations/v8-to-v9";
 import type { SerializedSaveBody } from "./serialize";
 import { sortValue } from "./stableJson";
 import type { MigrationStepLog, SaveFileHeader } from "./types";
@@ -31,6 +32,7 @@ export const MIGRATIONS: readonly Migration[] = [
   migrationV5ToV6,
   migrationV6ToV7,
   migrationV7ToV8,
+  migrationV8ToV9,
 ];
 
 export function runMigrations(

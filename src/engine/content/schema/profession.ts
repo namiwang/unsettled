@@ -13,6 +13,7 @@ const JobKindSchema = Schema.Literal(
   "workplaceWork",
   "buildingGather",
   "eatFromBuilding",
+  "treat",
 );
 
 const AgeRequirementSchema = Schema.Literal("child", "adult", "elder");

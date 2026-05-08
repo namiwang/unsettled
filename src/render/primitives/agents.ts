@@ -8,6 +8,9 @@ const CITIZEN_ELDER = "#8b9091";
 const HUNGRY_RING = "#e0b35a";
 const STARVING_RING = "#d65a5a";
 const COLD_RING = "#9fc9dc";
+const HEALTH_GREEN = "#6fbf73";
+const HEALTH_YELLOW = "#e0b35a";
+const HEALTH_RED = "#d65a5a";
 const COLD_SHIVER_THRESHOLD = 12;
 
 export function drawAgents(ctx: CanvasRenderingContext2D, input: RendererFrameInput): void {
@@ -48,9 +51,20 @@ export function drawAgents(ctx: CanvasRenderingContext2D, input: RendererFrameIn
       ctx.setLineDash?.([]);
     }
 
+    if (citizen.sick) {
+      const pulse = input.runtime ? input.runtime.getTick() % 24 : 0;
+      ctx.beginPath();
+      ctx.strokeStyle = HEALTH_RED;
+      ctx.lineWidth = Math.max(1, (pulse < 12 ? 2 : 3) * input.camera.zoom);
+      ctx.setLineDash?.([Math.max(2, 4 * input.camera.zoom), Math.max(1, 2 * input.camera.zoom)]);
+      ctx.arc(screenX, screenY, Math.max(5, radius + 12 * input.camera.zoom), 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash?.([]);
+    }
+
     if (selected.has(citizen.id)) {
       ctx.beginPath();
-      ctx.strokeStyle = CITIZEN_SELECTED;
+      ctx.strokeStyle = healthRingColor(citizen.health ?? 8);
       ctx.lineWidth = Math.max(1, 2 * input.camera.zoom);
       ctx.arc(screenX, screenY, Math.max(3, radius + 5 * input.camera.zoom), 0, Math.PI * 2);
       ctx.stroke();
@@ -89,6 +103,8 @@ interface RenderCitizen {
   readonly prevTileY: number;
   readonly hunger: number;
   readonly cold?: number;
+  readonly health?: number;
+  readonly sick?: boolean;
   readonly atHome?: boolean;
   readonly lifeStage?: "child" | "adult" | "elder" | "dead";
 }
@@ -101,4 +117,10 @@ function readCitizens(input: RendererFrameInput): readonly RenderCitizen[] {
 function radiusForCitizen(citizen: RenderCitizen): number {
   if (citizen.lifeStage === "child") return 0.25;
   return 0.35;
+}
+
+function healthRingColor(health: number): string {
+  if (health >= 7) return HEALTH_GREEN;
+  if (health >= 4) return HEALTH_YELLOW;
+  return HEALTH_RED;
 }

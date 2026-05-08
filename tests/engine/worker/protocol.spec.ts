@@ -143,6 +143,13 @@ describe("worker protocol", () => {
           hungerAccumulator: 0,
           starvationQuarters: 0,
           coldQuarters: 0,
+          health: 8,
+          healthDrivers: [],
+          sick: false,
+          sickStart: null,
+          sickDurationTicks: 0,
+          treatedAt: null,
+          treatmentsReceived: 0,
           carryResourceId: null,
           carryCount: 0,
           currentJobId: null,
@@ -365,6 +372,121 @@ describe("worker protocol", () => {
       ]);
       expect(report.buildings[1]?.stockBreakdown).toEqual([{ category: "Tools", count: 1 }]);
       expect(report.jobs.map((job) => job.kind)).toEqual(["buildingHaul", "workplaceWork"]);
+    }
+  });
+
+  it("parses Phase 4.4 health resources, treatment jobs, and no-herbs warnings", () => {
+    const report = parseWorkerToMainMessage({
+      type: "tickReport",
+      msgId: 0,
+      tick: 1,
+      tps: 4,
+      paused: false,
+      speed: 1,
+      simMs: 0.1,
+      calendar: {
+        year: 1,
+        month: 1,
+        week: 1,
+        day: 1,
+        dayOfMonth: 1,
+        dayOfYear: 1,
+        hour: 0,
+        season: "Spring",
+      },
+      environment: { temperatureC: 8, tileHeatC: 8, coldWarningEmitted: false },
+      positions: new Float32Array(2048),
+      count: 0,
+      citizens: [],
+      diagnostics: {
+        pathRequests: 0,
+        servicedThisTick: 0,
+        cacheHits: 0,
+        cacheMisses: 0,
+        cacheHitRate: 0,
+        queueDepth: 0,
+        abandonedOverNodes: 0,
+        nodesSearchedLastTick: 0,
+      },
+      latestNotification: {
+        id: 1,
+        kind: "no-herbs",
+        eventKind: "warning",
+        warningKind: "no-herbs",
+        severity: "orange",
+        citizenId: null,
+        buildingId: 1,
+        tileX: 4,
+        tileY: 4,
+        tick: 1,
+        message: "healers need herbs",
+      },
+      notifications: [],
+      warnings: [
+        {
+          id: 1,
+          kind: "no-herbs",
+          eventKind: "warning",
+          warningKind: "no-herbs",
+          severity: "orange",
+          citizenId: null,
+          buildingId: 1,
+          tileX: 4,
+          tileY: 4,
+          tick: 1,
+          message: "healers need herbs",
+        },
+      ],
+      resourceNodes: [
+        {
+          id: 1,
+          kind: "herb",
+          tileX: 8,
+          tileY: 8,
+          hits: 1,
+          maxHits: 1,
+          dropResource: "resource.herbs",
+          dropCount: 1,
+          createdTick: 1,
+          matureTick: null,
+        },
+      ],
+      looseItems: [],
+      stockpiles: [],
+      buildings: [],
+      households: [],
+      populationStats: emptyPopulationStats(),
+      jobs: [
+        {
+          id: 1,
+          kind: "treat",
+          status: "pending",
+          priority: 104,
+          claimedBy: null,
+          createdTick: 1,
+          buildingId: 1,
+          patientCitizenId: 2,
+          resourceId: "resource.herbs",
+          fromEndpoint: "stockpile",
+          fromZoneId: 1,
+          fromSlotIndex: 0,
+          fromBuildingId: null,
+          fromTileX: 2,
+          fromTileY: 2,
+          toTileX: 6,
+          toTileY: 6,
+        },
+      ],
+      trade: emptyTradeState(),
+      cropOptions: [],
+      resourceLimits: [],
+    });
+
+    expect(report.type).toBe("tickReport");
+    if (report.type === "tickReport") {
+      expect(report.resourceNodes[0]?.kind).toBe("herb");
+      expect(report.jobs[0]?.kind).toBe("treat");
+      expect(report.warnings[0]?.kind).toBe("no-herbs");
     }
   });
 

@@ -205,6 +205,19 @@ describe("content schemas", () => {
     expect(profession.success).toBe(true);
     if (profession.success) expect(profession.data.fallbackToLaborer).toBe(true);
   });
+
+  it("accepts healer treatment as a closed profession job kind", () => {
+    const result = decodeForTest(ProfessionDefSchema, {
+      id: "profession.healer",
+      schemaVersion: 1,
+      contentVersion: "0.15.3",
+      name: "Healer",
+      jobs: ["treat"],
+      requiredAge: "adult",
+    });
+
+    expect(result.success).toBe(true);
+  });
 });
 
 describe("parseBundleEffect", () => {

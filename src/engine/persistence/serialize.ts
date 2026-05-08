@@ -26,6 +26,13 @@ export interface SerializedCitizen {
   readonly path: readonly number[];
   readonly hunger?: number;
   readonly cold?: number;
+  readonly health?: number;
+  readonly healthDrivers?: SnapshotRuntimeState["citizenNeeds"][number]["healthDrivers"];
+  readonly sick?: boolean;
+  readonly sickStart?: number | null;
+  readonly sickDurationTicks?: number;
+  readonly treatedAt?: number | null;
+  readonly treatmentsReceived?: number;
   readonly carryResourceId?: string | null;
   readonly carryCount?: number;
   readonly currentJobId?: number | null;
@@ -209,7 +216,19 @@ function serializeCitizen(
     ticksAtLastTile: citizen.ticksAtLastTile,
     path: Array.from(citizen.path),
     ...(extra.identity ? { name: extra.identity.name, ageYears: extra.identity.ageYears } : {}),
-    ...(extra.needs ? { hunger: extra.needs.hunger, cold: extra.needs.cold } : {}),
+    ...(extra.needs
+      ? {
+          hunger: extra.needs.hunger,
+          cold: extra.needs.cold,
+          health: extra.needs.health,
+          healthDrivers: extra.needs.healthDrivers,
+          sick: extra.needs.sick,
+          sickStart: extra.needs.sickStart,
+          sickDurationTicks: extra.needs.sickDurationTicks,
+          treatedAt: extra.needs.treatedAt,
+          treatmentsReceived: extra.needs.treatmentsReceived,
+        }
+      : {}),
     ...(extra.carry
       ? { carryResourceId: extra.carry.resourceId, carryCount: extra.carry.count }
       : {}),

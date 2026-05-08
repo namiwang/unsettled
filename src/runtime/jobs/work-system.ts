@@ -9,11 +9,13 @@ import { Movement } from "../citizens/movement";
 import { HUNGRY_THRESHOLD, Needs } from "../citizens/needs";
 import type { NotificationCenter } from "../citizens/notifications";
 import { Position } from "../citizens/position";
+import type { CitizenRegistry } from "../citizens/registry";
 import {
   consumeToolUse as degradeToolUse,
   resolveToolStateForWork,
   type ToolWorkState,
 } from "../citizens/tools";
+import { applyTreatment, recomputeHealthForCitizen } from "../health";
 import type { LooseItemRegistry } from "../items";
 import { pickupLooseItem } from "../items";
 import type { PathfindingService } from "../pathfinding";
@@ -37,6 +39,7 @@ export interface WorkSystemOptions {
   readonly pathfinding: PathfindingService;
   readonly getTick: () => number;
   readonly buildings?: BuildingRegistry;
+  readonly citizens?: CitizenRegistry;
   readonly notifications?: NotificationCenter;
   readonly canProduceResource?: (resourceId: string, count: number) => boolean;
 }
@@ -56,6 +59,7 @@ export class WorkSystem extends EntitySystem {
   private readonly pathfinding: PathfindingService;
   private readonly getTick: () => number;
   private readonly buildings: BuildingRegistry | null;
+  private readonly citizens: CitizenRegistry | null;
   private readonly notifications: NotificationCenter | null;
   private readonly canProduceResource: ((resourceId: string, count: number) => boolean) | null;
 
@@ -70,6 +74,7 @@ export class WorkSystem extends EntitySystem {
     this.pathfinding = options.pathfinding;
     this.getTick = options.getTick;
     this.buildings = options.buildings ?? null;
+    this.citizens = options.citizens ?? null;
     this.notifications = options.notifications ?? null;
     this.canProduceResource = options.canProduceResource ?? null;
   }
@@ -140,6 +145,9 @@ export class WorkSystem extends EntitySystem {
       case "eatFromBuilding":
         this.processEatFromBuildingJob(entity, job);
         return;
+      case "treat":
+        this.processTreatJob(entity, job);
+        return;
     }
   }
 
@@ -173,10 +181,12 @@ export class WorkSystem extends EntitySystem {
     if (depleted) {
       const toolState = this.resolveToolState(entity, job.id, job.kind === "chop");
       const identity = entity.getComponent(Identity);
+      const needs = entity.getComponent(Needs);
       const outputCount = applyWorkYield(
         depleted.dropCount,
         identity?.lifeStage ?? "adult",
         toolState,
+        needs?.sick ?? false,
       );
       if (outputCount > 0) {
         this.looseItems.create(depleted.dropResource, outputCount, depleted.tileX, depleted.tileY);
@@ -423,10 +433,12 @@ export class WorkSystem extends EntitySystem {
 
     let completed = false;
     const identity = entity.getComponent(Identity);
+    const needs = entity.getComponent(Needs);
     const lifeStage = identity?.lifeStage ?? "adult";
+    const sick = needs?.sick ?? false;
     const toolState = this.resolveToolState(entity, job.id, recipeRequiresTool(job.recipe));
     if (job.recipe === "woodcutter") {
-      const outputCount = applyWorkYield(4, lifeStage, toolState);
+      const outputCount = applyWorkYield(4, lifeStage, toolState, sick);
       if (!this.canCompleteOutput(job.buildingId, RESOURCE_FIREWOOD, outputCount)) {
         this.failJob(entity, job);
         return;
@@ -440,7 +452,7 @@ export class WorkSystem extends EntitySystem {
     else if (job.recipe === "sawmill" || job.recipe === "smith" || job.recipe === "toolmaker") {
       const outputCount = scaledOutputCount(
         job.outputCount,
-        workYieldModifier(lifeStage, toolState),
+        workYieldModifier(lifeStage, toolState, sick),
       );
       if (
         job.outputResourceId !== null &&
@@ -452,11 +464,11 @@ export class WorkSystem extends EntitySystem {
       completed = this.buildings.completeProductionRecipe(
         job.buildingId,
         this.resourceCatalog,
-        workYieldModifier(lifeStage, toolState),
+        workYieldModifier(lifeStage, toolState, sick),
         recipeStatus(job.recipe),
       );
     } else if (job.outputResourceId !== null) {
-      const outputCount = applyWorkYield(job.outputCount, lifeStage, toolState);
+      const outputCount = applyWorkYield(job.outputCount, lifeStage, toolState, sick);
       if (!this.canCompleteOutput(job.buildingId, job.outputResourceId, outputCount)) {
         this.failJob(entity, job);
         return;
@@ -509,8 +521,14 @@ export class WorkSystem extends EntitySystem {
 
     this.nodes.remove(node.id);
     const identity = entity.getComponent(Identity);
+    const needs = entity.getComponent(Needs);
     const toolState = this.resolveToolState(entity, job.id, true);
-    const outputCount = applyWorkYield(job.outputCount, identity?.lifeStage ?? "adult", toolState);
+    const outputCount = applyWorkYield(
+      job.outputCount,
+      identity?.lifeStage ?? "adult",
+      toolState,
+      needs?.sick ?? false,
+    );
     if (!this.canCompleteOutput(job.buildingId, job.outputResourceId, outputCount)) {
       this.failJob(entity, job);
       return;
@@ -552,6 +570,68 @@ export class WorkSystem extends EntitySystem {
     }
     needs.eat(EAT_HUNGER_RECOVERY);
     this.completeJob(entity, job);
+  }
+
+  private processTreatJob(entity: Entity, job: Extract<JobSnapshot, { kind: "treat" }>): void {
+    const carry = entity.getComponent(Carry);
+    const work = entity.getComponent(Work);
+    if (!carry || !work || !this.buildings || !this.citizens) {
+      this.failJob(entity, job);
+      return;
+    }
+
+    if (work.stage === "toSource") {
+      if (!this.ensureAt(entity, job.fromTileX, job.fromTileY)) return;
+      const taken =
+        job.fromEndpoint === "stockpile"
+          ? this.takeTreatmentHerbFromStockpile(job)
+          : this.takeTreatmentHerbFromBuilding(job);
+      if (!taken || !carry.take(taken.resourceId, taken.count)) {
+        this.failJob(entity, job);
+        return;
+      }
+      work.stage = "toDest";
+      work.clearPathRequest();
+    }
+
+    const patient = this.citizens.getEntity(job.patientCitizenId);
+    const patientIdentity = patient?.getComponent(Identity) ?? null;
+    const patientNeeds = patient?.getComponent(Needs) ?? null;
+    const patientPosition = patient?.getComponent(Position) ?? null;
+    if (!patientIdentity || !patientNeeds || !patientPosition || !patientNeeds.sick) {
+      this.failJob(entity, job);
+      return;
+    }
+
+    if (!this.ensureAt(entity, patientPosition.tileX, patientPosition.tileY)) return;
+    if (carry.resourceId !== job.resourceId || carry.count <= 0) {
+      this.failJob(entity, job);
+      return;
+    }
+    if (!applyTreatment(patientNeeds, this.getTick())) {
+      this.failJob(entity, job);
+      return;
+    }
+    recomputeHealthForCitizen(patientIdentity, patientNeeds);
+    carry.clear();
+    this.buildings.setStatus(job.buildingId, "treated " + patientIdentity.name);
+    this.completeJob(entity, job);
+  }
+
+  private takeTreatmentHerbFromStockpile(
+    job: Extract<JobSnapshot, { kind: "treat" }>,
+  ): { resourceId: string; count: number } | null {
+    if (job.fromZoneId === null || job.fromSlotIndex === null) return null;
+    const taken = this.stockpiles.take(job.fromZoneId, job.fromSlotIndex, 1);
+    return taken?.resourceId === job.resourceId && taken.count === 1 ? taken : null;
+  }
+
+  private takeTreatmentHerbFromBuilding(
+    job: Extract<JobSnapshot, { kind: "treat" }>,
+  ): { resourceId: string; count: number } | null {
+    if (!this.buildings || job.fromBuildingId === null) return null;
+    const taken = this.buildings.takeInternal(job.fromBuildingId, job.resourceId, 1);
+    return taken?.resourceId === job.resourceId && taken.count === 1 ? taken : null;
   }
 
   private completeForesterPlant(job: Extract<JobSnapshot, { kind: "workplaceWork" }>): boolean {
@@ -673,7 +753,12 @@ export class WorkSystem extends EntitySystem {
 
 function workTicksForCitizen(entity: Entity, baseTicks: number): number {
   const identity = entity.getComponent(Identity);
-  const modifier = workYieldModifier(identity?.lifeStage ?? "adult");
+  const needs = entity.getComponent(Needs);
+  const modifier = workYieldModifier(
+    identity?.lifeStage ?? "adult",
+    "notRequired",
+    needs?.sick ?? false,
+  );
   if (modifier <= 0) return Math.max(1, Math.trunc(baseTicks));
   return Math.max(1, Math.ceil(Math.trunc(baseTicks) / modifier));
 }

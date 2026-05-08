@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 
+import { TICKS_PER_DAY } from "../../runtime/calendar";
 import type { SimRuntime } from "../../runtime/sim";
 
 interface CitizenInspectorProps {
@@ -24,6 +25,7 @@ export function CitizenInspector({ runtime, citizenId, onClose }: CitizenInspect
   if (citizenId === null || !citizen) return null;
   const partner = citizen.partnerId === null ? null : runtime?.sim.getCitizen(citizen.partnerId) ?? null;
   const household = citizen.householdId === null ? null : runtime?.sim.getHousehold(citizen.householdId) ?? null;
+  const currentTick = runtime?.getTick() ?? 0;
   const parents = citizen.parentIds
     ? citizen.parentIds
         .map((parentId) => runtime?.sim.getCitizen(parentId))
@@ -63,6 +65,16 @@ export function CitizenInspector({ runtime, citizenId, onClose }: CitizenInspect
         <dd>{citizen.hunger}/25</dd>
         <dt>Cold</dt>
         <dd>{citizen.cold}/20</dd>
+        <dt>Health</dt>
+        <dd title={healthTitle(citizen)}>{citizen.health}/10</dd>
+        <dt>Status</dt>
+        <dd>{citizen.sick ? sickText(citizen, currentTick) : "healthy"}</dd>
+        {citizen.sick && (
+          <>
+            <dt>Treatment</dt>
+            <dd>{citizen.treatedAt === null ? "untreated" : "treated at tick " + citizen.treatedAt}</dd>
+          </>
+        )}
         <dt>Tool</dt>
         <dd>{citizen.toolDurability > 0 ? citizen.toolDurability + "/24" : "no tool"}</dd>
         <dt>Home</dt>
@@ -112,6 +124,20 @@ function formatAge(ageYears: number): string {
 function deathText(cause: string | null, tick: number | null): string {
   const causeText = cause === null ? "unknown" : cause.replace(/([A-Z])/g, " $1").toLowerCase();
   return tick === null ? causeText : causeText + " at tick " + tick;
+}
+
+function healthTitle(citizen: NonNullable<CitizenDetails>): string {
+  if (citizen.healthDrivers.length === 0) return "Baseline " + citizen.health + "/10";
+  return citizen.healthDrivers
+    .map((driver) => driver.label + " " + (driver.value > 0 ? "+" : "") + driver.value)
+    .join(", ");
+}
+
+function sickText(citizen: NonNullable<CitizenDetails>, currentTick: number): string {
+  const sickStart = citizen.sickStart ?? currentTick;
+  const remainingTicks = Math.max(0, sickStart + citizen.sickDurationTicks - currentTick);
+  const remainingDays = Math.ceil(remainingTicks / TICKS_PER_DAY);
+  return remainingDays <= 0 ? "sick" : "sick, " + remainingDays + "d left";
 }
 
 type HouseholdDetails = NonNullable<ReturnType<SimRuntime["sim"]["getHousehold"]>>;

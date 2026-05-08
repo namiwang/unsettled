@@ -7,6 +7,7 @@ const TREE_FILL = "#2f5d3a";
 const TREE_STROKE = "#14321f";
 const BUSH_FILL = "#67a65d";
 const SAPLING_FILL = "#9ecf73";
+const HERB_FILL = "#65b78a";
 const LOG_FILL = "#9b6a3f";
 const BERRY_FILL = "#b84d68";
 const STOCKPILE_FILL = "rgba(201, 169, 110, 0.12)";
@@ -55,6 +56,7 @@ function drawNodes(ctx: CanvasRenderingContext2D, input: RendererFrameInput, ran
     const centerY = (node.tileY * TILE_SIZE + TILE_SIZE / 2 - input.camera.y) * input.camera.zoom;
     if (node.kind === "tree") drawTree(ctx, centerX, centerY, input.camera.zoom, node.hits, node.maxHits);
     else if (node.kind === "sapling") drawSapling(ctx, centerX, centerY, input.camera.zoom);
+    else if (node.kind === "herb") drawHerb(ctx, centerX, centerY, input.camera.zoom);
     else drawBush(ctx, centerX, centerY, input.camera.zoom);
   }
   ctx.restore();
@@ -69,7 +71,11 @@ function drawLooseItems(ctx: CanvasRenderingContext2D, input: RendererFrameInput
     const centerX = (item.tileX * TILE_SIZE + TILE_SIZE / 2 - input.camera.x) * input.camera.zoom;
     const centerY = (item.tileY * TILE_SIZE + TILE_SIZE / 2 - input.camera.y) * input.camera.zoom;
     const size = Math.max(4, TILE_SIZE * 0.28 * input.camera.zoom);
-    ctx.fillStyle = item.resourceId.includes("berry") ? BERRY_FILL : LOG_FILL;
+    ctx.fillStyle = item.resourceId.includes("herb")
+      ? HERB_FILL
+      : item.resourceId.includes("berry")
+        ? BERRY_FILL
+        : LOG_FILL;
     ctx.fillRect(centerX - size / 2, centerY - size / 2, size, size);
   }
   ctx.restore();
@@ -119,6 +125,21 @@ function drawBush(ctx: CanvasRenderingContext2D, centerX: number, centerY: numbe
   ctx.beginPath();
   ctx.fillStyle = BERRY_FILL;
   ctx.arc(centerX + radius * 0.4, centerY - radius * 0.2, Math.max(1.5, radius * 0.28), 0, Math.PI * 2);
+  ctx.fill();
+}
+
+function drawHerb(ctx: CanvasRenderingContext2D, centerX: number, centerY: number, zoom: number): void {
+  const radius = Math.max(2.5, TILE_SIZE * 0.16 * zoom);
+  ctx.beginPath();
+  ctx.fillStyle = HERB_FILL;
+  ctx.moveTo(centerX, centerY - radius * 1.6);
+  ctx.lineTo(centerX - radius, centerY + radius);
+  ctx.lineTo(centerX + radius, centerY + radius);
+  ctx.closePath();
+  ctx.fill();
+  ctx.beginPath();
+  ctx.fillStyle = "#d7f2b0";
+  ctx.arc(centerX + radius * 0.45, centerY - radius * 0.2, Math.max(1, radius * 0.3), 0, Math.PI * 2);
   ctx.fill();
 }
 

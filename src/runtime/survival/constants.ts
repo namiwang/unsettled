@@ -11,6 +11,8 @@ export const BUILDING_BLACKSMITH = "building.blacksmith";
 export const BUILDING_TOOLMAKER = "building.toolmaker";
 export const BUILDING_MARKET = "building.market";
 export const BUILDING_TRADER_DOCK = "building.trader_dock";
+export const BUILDING_HERBALIST_HUT = "building.herbalist_hut";
+export const BUILDING_HEALER_HOUSE = "building.healer_house";
 
 export const SURVIVAL_WORKPLACE_IDS = [
   BUILDING_WOODCUTTER,
@@ -22,6 +24,8 @@ export const SURVIVAL_WORKPLACE_IDS = [
   BUILDING_BLACKSMITH,
   BUILDING_TOOLMAKER,
   BUILDING_MARKET,
+  BUILDING_HERBALIST_HUT,
+  BUILDING_HEALER_HOUSE,
 ] as const;
 
 export type SurvivalWorkplaceId = (typeof SURVIVAL_WORKPLACE_IDS)[number];
@@ -37,6 +41,7 @@ export const WARNING_KINDS = [
   "blocked-storage",
   "no-fuel",
   "housing-full",
+  "no-herbs",
 ] as const;
 export type WarningKind = (typeof WARNING_KINDS)[number];
 
@@ -54,6 +59,7 @@ export const EVENT_KINDS = [
   "merchant-left",
   "trade-complete",
   "trade-failed",
+  "sick",
 ] as const;
 export type SurvivalEventKind = (typeof EVENT_KINDS)[number];
 
@@ -67,6 +73,8 @@ export const BUILDING_WORK_RADIUS: Record<SurvivalWorkplaceId, number> = {
   [BUILDING_BLACKSMITH]: 0,
   [BUILDING_TOOLMAKER]: 0,
   [BUILDING_MARKET]: 16,
+  [BUILDING_HERBALIST_HUT]: 12,
+  [BUILDING_HEALER_HOUSE]: 16,
 };
 
 export function isSurvivalWorkplace(defId: string): defId is SurvivalWorkplaceId {

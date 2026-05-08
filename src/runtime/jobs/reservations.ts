@@ -97,3 +97,7 @@ export function buildingFuelReservationKey(buildingId: number): string {
 export function buildingWorkSlotReservationKey(buildingId: number, workSlot: number): string {
   return "building-work:" + buildingId + ":" + workSlot;
 }
+
+export function treatmentPatientReservationKey(citizenId: number): string {
+  return "treatment-patient:" + citizenId;
+}

@@ -108,6 +108,7 @@ describe("ProfessionDefSchema", () => {
       "workplaceWork",
       "buildingGather",
       "eatFromBuilding",
+      "treat",
     ];
     const input = {
       id: "profession.test",

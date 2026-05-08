@@ -1,9 +1,9 @@
-import { RESOURCE_BERRY, RESOURCE_LOG } from "../resources";
+import { RESOURCE_BERRY, RESOURCE_HERBS, RESOURCE_LOG } from "../resources";
 import { TILE_FOREST } from "./costGrid";
 import { TILE_GRASS } from "./generator";
 import type { World } from "./index";
 
-export const RESOURCE_NODE_KINDS = ["tree", "berryBush", "sapling"] as const;
+export const RESOURCE_NODE_KINDS = ["tree", "berryBush", "sapling", "herb"] as const;
 export type ResourceNodeKind = (typeof RESOURCE_NODE_KINDS)[number];
 
 export interface ResourceNodeSnapshot {
@@ -153,6 +153,24 @@ export function createResourceNodeRegistry(world: World): ResourceNodeRegistry {
         createdTick: 0,
         matureTick: null,
       });
+      return;
+    }
+    if (
+      terrainId === TILE_GRASS &&
+      shouldSpawnHerb(world.seed, tileX, tileY) &&
+      hasForestNeighbor(world, tileX, tileY)
+    ) {
+      registry.create({
+        kind: "herb",
+        tileX,
+        tileY,
+        hits: 1,
+        maxHits: 1,
+        dropResource: RESOURCE_HERBS,
+        dropCount: 1,
+        createdTick: 0,
+        matureTick: null,
+      });
     }
   });
   return registry;
@@ -176,6 +194,23 @@ export function nearestResourceNode(
 
 function shouldSpawnBerryBush(seed: bigint, tileX: number, tileY: number): boolean {
   return tileHash(seed, tileX, tileY) % 100 < 1;
+}
+
+function shouldSpawnHerb(seed: bigint, tileX: number, tileY: number): boolean {
+  return tileHash(seed ^ 0x9d8a7n, tileX, tileY) % 100 < 2;
+}
+
+function hasForestNeighbor(world: World, tileX: number, tileY: number): boolean {
+  for (let offsetY = -1; offsetY <= 1; offsetY += 1) {
+    for (let offsetX = -1; offsetX <= 1; offsetX += 1) {
+      if (offsetX === 0 && offsetY === 0) continue;
+      const neighborX = tileX + offsetX;
+      const neighborY = tileY + offsetY;
+      if (!world.terrain.inBounds(neighborX, neighborY)) continue;
+      if (world.terrain.get(neighborX, neighborY) === TILE_FOREST) return true;
+    }
+  }
+  return false;
 }
 
 function tileHash(seed: bigint, tileX: number, tileY: number): number {

@@ -1,4 +1,16 @@
-export const JOB_KINDS = ["chop", "haul", "gather", "eat", "buildHaul", "labor", "buildingHaul", "workplaceWork", "buildingGather", "eatFromBuilding"] as const;
+export const JOB_KINDS = [
+  "chop",
+  "haul",
+  "gather",
+  "eat",
+  "buildHaul",
+  "labor",
+  "buildingHaul",
+  "workplaceWork",
+  "buildingGather",
+  "eatFromBuilding",
+  "treat",
+] as const;
 export const JOB_STATUSES = ["pending", "claimed", "done", "failed"] as const;
 
 export type JobKind = (typeof JOB_KINDS)[number];
@@ -120,6 +132,7 @@ export interface BuildingGatherJobSnapshot extends BaseJobSnapshot {
   readonly kind: "buildingGather";
   readonly buildingId: number;
   readonly nodeId: number;
+  readonly requiredProfessionId: string | null;
   readonly workTileX: number;
   readonly workTileY: number;
   readonly toTileX: number;
@@ -137,6 +150,23 @@ export interface EatFromBuildingJobSnapshot extends BaseJobSnapshot {
   readonly fromTileY: number;
 }
 
+export type TreatSourceEndpoint = "stockpile" | "building";
+
+export interface TreatJobSnapshot extends BaseJobSnapshot {
+  readonly kind: "treat";
+  readonly buildingId: number;
+  readonly patientCitizenId: number;
+  readonly resourceId: string;
+  readonly fromEndpoint: TreatSourceEndpoint;
+  readonly fromZoneId: number | null;
+  readonly fromSlotIndex: number | null;
+  readonly fromBuildingId: number | null;
+  readonly fromTileX: number;
+  readonly fromTileY: number;
+  readonly toTileX: number;
+  readonly toTileY: number;
+}
+
 export type JobSnapshot =
   | ChopJobSnapshot
   | GatherJobSnapshot
@@ -147,7 +177,8 @@ export type JobSnapshot =
   | BuildingHaulJobSnapshot
   | WorkplaceWorkJobSnapshot
   | BuildingGatherJobSnapshot
-  | EatFromBuildingJobSnapshot;
+  | EatFromBuildingJobSnapshot
+  | TreatJobSnapshot;
 export type PendingJobInput =
   | Omit<ChopJobSnapshot, "id" | "status" | "claimedBy">
   | Omit<GatherJobSnapshot, "id" | "status" | "claimedBy">
@@ -158,4 +189,5 @@ export type PendingJobInput =
   | Omit<BuildingHaulJobSnapshot, "id" | "status" | "claimedBy">
   | Omit<WorkplaceWorkJobSnapshot, "id" | "status" | "claimedBy">
   | Omit<BuildingGatherJobSnapshot, "id" | "status" | "claimedBy">
-  | Omit<EatFromBuildingJobSnapshot, "id" | "status" | "claimedBy">;
+  | Omit<EatFromBuildingJobSnapshot, "id" | "status" | "claimedBy">
+  | Omit<TreatJobSnapshot, "id" | "status" | "claimedBy">;

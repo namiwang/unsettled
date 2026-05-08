@@ -44,9 +44,12 @@ describe("pre-calendar save migration", () => {
     expect(firstDecoded.snapshot.runtime.citizenNeeds.every((needs) => needs.cold === 0)).toBe(
       true,
     );
+    expect(firstDecoded.snapshot.runtime.citizenNeeds.every((needs) => needs.health === 8)).toBe(
+      true,
+    );
     expect(
       firstDecoded.migrationSteps.map((step) => `${step.fromVersion}->${step.toVersion}`),
-    ).toEqual(["2->3", "3->4", "4->5", "5->6", "6->7", "7->8"]);
+    ).toEqual(["2->3", "3->4", "4->5", "5->6", "6->7", "7->8", "8->9"]);
 
     const loaded = createSim({ snapshot: firstDecoded.snapshot, autonomousJobs: false });
     try {

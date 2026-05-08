@@ -115,6 +115,7 @@ function categoryForResource(resourceId: string, catalog: ResourceCatalog): stri
   if (flags.includes("Edible")) return "Food";
   if (flags.includes("Fuel")) return "Fuel";
   if (flags.includes("Tool")) return "Tools";
+  if (flags.includes("Health")) return "Health";
   if (flags.includes("Wood")) return "Wood";
   if (flags.includes("Iron")) return "Iron";
   if (flags.includes("Construction")) return "Construction";

@@ -42,7 +42,7 @@ describe("first winter scenario", () => {
     expect(loaded.manifest.success?.minimumLivingCitizens).toBe(5);
     expect(
       loaded.decoded.migrationSteps.map((step) => `${step.fromVersion}->${step.toVersion}`),
-    ).toEqual(["3->4", "4->5", "5->6", "6->7", "7->8"]);
+    ).toEqual(["3->4", "4->5", "5->6", "6->7", "7->8", "8->9"]);
     expect(stockpileCount(loaded.snapshot.runtime.stockpiles, "resource.firewood")).toBeGreaterThan(
       0,
     );

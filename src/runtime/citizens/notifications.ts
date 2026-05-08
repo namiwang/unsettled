@@ -24,7 +24,9 @@ export type CitizenNotificationKind =
   | "merchant-arrived"
   | "merchant-left"
   | "trade-complete"
-  | "trade-failed";
+  | "trade-failed"
+  | "sick"
+  | "no-herbs";
 
 export type NotificationSeverity = "info" | "yellow" | "orange" | "red";
 
@@ -166,6 +168,7 @@ function severityForKind(kind: CitizenNotificationKind): NotificationSeverity {
     case "homeless":
     case "housing-full":
     case "blocked-storage":
+    case "no-herbs":
       return "orange";
     case "hungry":
     case "idle-workers":

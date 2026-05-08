@@ -11,4 +11,10 @@ describe("work yield", () => {
     expect(applyWorkYield(10, "elder")).toBe(6);
     expect(applyWorkYield(10, "child")).toBe(0);
   });
+
+  it("applies the Phase 4.4 sickness yield penalty", () => {
+    expect(workYieldModifier("adult", "notRequired", true)).toBe(0.5);
+    expect(applyWorkYield(10, "adult", "notRequired", true)).toBe(5);
+    expect(applyWorkYield(10, "elder", "notRequired", true)).toBe(3);
+  });
 });

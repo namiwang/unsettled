@@ -47,6 +47,7 @@ const WarningKindSchema = Schema.Literal(
   "blocked-storage",
   "no-fuel",
   "housing-full",
+  "no-herbs",
 );
 const SpeedSchema = Schema.Literal(1, 2, 4, 8);
 const Float32ArraySchema = Schema.declare(
@@ -215,6 +216,15 @@ const WorkerWorldSchema = Schema.Struct({
 const SeasonSchema = Schema.Literal("Spring", "Summer", "Autumn", "Winter");
 const LifeStageSchema = Schema.Literal("child", "adult", "elder", "dead");
 const DeathCauseSchema = Schema.Literal("oldAge", "cold", "starvation", "sickness", "accident");
+const HealthDriverSchema = Schema.Struct({
+  kind: Schema.Literal("food", "warmth", "age", "sickness", "treatment", "clamp"),
+  label: Schema.String,
+  value: Schema.Number.pipe(
+    Schema.int(),
+    Schema.greaterThanOrEqualTo(-10),
+    Schema.lessThanOrEqualTo(10),
+  ),
+});
 
 const CalendarSnapshotSchema = Schema.Struct({
   year: U32Schema,
@@ -269,6 +279,13 @@ const CitizenSnapshotSchema = Schema.Struct({
   hungerAccumulator: U8Schema,
   starvationQuarters: U8Schema,
   coldQuarters: U8Schema,
+  health: U8Schema,
+  healthDrivers: Schema.Array(HealthDriverSchema),
+  sick: Schema.Boolean,
+  sickStart: Schema.NullOr(U32Schema),
+  sickDurationTicks: U32Schema,
+  treatedAt: Schema.NullOr(U32Schema),
+  treatmentsReceived: U8Schema,
   carryResourceId: Schema.NullOr(Schema.String),
   carryCount: U8Schema,
   currentJobId: Schema.NullOr(U32Schema),
@@ -278,7 +295,7 @@ const CitizenSnapshotSchema = Schema.Struct({
 
 const ResourceNodeSnapshotSchema = Schema.Struct({
   id: U32Schema,
-  kind: Schema.Literal("tree", "berryBush", "sapling"),
+  kind: Schema.Literal("tree", "berryBush", "sapling", "herb"),
   tileX: U16Schema,
   tileY: U16Schema,
   hits: U8Schema,
@@ -426,6 +443,7 @@ const BuildingGatherJobSnapshotSchema = Schema.Struct({
   kind: Schema.Literal("buildingGather"),
   buildingId: U32Schema,
   nodeId: U32Schema,
+  requiredProfessionId: Schema.NullOr(Schema.String),
   workTileX: U16Schema,
   workTileY: U16Schema,
   toTileX: U16Schema,
@@ -442,6 +460,21 @@ const EatFromBuildingJobSnapshotSchema = Schema.Struct({
   fromTileX: U16Schema,
   fromTileY: U16Schema,
 });
+const TreatJobSnapshotSchema = Schema.Struct({
+  ...BaseJobFields,
+  kind: Schema.Literal("treat"),
+  buildingId: U32Schema,
+  patientCitizenId: U32Schema,
+  resourceId: Schema.String,
+  fromEndpoint: Schema.Literal("stockpile", "building"),
+  fromZoneId: Schema.NullOr(U32Schema),
+  fromSlotIndex: Schema.NullOr(U16Schema),
+  fromBuildingId: Schema.NullOr(U32Schema),
+  fromTileX: U16Schema,
+  fromTileY: U16Schema,
+  toTileX: U16Schema,
+  toTileY: U16Schema,
+});
 const JobSnapshotSchema = Schema.Union(
   ChopJobSnapshotSchema,
   GatherJobSnapshotSchema,
@@ -453,6 +486,7 @@ const JobSnapshotSchema = Schema.Union(
   WorkplaceWorkJobSnapshotSchema,
   BuildingGatherJobSnapshotSchema,
   EatFromBuildingJobSnapshotSchema,
+  TreatJobSnapshotSchema,
 );
 
 const BuildingFootprintTileSchema = Schema.Struct({
@@ -610,6 +644,7 @@ const SurvivalEventKindSchema = Schema.Literal(
   "merchant-left",
   "trade-complete",
   "trade-failed",
+  "sick",
   "system",
 );
 const NotificationSeveritySchema = Schema.Literal("info", "yellow", "orange", "red");
@@ -645,6 +680,8 @@ const NotificationSchema = Schema.Struct({
     "merchant-left",
     "trade-complete",
     "trade-failed",
+    "sick",
+    "no-herbs",
   ),
   eventKind: SurvivalEventKindSchema,
   warningKind: Schema.NullOr(WarningKindSchema),

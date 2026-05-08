@@ -32,6 +32,7 @@
 import type { CalendarSnapshot } from "../../runtime/calendar";
 import type { DeathCause } from "../../runtime/citizens";
 import type { ResourceLimitStateSnapshot } from "../../runtime/economy";
+import type { HealthDriverSnapshot } from "../../runtime/health";
 import type { PopulationStatsSnapshot } from "../../runtime/stats";
 import type { TradeStateSnapshot } from "../../runtime/trade";
 import type { EnvironmentSnapshot } from "../../runtime/world";
@@ -118,6 +119,13 @@ export interface SnapshotRuntimeState {
     readonly hungerAccumulator?: number;
     readonly starvationQuarters?: number;
     readonly coldQuarters?: number;
+    readonly health?: number;
+    readonly healthDrivers?: readonly HealthDriverSnapshot[];
+    readonly sick?: boolean;
+    readonly sickStart?: number | null;
+    readonly sickDurationTicks?: number;
+    readonly treatedAt?: number | null;
+    readonly treatmentsReceived?: number;
   }[];
   readonly citizenIdentities: readonly {
     readonly citizenId: number;

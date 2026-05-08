@@ -21,6 +21,7 @@ import {
   RESOURCE_FIREWOOD,
   RESOURCE_FISH,
   RESOURCE_GRAIN,
+  RESOURCE_HERBS,
   RESOURCE_LOG,
 } from "../resources";
 import {
@@ -29,6 +30,8 @@ import {
   BUILDING_FISHER,
   BUILDING_FORAGER,
   BUILDING_FORESTER,
+  BUILDING_HEALER_HOUSE,
+  BUILDING_HERBALIST_HUT,
   BUILDING_MARKET,
   BUILDING_SAWMILL,
   BUILDING_TOOLMAKER,
@@ -50,6 +53,7 @@ import {
   nodeReservationKey,
   type ReservationLedger,
   slotReservationKey,
+  treatmentPatientReservationKey,
 } from "./reservations";
 import { findAdjacentWorkTile } from "./targets";
 import type { JobKind, JobSnapshot, WorkplaceRecipeKind } from "./types";
@@ -75,6 +79,7 @@ const LABOR_PRIORITY = 70;
 const SURVIVAL_HAUL_PRIORITY = 68;
 const MARKET_HAUL_PRIORITY = 69;
 const SURVIVAL_WORK_PRIORITY = 58;
+const TREATMENT_PRIORITY = 104;
 const HOME_FUEL_PRIORITY = 95;
 const MAX_LABOR_SLOTS = 2;
 const LABORER_PROFESSION_ID = "profession.laborer";
@@ -95,6 +100,9 @@ const WORKPLACE_RECIPE_PROFESSIONS: Record<WorkplaceRecipeKind, string> = {
   toolmaker: "profession.toolmaker",
   woodcutter: "profession.woodcutter",
 };
+const GATHERER_PROFESSION_ID = "profession.gatherer";
+const HERBALIST_PROFESSION_ID = "profession.herbalist";
+const HEALER_PROFESSION_ID = "profession.healer";
 
 type ProfessionClaimPass = "profession" | "fallback";
 
@@ -234,6 +242,8 @@ export class JobMarketSystem extends EntitySystem {
     this.emitBuildingOutputJobs();
     this.emitWoodcutterInputJobs();
     this.emitForagerJobs(entities);
+    this.emitHerbalistJobs(entities);
+    this.emitTreatmentJobs(entities);
     this.emitWorkplaceJobs();
   }
 
@@ -639,12 +649,110 @@ export class JobMarketSystem extends EntitySystem {
         createdTick: this.getTick(),
         buildingId: building.id,
         nodeId: bush.id,
+        requiredProfessionId: GATHERER_PROFESSION_ID,
         workTileX: workTile.x,
         workTileY: workTile.y,
         toTileX: building.deliveryTileX,
         toTileY: building.deliveryTileY,
         outputResourceId: RESOURCE_BERRY,
         outputCount,
+      });
+    }
+  }
+
+  private emitHerbalistJobs(entities: readonly Entity[]): void {
+    if (!this.buildings) return;
+    const season = calendarFromTick(this.getTick()).season;
+    const outputCount = season === "Winter" ? 0 : season === "Autumn" ? 1 : 2;
+    if (outputCount <= 0) return;
+    const origin = firstCitizenPosition(entities);
+    if (!origin) return;
+    for (const building of this.buildings.all()) {
+      if (
+        building.defId !== BUILDING_HERBALIST_HUT ||
+        building.state !== "built" ||
+        building.assignedWorkers <= 0
+      )
+        continue;
+      if (!this.canQueueOutput(building, RESOURCE_HERBS, outputCount)) continue;
+      const active = this.activeWorkplaceJobs(building.id);
+      if (active >= building.assignedWorkers) continue;
+      const herb = nearestResourceNode(
+        this.nodes
+          .byKind("herb")
+          .filter(
+            (node) =>
+              !this.reservations.isReserved(nodeReservationKey(node.id)) &&
+              distance(node.tileX, node.tileY, building.deliveryTileX, building.deliveryTileY) <=
+                building.radius,
+          ),
+        { x: building.deliveryTileX, y: building.deliveryTileY },
+      );
+      if (!herb) {
+        this.buildings.setStatus(building.id, "no herbs in radius");
+        continue;
+      }
+      const workTile = findAdjacentWorkTile(
+        this.costGrid,
+        { x: herb.tileX, y: herb.tileY },
+        origin,
+      );
+      if (!workTile) continue;
+      this.jobs.enqueue({
+        kind: "buildingGather",
+        priority: SURVIVAL_WORK_PRIORITY,
+        createdTick: this.getTick(),
+        buildingId: building.id,
+        nodeId: herb.id,
+        requiredProfessionId: HERBALIST_PROFESSION_ID,
+        workTileX: workTile.x,
+        workTileY: workTile.y,
+        toTileX: building.deliveryTileX,
+        toTileY: building.deliveryTileY,
+        outputResourceId: RESOURCE_HERBS,
+        outputCount,
+      });
+    }
+  }
+
+  private emitTreatmentJobs(entities: readonly Entity[]): void {
+    if (!this.buildings) return;
+    const patients = sickPatientCandidates(entities);
+    if (patients.length === 0) return;
+    for (const building of this.buildings.all()) {
+      if (
+        building.defId !== BUILDING_HEALER_HOUSE ||
+        building.state !== "built" ||
+        building.assignedWorkers <= 0
+      )
+        continue;
+      const active = this.activeTreatmentJobs(building.id);
+      if (active >= building.assignedWorkers) continue;
+      const patient = nearestUntreatedPatient(patients, building, this.jobs.active());
+      if (!patient) continue;
+      const source = this.findStockpileResource(RESOURCE_HERBS, {
+        x: building.deliveryTileX,
+        y: building.deliveryTileY,
+      });
+      if (!source) {
+        this.buildings.setStatus(building.id, "missing herbs");
+        continue;
+      }
+      this.jobs.enqueue({
+        kind: "treat",
+        priority: TREATMENT_PRIORITY,
+        createdTick: this.getTick(),
+        buildingId: building.id,
+        patientCitizenId: patient.citizenId,
+        resourceId: RESOURCE_HERBS,
+        fromEndpoint: "stockpile",
+        fromZoneId: source.zoneId,
+        fromSlotIndex: source.slotIndex,
+        fromBuildingId: null,
+        fromTileX: source.tileX,
+        fromTileY: source.tileY,
+        toTileX: patient.tileX,
+        toTileY: patient.tileY,
       });
     }
   }
@@ -799,6 +907,12 @@ export class JobMarketSystem extends EntitySystem {
         return job.buildingId === buildingId;
       return false;
     }).length;
+  }
+
+  private activeTreatmentJobs(buildingId: number): number {
+    return this.jobs
+      .active()
+      .filter((job) => job.kind === "treat" && job.buildingId === buildingId).length;
   }
 
   private activeInputAmount(buildingId: number, resourceId: string): number {
@@ -1022,7 +1136,8 @@ export class JobMarketSystem extends EntitySystem {
         job.kind === "eat" ||
         job.kind === "eatFromBuilding" ||
         job.kind === "buildHaul" ||
-        job.kind === "buildingHaul") &&
+        job.kind === "buildingHaul" ||
+        job.kind === "treat") &&
       !carry.isEmpty()
     )
       return false;
@@ -1071,6 +1186,25 @@ export class JobMarketSystem extends EntitySystem {
     if (job.kind === "workplaceWork") return Boolean(this.buildings?.get(job.buildingId));
     if (job.kind === "buildingGather")
       return Boolean(this.buildings?.get(job.buildingId) && this.nodes.get(job.nodeId));
+    if (job.kind === "treat") {
+      if (!this.buildings?.get(job.buildingId)) return false;
+      if (job.fromEndpoint === "stockpile") {
+        return Boolean(
+          job.fromZoneId !== null &&
+            job.fromSlotIndex !== null &&
+            stockpileSlotHasResource(
+              this.stockpiles,
+              job.fromZoneId,
+              job.fromSlotIndex,
+              job.resourceId,
+            ),
+        );
+      }
+      return Boolean(
+        job.fromBuildingId !== null &&
+          this.buildings.internalCount(job.fromBuildingId, job.resourceId) > 0,
+      );
+    }
     if (job.kind === "eatFromBuilding") {
       return Boolean(this.buildings?.internalCount(job.buildingId, job.resourceId));
     }
@@ -1128,6 +1262,14 @@ export class JobMarketSystem extends EntitySystem {
       ok =
         reserve(nodeReservationKey(job.nodeId)) &&
         reserve(buildingInventoryReservationKey(job.buildingId, job.outputResourceId));
+    } else if (job.kind === "treat") {
+      ok = reserve(treatmentPatientReservationKey(job.patientCitizenId));
+      if (job.fromEndpoint === "stockpile" && job.fromZoneId !== null && job.fromSlotIndex !== null) {
+        ok = ok && reserve(slotReservationKey(job.fromZoneId, job.fromSlotIndex));
+      }
+      if (job.fromEndpoint === "building" && job.fromBuildingId !== null) {
+        ok = ok && reserve(buildingInventoryReservationKey(job.fromBuildingId, job.resourceId));
+      }
     } else if (job.kind === "eatFromBuilding") {
       ok = reserve(buildingInventoryReservationKey(job.buildingId, job.resourceId));
     } else {
@@ -1197,8 +1339,9 @@ function professionHasJob(profession: ProfessionDef | undefined, kind: JobKind):
 
 function requiredProfessionForJob(job: JobSnapshot): string | null {
   if (job.kind === "workplaceWork") return WORKPLACE_RECIPE_PROFESSIONS[job.recipe];
-  if (job.kind === "buildingGather") return "profession.gatherer";
+  if (job.kind === "buildingGather") return job.requiredProfessionId ?? GATHERER_PROFESSION_ID;
   if (job.kind === "buildingHaul" && job.mode === "market") return "profession.vendor";
+  if (job.kind === "treat") return HEALER_PROFESSION_ID;
   return null;
 }
 
@@ -1224,6 +1367,8 @@ function initialStage(job: JobSnapshot): Work["stage"] {
     case "workplaceWork":
     case "labor":
       return "toDest";
+    case "treat":
+      return "toSource";
   }
 }
 
@@ -1239,6 +1384,52 @@ function firstCitizenPosition(entities: readonly Entity[]): { x: number; y: numb
   const entity = entities[0];
   const position = entity?.getComponent(Position);
   return position ? { x: position.tileX, y: position.tileY } : null;
+}
+
+function sickPatientCandidates(
+  entities: readonly Entity[],
+): readonly { readonly citizenId: number; readonly tileX: number; readonly tileY: number }[] {
+  return entities
+    .map((entity) => {
+      const identity = entity.getComponent(Identity);
+      const needs = entity.getComponent(Needs);
+      const position = entity.getComponent(Position);
+      if (!identity || !needs?.sick || !position || identity.lifeStage === "dead") return null;
+      return { citizenId: identity.citizenId, tileX: position.tileX, tileY: position.tileY };
+    })
+    .filter(
+      (patient): patient is { readonly citizenId: number; readonly tileX: number; readonly tileY: number } =>
+        patient !== null,
+    )
+    .sort((left, right) => left.citizenId - right.citizenId);
+}
+
+function nearestUntreatedPatient(
+  patients: readonly { readonly citizenId: number; readonly tileX: number; readonly tileY: number }[],
+  building: BuildingSnapshot,
+  activeJobs: readonly JobSnapshot[],
+): { readonly citizenId: number; readonly tileX: number; readonly tileY: number } | null {
+  const activePatientIds = new Set(
+    activeJobs.filter((job) => job.kind === "treat").map((job) => job.patientCitizenId),
+  );
+  let best: { citizenId: number; tileX: number; tileY: number; distance: number } | null = null;
+  for (const patient of patients) {
+    if (activePatientIds.has(patient.citizenId)) continue;
+    const patientDistance = distance(
+      patient.tileX,
+      patient.tileY,
+      building.deliveryTileX,
+      building.deliveryTileY,
+    );
+    if (
+      !best ||
+      patientDistance < best.distance ||
+      (patientDistance === best.distance && patient.citizenId < best.citizenId)
+    ) {
+      best = { ...patient, distance: patientDistance };
+    }
+  }
+  return best ? { citizenId: best.citizenId, tileX: best.tileX, tileY: best.tileY } : null;
 }
 
 function distance(leftX: number, leftY: number, rightX: number, rightY: number): number {

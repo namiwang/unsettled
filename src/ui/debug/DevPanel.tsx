@@ -274,7 +274,7 @@ export function DevPanel({
           data-testid="dev-panel-citizen-state"
         >
           {firstSelectedCitizen
-            ? `h ${firstSelectedCitizen.hunger}/25 · cold ${firstSelectedCitizen.cold}/20 · temp ${environment ? Math.round(environment.temperatureC) : "—"}°C · carry ${firstSelectedCitizen.carryResourceId ?? "—"} × ${firstSelectedCitizen.carryCount} · job ${firstSelectedCitizen.currentJobId ?? "—"}`
+            ? `h ${firstSelectedCitizen.hunger}/25 · cold ${firstSelectedCitizen.cold}/20 · hp ${firstSelectedCitizen.health}/10${firstSelectedCitizen.sick ? " sick" : ""} · temp ${environment ? Math.round(environment.temperatureC) : "—"}°C · carry ${firstSelectedCitizen.carryResourceId ?? "—"} × ${firstSelectedCitizen.carryCount} · job ${firstSelectedCitizen.currentJobId ?? "—"}`
             : "—"}
         </span>
 
