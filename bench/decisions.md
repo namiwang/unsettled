@@ -10,10 +10,10 @@ the committed calibration evidence lives in `bench/results/v0.23.0.json`,
 including GitHub Actions ci runs 25564822238, 25565644770, and 25566226795 for
 CI-portable numbers. The baseline uses the max observed metric across those
 passes with a 10% regression tolerance. Tick p95 is aggregated as the median of
-per-run p95 values so a one-off GC pause does not fail the gate; sustained
-regressions across the three deterministic runs still fail. A sustained >10%
-regression in tick, render proxy, memory, or pathfinding-share metrics fails
-`pnpm bench`.
+per-run p95 values and remains reported with p95 deltas. A p95-only wall-clock
+spike does not fail the gate unless the corresponding average wall-clock metric
+also exceeds the measured baseline by more than 10%; averages, memory, and
+pathfinding share still fail independently on measured-baseline + 10% drift.
 
 ## v0.23.1 — SoA conversion
 

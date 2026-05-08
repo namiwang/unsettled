@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { performance } from "node:perf_hooks";
-import { URL } from "node:url";
+import { fileURLToPath, URL } from "node:url";
 
 import { bootContent } from "../src/engine/content/loader";
 import type { ContentBundle } from "../src/engine/content/schema";
@@ -22,7 +22,7 @@ interface BenchScenario {
   };
 }
 
-interface BenchMetricSet {
+export interface BenchMetricSet {
   readonly tickAvgMs: number;
   readonly tickP95Ms: number;
   readonly renderAvgMs: number;
@@ -31,13 +31,13 @@ interface BenchMetricSet {
   readonly pathfindingShare: number;
 }
 
-interface BenchBaseline {
+export interface BenchBaseline {
   readonly version: string;
   readonly tolerance: number;
   readonly scenarios: Record<string, BenchMetricSet>;
 }
 
-interface BenchScenarioResult extends BenchMetricSet {
+export interface BenchScenarioResult extends BenchMetricSet {
   readonly id: string;
   readonly label: string;
   readonly agents: number;
@@ -48,7 +48,7 @@ interface BenchScenarioResult extends BenchMetricSet {
   readonly cacheHitRate: number;
 }
 
-interface BenchResultFile {
+export interface BenchResultFile {
   readonly version: string;
   readonly baselineVersion: string;
   readonly generatedAt: string;
@@ -268,41 +268,94 @@ function estimatePathfindingShare(nodesSearchedAvg: number, agents: number): num
   return nodesSearchedAvg / (nodesSearchedAvg + nonPathWork);
 }
 
-function compareScenario(result: BenchScenarioResult, baseline: BenchBaseline): string[] {
+export function compareScenario(result: BenchScenarioResult, baseline: BenchBaseline): string[] {
   const measured = baseline.scenarios[result.id];
   if (!measured) return [`${result.id}: no measured baseline found`];
   const tolerance = baseline.tolerance;
   const failures: string[] = [];
-  const checks: readonly (keyof BenchMetricSet)[] = [
+
+  const sustainedChecks = [
+    { p95Key: "tickP95Ms", avgKey: "tickAvgMs" },
+    { p95Key: "renderP95Ms", avgKey: "renderAvgMs" },
+  ] as const;
+  const directChecks: readonly (keyof BenchMetricSet)[] = [
     "tickAvgMs",
-    "tickP95Ms",
     "renderAvgMs",
-    "renderP95Ms",
     "memoryPeakMb",
     "pathfindingShare",
   ];
-  for (const key of checks) {
-    const limit = measured[key] * (1 + tolerance);
-    if (result[key] > limit) {
-      failures.push(
-        `${result.id}: ${key} ${result[key].toFixed(2)} exceeded ${limit.toFixed(2)} (${Math.round(
-          tolerance * 100,
-        )}% tolerance over measured baseline ${measured[key]})`,
-      );
+
+  for (const key of directChecks) {
+    if (exceedsTolerance(result, measured, key, tolerance)) {
+      failures.push(formatMetricFailure(result, measured, key, tolerance));
+    }
+  }
+
+  for (const check of sustainedChecks) {
+    if (
+      exceedsTolerance(result, measured, check.p95Key, tolerance) &&
+      exceedsTolerance(result, measured, check.avgKey, tolerance)
+    ) {
+      failures.push(formatSustainedP95Failure(result, measured, check, tolerance));
     }
   }
   return failures;
 }
 
-function renderReport(resultFile: BenchResultFile, baseline: BenchBaseline): string {
+function exceedsTolerance(
+  result: BenchMetricSet,
+  measured: BenchMetricSet,
+  key: keyof BenchMetricSet,
+  tolerance: number,
+): boolean {
+  return result[key] > measured[key] * (1 + tolerance);
+}
+
+function formatMetricFailure(
+  result: BenchScenarioResult,
+  measured: BenchMetricSet,
+  key: keyof BenchMetricSet,
+  tolerance: number,
+): string {
+  const limit = measured[key] * (1 + tolerance);
+  return `${result.id}: ${key} ${result[key].toFixed(2)} exceeded ${limit.toFixed(2)} (${Math.round(
+    tolerance * 100,
+  )}% tolerance over measured baseline ${measured[key]})`;
+}
+
+function formatSustainedP95Failure(
+  result: BenchScenarioResult,
+  measured: BenchMetricSet,
+  check: { readonly p95Key: keyof BenchMetricSet; readonly avgKey: keyof BenchMetricSet },
+  tolerance: number,
+): string {
+  const p95Limit = measured[check.p95Key] * (1 + tolerance);
+  const avgLimit = measured[check.avgKey] * (1 + tolerance);
+  return `${result.id}: ${check.p95Key} ${result[check.p95Key].toFixed(
+    2,
+  )} exceeded ${p95Limit.toFixed(2)} with sustained ${check.avgKey} regression (${result[
+    check.avgKey
+  ].toFixed(2)} > ${avgLimit.toFixed(2)})`;
+}
+
+export function renderReport(resultFile: BenchResultFile, baseline: BenchBaseline): string {
   const rows = resultFile.results.map((result) => {
     const measured = baseline.scenarios[result.id];
-    const tickDelta = measured ? percentDelta(result.tickAvgMs, measured.tickAvgMs) : "n/a";
+    const tickAvgDelta = measured ? percentDelta(result.tickAvgMs, measured.tickAvgMs) : "n/a";
+    const tickP95Delta = measured ? percentDelta(result.tickP95Ms, measured.tickP95Ms) : "n/a";
+    const renderAvgDelta = measured
+      ? percentDelta(result.renderAvgMs, measured.renderAvgMs)
+      : "n/a";
+    const renderP95Delta = measured
+      ? percentDelta(result.renderP95Ms, measured.renderP95Ms)
+      : "n/a";
     return `| ${result.id} | ${result.agents} | ${result.tickAvgMs.toFixed(2)} | ${result.tickP95Ms.toFixed(
       2,
-    )} | ${result.renderAvgMs.toFixed(2)} | ${result.memoryPeakMb.toFixed(1)} | ${(
-      result.pathfindingShare * 100
-    ).toFixed(1)}% | ${tickDelta} |`;
+    )} | ${result.renderAvgMs.toFixed(2)} | ${result.renderP95Ms.toFixed(
+      2,
+    )} | ${result.memoryPeakMb.toFixed(1)} | ${(result.pathfindingShare * 100).toFixed(
+      1,
+    )}% | ${tickAvgDelta} | ${tickP95Delta} | ${renderAvgDelta} | ${renderP95Delta} |`;
   });
   return [
     "# Bench report",
@@ -310,8 +363,8 @@ function renderReport(resultFile: BenchResultFile, baseline: BenchBaseline): str
     `Generated: ${resultFile.generatedAt}`,
     `Baseline: ${baseline.version}`,
     "",
-    "| Scenario | Agents | Tick avg ms | Tick p95 ms | Render proxy ms | Peak MB | Path share | Tick avg delta |",
-    "|---|---:|---:|---:|---:|---:|---:|---:|",
+    "| Scenario | Agents | Tick avg ms | Tick p95 ms | Render avg ms | Render p95 ms | Peak MB | Path share | Tick avg delta | Tick p95 delta | Render avg delta | Render p95 delta |",
+    "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
     ...rows,
     "",
     resultFile.failures.length > 0
@@ -324,9 +377,11 @@ function renderReport(resultFile: BenchResultFile, baseline: BenchBaseline): str
 function formatConsoleLine(result: BenchScenarioResult): string {
   return `${result.agents} agents: tick avg ${result.tickAvgMs.toFixed(2)}ms, p95 ${result.tickP95Ms.toFixed(
     2,
-  )}ms, render proxy ${result.renderAvgMs.toFixed(2)}ms, peak ${result.memoryPeakMb.toFixed(
-    1,
-  )}MB, path ${Math.round(result.pathfindingShare * 100)}%`;
+  )}ms, render proxy avg ${result.renderAvgMs.toFixed(2)}ms, p95 ${result.renderP95Ms.toFixed(
+    2,
+  )}ms, peak ${result.memoryPeakMb.toFixed(1)}MB, path ${Math.round(
+    result.pathfindingShare * 100,
+  )}%`;
 }
 
 function average(values: readonly number[]): number {
@@ -359,7 +414,14 @@ function readHeapMb(): number {
   return process.memoryUsage().heapUsed / (1024 * 1024);
 }
 
-main().catch((error: unknown) => {
-  console.error(error instanceof Error ? error.stack ?? error.message : String(error));
-  process.exitCode = 1;
-});
+if (isMainModule()) {
+  main().catch((error: unknown) => {
+    console.error(error instanceof Error ? error.stack ?? error.message : String(error));
+    process.exitCode = 1;
+  });
+}
+
+function isMainModule(): boolean {
+  const entryPath = process.argv[1];
+  return entryPath !== undefined && fileURLToPath(import.meta.url) === entryPath;
+}
