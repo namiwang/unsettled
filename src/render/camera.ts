@@ -125,6 +125,24 @@ export function nextZoomStep(current: ZoomStep, direction: 1 | -1): ZoomStep {
   return ZOOM_STEPS[next] ?? current;
 }
 
+export function nearestZoomStep(value: number): ZoomStep {
+  let best: ZoomStep = ZOOM_STEPS[0];
+  let bestDistance = Math.abs(value - best);
+  for (const step of ZOOM_STEPS) {
+    const distance = Math.abs(value - step);
+    if (distance < bestDistance) {
+      best = step;
+      bestDistance = distance;
+    }
+  }
+  return best;
+}
+
+export function scaledZoomStep(current: ZoomStep, scale: number): ZoomStep {
+  if (!Number.isFinite(scale) || scale <= 0) return current;
+  return nearestZoomStep(current * scale);
+}
+
 export function zoomCameraAt(
   camera: Camera,
   screenPoint: Point,

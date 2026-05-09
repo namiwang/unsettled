@@ -22,6 +22,8 @@ import {
   unframeSave,
   writeAutosave,
 } from "../engine/persistence";
+import type { SessionRecorder } from "../engine/session/recorder";
+import { exportSessionRecord, type SessionExportResult } from "../engine/session/serialize";
 import type { SnapshotState } from "../engine/snapshot";
 import { t } from "../i18n";
 import type { SimRuntime } from "../runtime/sim";
@@ -35,6 +37,7 @@ interface SavePanelProps {
   readonly now?: () => number;
   readonly activePacks?: readonly SavePackReference[];
   readonly installedPacks?: readonly SavePackReference[];
+  readonly sessionRecorder?: SessionRecorder | null;
 }
 
 type ConfirmState =
@@ -63,6 +66,7 @@ export function SavePanel({
   now = Date.now,
   activePacks = EMPTY_PACKS,
   installedPacks,
+  sessionRecorder = null,
 }: SavePanelProps) {
   const [open, setOpen] = useState(false);
   const [title, setTitle] = useState(() => defaultSaveTitle(now()));
@@ -73,6 +77,8 @@ export function SavePanel({
   const [confirm, setConfirm] = useState<ConfirmState>(null);
   const [recovery, setRecovery] = useState<RecoveryState>(null);
   const [packCompatibility, setPackCompatibility] = useState<PackCompatibilityState>(null);
+  const [sessionExport, setSessionExport] = useState<SessionExportResult | null>(null);
+  const [sessionDownloadUrl, setSessionDownloadUrl] = useState<string | null>(null);
   const lastAutosaveMonth = useRef(0);
   const autosaveBusy = useRef(false);
 
@@ -116,6 +122,28 @@ export function SavePanel({
     });
     return unsubscribe;
   }, [activePacks, adapter, now, runtime]);
+
+  useEffect(() => {
+    if (!sessionExport) {
+      setSessionDownloadUrl(null);
+      return undefined;
+    }
+    const file = sessionExport.file;
+    const BlobCtor = globalThis.Blob;
+    const createObjectURL = globalThis.URL?.createObjectURL;
+    const revokeObjectURL = globalThis.URL?.revokeObjectURL;
+    if (typeof BlobCtor === "function" && typeof createObjectURL === "function") {
+      const objectUrl = createObjectURL(new BlobCtor([file.contents], { type: file.mimeType }));
+      setSessionDownloadUrl(objectUrl);
+      return () => {
+        if (typeof revokeObjectURL === "function") revokeObjectURL(objectUrl);
+      };
+    }
+    setSessionDownloadUrl(
+      `data:${file.mimeType};charset=utf-8,${encodeURIComponent(file.contents)}`,
+    );
+    return undefined;
+  }, [sessionExport]);
 
   const save = useCallback(async () => {
     if (!runtime || busy) return;
@@ -178,6 +206,21 @@ export function SavePanel({
       setBusy(false);
     }
   }, [activePacks, adapter, busy, now, refresh, runtime, title]);
+
+  const exportSession = useCallback(async () => {
+    if (!runtime || !sessionRecorder || busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const snapshot = await runtime.requestSnapshot();
+      const result = exportSessionRecord(sessionRecorder.snapshot(snapshot.state.tick));
+      setSessionExport(result);
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  }, [busy, runtime, sessionRecorder]);
 
   const startRename = useCallback((saveMeta: SaveMeta) => {
     setConfirm({ kind: "rename", save: saveMeta, title: saveMeta.title });
@@ -318,6 +361,39 @@ export function SavePanel({
             <Icon name="save" />
             Save
           </button>
+          <button
+            type="button"
+            onClick={exportSession}
+            disabled={!runtime || !sessionRecorder || busy}
+          >
+            <Icon name="load" />
+            {t("session.export")}
+          </button>
+          {sessionExport && (
+            <div className="save-panel__session-export">
+              <label className="save-panel__field">
+                <span>{t("session.url")}</span>
+                <textarea readOnly value={sessionExportUrl(sessionExport.fragment)} />
+              </label>
+              {sessionExport.warnings.map((warning) => (
+                <p key={warning} className="save-panel__error">
+                  {warning}
+                </p>
+              ))}
+              {sessionDownloadUrl && (
+                <>
+                  <a
+                    className="save-panel__session-download"
+                    href={sessionDownloadUrl}
+                    download={sessionExport.file.filename}
+                  >
+                    {t("session.download")}
+                  </a>
+                  <p>{t("session.fileSize", { size: formatBytes(sessionExport.file.byteLength) })}</p>
+                </>
+              )}
+            </div>
+          )}
           {error && <p className="save-panel__error">{error}</p>}
           <div className="save-panel__list" role="list" aria-label="saved games">
             {items.length === 0 && <p className="save-panel__empty">{t("save.empty")}</p>}
@@ -492,6 +568,11 @@ function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function sessionExportUrl(fragment: string): string {
+  if (typeof window === "undefined") return fragment;
+  return `${window.location.origin}${window.location.pathname}${fragment}`;
 }
 
 function packSummaryForItem(item: SaveListItem): string {

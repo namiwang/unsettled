@@ -12,6 +12,12 @@ import {
   rotatePlacement,
   updatePlacementHover,
 } from "../placement";
+import {
+  TOUCH_LONG_PRESS_MS,
+  type TouchGesture,
+  TouchGestureTracker,
+  type TouchPoint,
+} from "./touch";
 
 interface InputControllerProps {
   canvasRef: RefObject<HTMLCanvasElement | null>;
@@ -58,6 +64,8 @@ export function InputController({
     let dragActive = false;
     let zoneDragActive = false;
     let zoneKeyHeld = false;
+    const touchTracker = new TouchGestureTracker();
+    let touchLongPressTimer: number | null = null;
 
     const getPick = (point: { x: number; y: number }): PickedTile | null => {
       return pickAtScreen(point.x, point.y);
@@ -71,6 +79,120 @@ export function InputController({
         y: picked.y,
         rotation: placement.rotation,
       });
+    };
+
+    const clearTouchLongPressTimer = () => {
+      if (touchLongPressTimer === null) return;
+      window.clearTimeout(touchLongPressTimer);
+      touchLongPressTimer = null;
+    };
+
+    const handleTouchGestures = (gestures: readonly TouchGesture[]) => {
+      for (const gesture of gestures) {
+        if (gesture.type === "tap") {
+          handleTapAction(gesture.point, false);
+        } else if (gesture.type === "longPress") {
+          performContextAction(gesture.point);
+        }
+      }
+    };
+
+    const scheduleTouchLongPress = (event: PointerEvent) => {
+      clearTouchLongPressTimer();
+      const startedAt = event.timeStamp;
+      touchLongPressTimer = window.setTimeout(() => {
+        touchLongPressTimer = null;
+        handleTouchGestures(touchTracker.advance(startedAt + TOUCH_LONG_PRESS_MS));
+      }, TOUCH_LONG_PRESS_MS);
+    };
+
+    const handleTapAction = (point: { x: number; y: number }, shiftKey: boolean) => {
+      if (placement.mode === "placing") {
+        const picked = getPick(point);
+        onPick(picked);
+        const validation = validatePlacement(picked);
+        if (runtime && picked && placement.defId && validation.ok) {
+          runtime.sim.commandPlaceBuilding({
+            defId: placement.defId,
+            x: picked.x,
+            y: picked.y,
+            rotation: placement.rotation,
+          });
+          onPlacementChange(finishPlacement());
+          return;
+        }
+        if (picked) onPlacementChange(updatePlacementHover(placement, picked.x, picked.y, validation));
+        return;
+      }
+
+      const picked = getPick(point);
+      onPick(picked);
+      if (!picked || !runtime) {
+        onBuildingSelectionChange(null);
+        onCitizenSelectionChange([]);
+        return;
+      }
+      if (picked.entity?.kind === "building") {
+        onBuildingSelectionChange(picked.entity.id);
+        onCitizenSelectionChange([]);
+        return;
+      }
+      if (picked.entity?.kind === "citizen") {
+        onBuildingSelectionChange(null);
+        selectCitizen(picked.entity.id, shiftKey, selectedCitizenIds, onCitizenSelectionChange);
+        return;
+      }
+      if (picked.entity) {
+        onBuildingSelectionChange(null);
+        onCitizenSelectionChange([]);
+        return;
+      }
+      const building = runtime.sim.getBuildingAtTile(picked.x, picked.y);
+      if (building) {
+        onBuildingSelectionChange(building.id);
+        onCitizenSelectionChange([]);
+        return;
+      }
+      onBuildingSelectionChange(null);
+      const citizen = runtime.sim.getCitizenAtTile(picked.x, picked.y);
+      if (!citizen) {
+        onCitizenSelectionChange([]);
+        return;
+      }
+      if (shiftKey) {
+        const existing = new Set(selectedCitizenIds);
+        if (existing.has(citizen.id)) existing.delete(citizen.id);
+        else existing.add(citizen.id);
+        onCitizenSelectionChange(Array.from(existing).sort((leftId, rightId) => leftId - rightId));
+      } else {
+        onCitizenSelectionChange([citizen.id]);
+      }
+    };
+
+    const performContextAction = (point: { x: number; y: number }) => {
+      if (placement.mode === "placing") {
+        onPlacementChange(cancelPlacement(placement));
+        return;
+      }
+      const picked = getPick(point);
+      onPick(picked);
+      if (!runtime || !picked) return;
+      const resourceNode = runtime.sim.getResourceNodeAtTile(picked.x, picked.y);
+      if (resourceNode?.kind === "tree") {
+        runtime.sim.commandEnqueueChop(resourceNode.id);
+        return;
+      }
+      if (resourceNode?.kind === "berryBush") {
+        runtime.sim.commandEnqueueGather(resourceNode.id);
+        return;
+      }
+      const selected = selectedCitizenIds.length > 0 ? selectedCitizenIds : [];
+      if (selected.length === 0) {
+        const citizen = runtime.sim.getCitizenAtTile(picked.x, picked.y);
+        if (citizen) onCitizenSelectionChange([citizen.id]);
+        return;
+      }
+      runtime.sim.commandGotoMany(selected, { x: picked.x, y: picked.y });
     };
 
     const onKeyDown = (event: KeyboardEvent) => {
@@ -111,6 +233,13 @@ export function InputController({
     };
 
     const onPointerDown = (event: PointerEvent) => {
+      if (event.pointerType === "touch") {
+        event.preventDefault();
+        touchTracker.pointerDown(touchPoint(canvas, event), event.timeStamp);
+        if (touchTracker.activePointerCount() === 1) scheduleTouchLongPress(event);
+        else clearTouchLongPressTimer();
+        return;
+      }
       if (event.button !== 0) return;
       dragStart = eventPoint(canvas, event);
       dragActive = false;
@@ -118,6 +247,13 @@ export function InputController({
     };
 
     const onPointerMove = (event: PointerEvent) => {
+      if (event.pointerType === "touch") {
+        event.preventDefault();
+        const gestures = touchTracker.pointerMove(touchPoint(canvas, event));
+        if (touchTracker.activePointerCount() !== 1) clearTouchLongPressTimer();
+        handleTouchGestures(gestures);
+        return;
+      }
       if (!dragStart || event.buttons !== 1) return;
       const point = eventPoint(canvas, event);
       const distance = Math.abs(point.x - dragStart.x) + Math.abs(point.y - dragStart.y);
@@ -125,6 +261,12 @@ export function InputController({
     };
 
     const onPointerUp = (event: PointerEvent) => {
+      if (event.pointerType === "touch") {
+        event.preventDefault();
+        clearTouchLongPressTimer();
+        handleTouchGestures(touchTracker.pointerUp(event.pointerId));
+        return;
+      }
       if (event.button !== 0 || !dragStart) return;
       const end = eventPoint(canvas, event);
       const start = dragStart;
@@ -176,76 +318,19 @@ export function InputController({
       }
       zoneDragActive = false;
 
-      const picked = getPick(end);
-      onPick(picked);
-      if (!picked || !runtime) {
-        onBuildingSelectionChange(null);
-        onCitizenSelectionChange([]);
-        return;
-      }
-      if (picked.entity?.kind === "building") {
-        onBuildingSelectionChange(picked.entity.id);
-        onCitizenSelectionChange([]);
-        return;
-      }
-      if (picked.entity?.kind === "citizen") {
-        onBuildingSelectionChange(null);
-        selectCitizen(picked.entity.id, event.shiftKey, selectedCitizenIds, onCitizenSelectionChange);
-        return;
-      }
-      if (picked.entity) {
-        onBuildingSelectionChange(null);
-        onCitizenSelectionChange([]);
-        return;
-      }
-      const building = runtime.sim.getBuildingAtTile(picked.x, picked.y);
-      if (building) {
-        onBuildingSelectionChange(building.id);
-        onCitizenSelectionChange([]);
-        return;
-      }
-      onBuildingSelectionChange(null);
-      const citizen = runtime.sim.getCitizenAtTile(picked.x, picked.y);
-      if (!citizen) {
-        onCitizenSelectionChange([]);
-        return;
-      }
-      if (event.shiftKey) {
-        const existing = new Set(selectedCitizenIds);
-        if (existing.has(citizen.id)) existing.delete(citizen.id);
-        else existing.add(citizen.id);
-        onCitizenSelectionChange(Array.from(existing).sort((leftId, rightId) => leftId - rightId));
-      } else {
-        onCitizenSelectionChange([citizen.id]);
-      }
+      handleTapAction(end, event.shiftKey);
+    };
+
+    const onPointerCancel = (event: PointerEvent) => {
+      if (event.pointerType !== "touch") return;
+      clearTouchLongPressTimer();
+      touchTracker.pointerCancel(event.pointerId);
     };
 
     const onContextMenu = (event: MouseEvent) => {
       event.preventDefault();
-      if (placement.mode === "placing") {
-        onPlacementChange(cancelPlacement(placement));
-        return;
-      }
       const point = eventPoint(canvas, event);
-      const picked = getPick(point);
-      onPick(picked);
-      if (!runtime || !picked) return;
-      const resourceNode = runtime.sim.getResourceNodeAtTile(picked.x, picked.y);
-      if (resourceNode?.kind === "tree") {
-        runtime.sim.commandEnqueueChop(resourceNode.id);
-        return;
-      }
-      if (resourceNode?.kind === "berryBush") {
-        runtime.sim.commandEnqueueGather(resourceNode.id);
-        return;
-      }
-      const selected = selectedCitizenIds.length > 0 ? selectedCitizenIds : [];
-      if (selected.length === 0) {
-        const citizen = runtime.sim.getCitizenAtTile(picked.x, picked.y);
-        if (citizen) onCitizenSelectionChange([citizen.id]);
-        return;
-      }
-      runtime.sim.commandGotoMany(selected, { x: picked.x, y: picked.y });
+      performContextAction(point);
     };
 
     window.addEventListener("keydown", onKeyDown);
@@ -255,6 +340,7 @@ export function InputController({
     canvas.addEventListener("pointerdown", onPointerDown);
     canvas.addEventListener("pointermove", onPointerMove);
     canvas.addEventListener("pointerup", onPointerUp);
+    canvas.addEventListener("pointercancel", onPointerCancel);
     canvas.addEventListener("contextmenu", onContextMenu);
 
     return () => {
@@ -265,7 +351,9 @@ export function InputController({
       canvas.removeEventListener("pointerdown", onPointerDown);
       canvas.removeEventListener("pointermove", onPointerMove);
       canvas.removeEventListener("pointerup", onPointerUp);
+      canvas.removeEventListener("pointercancel", onPointerCancel);
       canvas.removeEventListener("contextmenu", onContextMenu);
+      clearTouchLongPressTimer();
     };
   }, [
     cameraRef,
@@ -289,6 +377,15 @@ export function InputController({
 function eventPoint(canvas: HTMLCanvasElement, event: MouseEvent): { x: number; y: number } {
   const rect = canvas.getBoundingClientRect();
   return { x: event.clientX - rect.left, y: event.clientY - rect.top };
+}
+
+function touchPoint(canvas: HTMLCanvasElement, event: PointerEvent): TouchPoint {
+  const rect = canvas.getBoundingClientRect();
+  return {
+    pointerId: event.pointerId,
+    x: event.clientX - rect.left,
+    y: event.clientY - rect.top,
+  };
 }
 
 function citizensInScreenRect(

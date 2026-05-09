@@ -13,8 +13,19 @@ import { ContentEditor } from "../../devtools/ContentEditor";
 import { type AppStatus, bootContent, type BootResult } from "../../engine/content/loader";
 import { createIndexedDbPersistenceAdapter } from "../../engine/persistence";
 import { loadDemoSaveSnapshot } from "../../engine/persistence/demoSave";
-import type { SnapshotState } from "../../engine/snapshot";
-import { type Locale, readStoredLocale, setLocale } from "../../i18n";
+import { createSessionPlayer, type SessionPlayer as SessionPlayerEngine } from "../../engine/session/player";
+import {
+  createReadOnlyRuntime,
+  createSessionRecorder,
+  type SessionRecorder,
+  wrapRuntimeWithSessionRecorder,
+} from "../../engine/session/recorder";
+import { parseSessionFragment } from "../../engine/session/serialize";
+import type { SimSnapshot, SnapshotState } from "../../engine/snapshot";
+import { type Locale, readStoredLocale, setLocale, t } from "../../i18n";
+import { createSpectatePeerEndpoint } from "../../multiplayer/peer";
+import { parseSpectateInvite } from "../../multiplayer/signaling";
+import { createSpectateViewer, type SpectateViewer as SpectateViewerEngine } from "../../multiplayer/spectate";
 import { terrainName } from "../../render/colors";
 import type { PickedTile } from "../../render/picking";
 import { type MapFocusTarget, RenderRoot } from "../../render/RenderRoot";
@@ -47,7 +58,17 @@ import { IDLE_PLACEMENT, openBuildMenu, type PlacementState } from "../placement
 import { PopulationPanel } from "../PopulationPanel";
 import { ResourceLimitsPanel } from "../ResourceLimitsPanel";
 import { SavePanel } from "../SavePanel";
+import { SessionPlayer } from "../SessionPlayer";
 import { SettingsPanel } from "../SettingsPanel";
+import {
+  createPostcardPlaySnapshot,
+  parsePostcardPayload,
+  type PostcardPayload,
+  type PostcardPlayFromHere,
+  PostcardView,
+  SharePostcard,
+} from "../SharePostcard";
+import { SpectatePanel } from "../SpectatePanel";
 import { TownHallPanel } from "../TownHallPanel";
 import { TraderPanel } from "../TraderPanel";
 import { resetTutorialState, TutorialOverlay } from "../Tutorial/TutorialOverlay";
@@ -72,6 +93,7 @@ function isDevValidateRoute(): boolean {
 }
 
 type AppView = "onboarding" | "start" | "playing";
+type AppMode = "play" | "session" | "spectate";
 
 declare global {
   interface Window {
@@ -92,6 +114,7 @@ export function App() {
 
 function AppShell() {
   const [appView, setAppView] = useState<AppView>("onboarding");
+  const [appMode, setAppMode] = useState<AppMode>("play");
   const [hasSaves, setHasSaves] = useState(false);
   const [selectedPreset, setSelectedPreset] = useState<ScenarioPreset | null>(null);
   const [tutorialActive, setTutorialActive] = useState(false);
@@ -103,6 +126,21 @@ function AppShell() {
   const [installedPacks, setInstalledPacks] = useState<readonly LoadedContentPack[]>([]);
   const [packErrors, setPackErrors] = useState<readonly string[]>([]);
   const [runtime, setRuntime] = useState<SimRuntime | null>(null);
+  const [sessionRecorder, setSessionRecorder] = useState<SessionRecorder | null>(null);
+  const [initialSessionRecord] = useState(() => readSessionRecordFromUrl());
+  const [initialSpectateSessionId] = useState(() => readSpectateSessionIdFromUrl());
+  const [initialPostcardId] = useState(() => readPostcardIdFromUrl());
+  const [postcardRouteActive, setPostcardRouteActive] = useState(() => initialPostcardId !== null);
+  const [postcardPayload, setPostcardPayload] = useState<PostcardPayload | null>(null);
+  const [postcardStatus, setPostcardStatus] = useState<
+    "idle" | "loading" | "ready" | "error"
+  >(initialPostcardId ? "loading" : "idle");
+  const [postcardError, setPostcardError] = useState<string | null>(null);
+  const [sessionPlayerEngine, setSessionPlayerEngine] = useState<SessionPlayerEngine | null>(null);
+  const sessionBootedRef = useRef(false);
+  const spectateViewerRef = useRef<SpectateViewerEngine | null>(null);
+  const [spectateSessionId, setSpectateSessionId] = useState<string | null>(initialSpectateSessionId);
+  const [spectateStatus, setSpectateStatus] = useState<string | null>(null);
   const [useWorker, setUseWorker] = useState(true);
   const [reducedMotion, setReducedMotion] = useState(readReducedMotionPreference);
   // _locale state is only used to trigger re-renders when locale changes.
@@ -117,6 +155,7 @@ function AppShell() {
     import.meta.env.DEV ? readStoredShadowQuality(window.localStorage) : DEFAULT_SHADOW_QUALITY,
   );
   const [renderStats, setRenderStats] = useState<RenderStatsSnapshot | null>(null);
+  const [gamepadNotice, setGamepadNotice] = useState<string | null>(null);
   const [pickedTile, setPickedTile] = useState<PickedTile | null>(null);
   const [mapFocusTarget, setMapFocusTarget] = useState<MapFocusTarget | null>(null);
   const [tileInspectorOpen, setTileInspectorOpen] = useState(false);
@@ -153,6 +192,11 @@ function AppShell() {
 
   // Onboarding: check saves on first mount
   useEffect(() => {
+    if (initialSessionRecord || initialSpectateSessionId || initialPostcardId) {
+      setHasSaves(false);
+      setAppView("playing");
+      return undefined;
+    }
     let cancelled = false;
     detectOnboardingState().then((decision) => {
       if (cancelled) return;
@@ -168,7 +212,7 @@ function AppShell() {
       if (!cancelled) setAppView("start");
     });
     return () => { cancelled = true; };
-  }, []);
+  }, [initialPostcardId, initialSessionRecord, initialSpectateSessionId]);
 
   useEffect(() => {
     let cancelled = false;
@@ -234,18 +278,124 @@ function AppShell() {
       : [];
 
   useEffect(() => {
+    if (!initialPostcardId) return undefined;
+    let cancelled = false;
+    const fetchPostcard = typeof fetch === "function" ? fetch : null;
+    if (!fetchPostcard) {
+      setPostcardStatus("error");
+      setPostcardError("fetch is unavailable");
+      return undefined;
+    }
+    setPostcardStatus("loading");
+    setPostcardError(null);
+    fetchPostcard(`/postcards/${encodeURIComponent(initialPostcardId)}`, {
+      headers: { accept: "application/json" },
+    })
+      .then(async (response) => {
+        if (!response.ok) throw new Error(`postcard fetch failed: ${response.status}`);
+        return parsePostcardPayload(await response.json());
+      })
+      .then((payload) => {
+        if (cancelled) return;
+        setPostcardPayload(payload);
+        setPostcardStatus("ready");
+      })
+      .catch((err: unknown) => {
+        if (cancelled) return;
+        setPostcardPayload(null);
+        setPostcardStatus("error");
+        setPostcardError(err instanceof Error ? err.message : String(err));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [initialPostcardId]);
+
+  useEffect(() => {
+    if (sessionBootedRef.current || !initialSessionRecord) return;
+    if (!effectiveBoot || !effectiveBoot.ok) return;
+    const player = createSessionPlayer({
+      record: initialSessionRecord,
+      simOptions: {
+        contentBundle: effectiveBoot.bundle,
+      },
+    });
+    const snapshot = player.seek(0);
+    sessionBootedRef.current = true;
+    setSessionPlayerEngine(player);
+    setAppMode("session");
+    setLoadedSnapshot(snapshot.state);
+    setSelectedPreset(null);
+    setTutorialActive(false);
+    suppressAutoTutorial();
+    setAppView("playing");
+  }, [effectiveBoot, initialSessionRecord]);
+
+  useEffect(() => {
+    if (!initialSpectateSessionId || spectateViewerRef.current) return undefined;
+    const endpoint = createSpectatePeerEndpoint(
+      initialSpectateSessionId,
+      `viewer-${initialSpectateSessionId}`,
+    );
+    const viewer = createSpectateViewer(endpoint, {
+      onSnapshot: (snapshot) => {
+        setLoadedSnapshot(snapshot);
+        setSpectateStatus("connected");
+      },
+      onDisconnect: (reason) => {
+        setSpectateStatus(reason ? `disconnected: ${reason}` : "disconnected");
+      },
+    });
+    spectateViewerRef.current = viewer;
+    setSpectateSessionId(initialSpectateSessionId);
+    setSpectateStatus("connecting");
+    setAppMode("spectate");
+    setSessionPlayerEngine(null);
+    setSelectedPreset(null);
+    setTutorialActive(false);
+    setSelectedCitizenIds([]);
+    setSelectedBuildingId(null);
+    setPickedTile(null);
+    setTileInspectorOpen(false);
+    setMapFocusTarget(null);
+    setPlacement(IDLE_PLACEMENT);
+    suppressAutoTutorial();
+    setAppView("playing");
+    return () => {
+      if (spectateViewerRef.current === viewer) spectateViewerRef.current = null;
+      viewer.dispose();
+    };
+  }, [initialSpectateSessionId]);
+
+  useEffect(() => {
     if (!effectiveBoot || !effectiveBoot.ok) return undefined;
     if (appView !== "playing") return undefined;
-    const seed = selectedPreset ? BigInt(selectedPreset.seed) : DEFAULT_SIM_SEED;
-    const sim = createSimRuntime({
+    if (postcardRouteActive) return undefined;
+    if (initialSessionRecord && appMode !== "session") return undefined;
+    if (initialSpectateSessionId && appMode !== "spectate") return undefined;
+    if (appMode === "spectate" && !loadedSnapshot) return undefined;
+    const seed =
+      loadedSnapshot?.seed ?? (selectedPreset ? BigInt(selectedPreset.seed) : DEFAULT_SIM_SEED);
+    const contentVersion = loadedSnapshot?.contentVersion ?? `base@${effectiveBoot.manifest.contentVersion}`;
+    const recorder = createSessionRecorder({
       seed,
-      contentVersion: `base@${effectiveBoot.manifest.contentVersion}`,
+      contentVersion,
+      startedTick: loadedSnapshot?.tick ?? 0,
+    });
+    const baseRuntime = createSimRuntime({
+      seed,
+      contentVersion,
       contentBundle: effectiveBoot.bundle,
-      useWorker,
+      useWorker: appMode === "play" ? useWorker : false,
       ...(loadedSnapshot ? { snapshot: loadedSnapshot } : {}),
     });
-    sim.start();
+    const sim =
+      appMode === "session" || appMode === "spectate"
+        ? createReadOnlyRuntime(baseRuntime)
+        : wrapRuntimeWithSessionRecorder(baseRuntime, recorder);
+    if (appMode === "play") sim.start();
     setRuntime(sim);
+    setSessionRecorder(appMode === "play" ? recorder : null);
 
     const onVisibility = () => {
       if (document.hidden) sim.pause();
@@ -264,8 +414,19 @@ function AppShell() {
       }
       sim.dispose();
       setRuntime(null);
+      setSessionRecorder(null);
     };
-  }, [effectiveBoot, loadedSnapshot, useWorker, appView, selectedPreset]);
+  }, [
+    appMode,
+    effectiveBoot,
+    initialSessionRecord,
+    initialSpectateSessionId,
+    loadedSnapshot,
+    postcardRouteActive,
+    useWorker,
+    appView,
+    selectedPreset,
+  ]);
 
   useEffect(() => {
     if (!import.meta.env.DEV) return;
@@ -296,8 +457,21 @@ function AppShell() {
 
   useEffect(() => () => audioBus.dispose(), [audioBus]);
 
+  useEffect(() => {
+    const onNotice = (event: Event) => {
+      const detail = event instanceof CustomEvent ? event.detail : null;
+      setGamepadNotice(typeof detail === "string" ? detail : null);
+    };
+    window.addEventListener("unsettled:gamepad-notice", onNotice);
+    return () => window.removeEventListener("unsettled:gamepad-notice", onNotice);
+  }, []);
+
   const handleRenderStats = useCallback((stats: RenderStatsSnapshot) => {
     setRenderStats(stats);
+  }, []);
+
+  const handleSessionSnapshot = useCallback((snapshot: SimSnapshot) => {
+    setLoadedSnapshot(snapshot.state);
   }, []);
 
   const handlePick = useCallback((tile: PickedTile | null) => {
@@ -311,6 +485,8 @@ function AppShell() {
   }, []);
 
   const handleLoadSnapshot = useCallback((snapshot: SnapshotState) => {
+    setAppMode("play");
+    setSessionPlayerEngine(null);
     setLoadedSnapshot(snapshot);
     setSelectedCitizenIds([]);
     setSelectedBuildingId(null);
@@ -319,6 +495,35 @@ function AppShell() {
     setMapFocusTarget(null);
     setPlacement(IDLE_PLACEMENT);
   }, []);
+
+  const handlePostcardPlayFromHere = useCallback(
+    (playFromHere: PostcardPlayFromHere) => {
+      if (!effectiveBoot || !effectiveBoot.ok) return;
+      try {
+        const snapshot = createPostcardPlaySnapshot(playFromHere, {
+          contentBundle: effectiveBoot.bundle,
+        });
+        setPostcardRouteActive(false);
+        setAppMode("play");
+        setSessionPlayerEngine(null);
+        setSelectedPreset(null);
+        setTutorialActive(false);
+        setLoadedSnapshot(snapshot.state);
+        setSelectedCitizenIds([]);
+        setSelectedBuildingId(null);
+        setPickedTile(null);
+        setTileInspectorOpen(false);
+        setMapFocusTarget(null);
+        setPlacement(IDLE_PLACEMENT);
+        suppressAutoTutorial();
+        setAppView("playing");
+      } catch (err) {
+        setPostcardStatus("error");
+        setPostcardError(err instanceof Error ? err.message : String(err));
+      }
+    },
+    [effectiveBoot],
+  );
 
   const handleCenterWarningTile = useCallback(
     (tile: { readonly x: number; readonly y: number }) => {
@@ -375,6 +580,8 @@ function AppShell() {
   );
 
   const handleStartGame = useCallback((preset: ScenarioPreset) => {
+    setAppMode("play");
+    setSessionPlayerEngine(null);
     setSelectedPreset(preset);
     setTutorialActive(!!preset.isTutorial);
     resetTutorialState();
@@ -388,6 +595,8 @@ function AppShell() {
       if (!effectiveBoot || !effectiveBoot.ok) return;
       try {
         const loaded = loadScenarioSnapshot(manifest, effectiveBoot.bundle);
+        setAppMode("play");
+        setSessionPlayerEngine(null);
         setSelectedPreset(null);
         setTutorialActive(false);
         setLoadedSnapshot(loaded.snapshot);
@@ -415,6 +624,8 @@ function AppShell() {
         effectiveBoot.bundle,
         effectiveBoot.manifest.contentVersion,
       );
+      setAppMode("play");
+      setSessionPlayerEngine(null);
       setSelectedPreset(null);
       setTutorialActive(false);
       setLoadedSnapshot(snapshot);
@@ -450,6 +661,30 @@ function AppShell() {
 
   // Show start screen while onboarding or if not yet playing
   const showStartScreen = appView === "onboarding" || appView === "start";
+
+  if (postcardRouteActive && initialPostcardId) {
+    return (
+      <div className="app-shell app-shell--postcard" role="main">
+        {postcardStatus === "loading" && <p aria-live="polite">{t("postcard.loading")}</p>}
+        {postcardStatus === "error" && (
+          <pre className="app-shell__error" aria-live="polite">
+            {t("postcard.error")}
+            {postcardError ? `\n${postcardError}` : ""}
+          </pre>
+        )}
+        {postcardStatus === "ready" && postcardPayload && (
+          <PostcardView
+            screenshotDataUrl={postcardPayload.screenshotDataUrl}
+            stats={postcardPayload.stats}
+            sessionLink={postcardPayload.sessionLink}
+            playFromHere={postcardPayload.playFromHere}
+            onPlayFromHere={handlePostcardPlayFromHere}
+            playDisabled={!effectiveBoot || !effectiveBoot.ok}
+          />
+        )}
+      </div>
+    );
+  }
 
   return (
     <div className="app-shell" role="main">
@@ -494,12 +729,13 @@ function AppShell() {
             onBuildMenuOpen={handleBuildMenuOpen}
           />
           {status === "ready" && <CalendarReadout runtime={runtime} />}
-          {status === "ready" && (
+          {status === "ready" && appMode === "play" && (
             <SavePanel
               runtime={runtime}
               adapter={packAdapter}
               activePacks={installedPacks}
               installedPacks={installedPacks}
+              sessionRecorder={sessionRecorder}
               onLoadSnapshot={handleLoadSnapshot}
             />
           )}
@@ -511,7 +747,14 @@ function AppShell() {
               audioBus.setReducedMotion(val);
             }}
           />
-          {status === "ready" && (
+          <SpectatePanel runtime={runtime} />
+          <SharePostcard runtime={runtime} sessionRecorder={sessionRecorder} />
+          {gamepadNotice && (
+            <p className="gamepad-notice" aria-live="polite">
+              {gamepadNotice}
+            </p>
+          )}
+          {status === "ready" && appMode === "play" && (
             <BuildMenu
               definitions={buildingDefinitions}
               placement={placement}
@@ -528,6 +771,18 @@ function AppShell() {
             />
           )}
           {status === "ready" && <EventLog runtime={runtime} />}
+          {status === "ready" && appMode === "session" && sessionPlayerEngine && (
+            <SessionPlayer
+              player={sessionPlayerEngine}
+              onSnapshot={handleSessionSnapshot}
+            />
+          )}
+          {status === "ready" && appMode === "spectate" && (
+            <p className="spectate-status" aria-live="polite">
+              {spectateSessionId ? `Spectating ${spectateSessionId}` : "Spectating"}
+              {spectateStatus ? ` · ${spectateStatus}` : ""}
+            </p>
+          )}
           {status === "ready" && <PopulationPanel runtime={runtime} />}
           {status === "ready" && <GraphsPanel runtime={runtime} />}
           {status === "ready" && effectiveBoot && effectiveBoot.ok && (
@@ -616,4 +871,45 @@ function isInspectableResourcePick(tile: PickedTile | null): boolean {
 
 function sortPacks(packs: readonly LoadedContentPack[]): readonly LoadedContentPack[] {
   return [...packs].sort((left, right) => left.id.localeCompare(right.id));
+}
+
+function readSessionRecordFromUrl() {
+  if (typeof window === "undefined") return null;
+  try {
+    return parseSessionFragment(window.location.hash);
+  } catch {
+    return null;
+  }
+}
+
+function readSpectateSessionIdFromUrl(): string | null {
+  if (typeof window === "undefined") return null;
+  try {
+    return parseSpectateInvite(window.location.hash);
+  } catch {
+    return null;
+  }
+}
+
+function readPostcardIdFromUrl(): string | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const pathPrefix = "/postcards/";
+    if (window.location.pathname.startsWith(pathPrefix)) {
+      return postcardRouteId(window.location.pathname.slice(pathPrefix.length));
+    }
+    const hashPrefix = "#/postcards/";
+    if (window.location.hash.startsWith(hashPrefix)) {
+      return postcardRouteId(window.location.hash.slice(hashPrefix.length));
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+function postcardRouteId(raw: string): string | null {
+  const segment = raw.split(/[/?#]/u)[0] ?? "";
+  if (segment.length === 0) return null;
+  return decodeURIComponent(segment);
 }

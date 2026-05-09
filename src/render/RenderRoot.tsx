@@ -1,14 +1,31 @@
-import { type Dispatch, type SetStateAction, useCallback, useEffect, useMemo, useRef } from "react";
+import {
+  type Dispatch,
+  type SetStateAction,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 
 import type { AudioBus } from "../audio/AudioBus";
 import type { BuildingDef } from "../engine/content/schema";
 import type { SimRuntime } from "../runtime/sim";
 import { overlayMaskFromDigit } from "../ui/debug/overlays";
 import { CameraController } from "../ui/input/CameraController";
+import {
+  applyGamepadCameraPan,
+  applyGamepadCursorMove,
+  createGamepadPoller,
+  dispatchGamepadCancel,
+  dispatchGamepadConfirm,
+  focusNextInteractive,
+  readStoredGamepadBindings,
+} from "../ui/input/gamepad";
 import { InputController } from "../ui/input/InputController";
 import { digitFromOverlayKey, isEditableTarget, isOverlayChordPrefix } from "../ui/input/keyboard";
 import { placementGhostForState, type PlacementState } from "../ui/placement";
-import { centerCamera, centerCameraOnTile, createCamera } from "./camera";
+import { centerCamera, centerCameraOnTile, createCamera, type Point } from "./camera";
 import { RENDER_STATS_REFRESH_MS } from "./constants";
 import { createRenderLoop } from "./loop";
 import type { HoverTile, PickedTile } from "./picking";
@@ -81,6 +98,9 @@ export function RenderRoot({
   const surfaceRef = useRef<RenderSurface>(INITIAL_SURFACE);
   const hoverRef = useRef<HoverTile | null>(null);
   const pickedRef = useRef<PickedTile | null>(null);
+  const gamepadCursorRef = useRef<Point>({ x: 0, y: 0 });
+  const gamepadCursorActiveRef = useRef(false);
+  const [gamepadCursor, setGamepadCursor] = useState<Point | null>(null);
   const runtimeRef = useRef<SimRuntime | null>(runtime);
   const overlayRef = useRef(overlayMask);
   const shadowQualityRef = useRef(shadowQuality);
@@ -142,6 +162,51 @@ export function RenderRoot({
     },
     [onPick],
   );
+
+  const setGamepadCursorPoint = useCallback(
+    (point: Point) => {
+      gamepadCursorRef.current = point;
+      gamepadCursorActiveRef.current = true;
+      setGamepadCursor(point);
+      const picked = pickAtScreen(point.x, point.y);
+      hoverRef.current = picked ? { ...picked, screenX: point.x, screenY: point.y } : null;
+    },
+    [pickAtScreen],
+  );
+
+  const handleGamepadCursorMove = useCallback(
+    (dx: number, dy: number) => {
+      const surface = surfaceRef.current;
+      const start = gamepadCursorActiveRef.current
+        ? gamepadCursorRef.current
+        : { x: surface.width / 2, y: surface.height / 2 };
+      setGamepadCursorPoint(applyGamepadCursorMove(start, dx, dy, surface));
+    },
+    [setGamepadCursorPoint],
+  );
+
+  const dispatchGamepadCursorClick = useCallback((): boolean => {
+    const canvas = canvasRef.current;
+    if (!canvas || !gamepadCursorActiveRef.current) return false;
+    const point = gamepadCursorRef.current;
+    const rect = canvas.getBoundingClientRect();
+    const PointerEventCtor = window.PointerEvent;
+    if (typeof PointerEventCtor === "function") {
+      const base = {
+        bubbles: true,
+        cancelable: true,
+        pointerId: 77,
+        pointerType: "mouse",
+        clientX: rect.left + point.x,
+        clientY: rect.top + point.y,
+      };
+      canvas.dispatchEvent(new PointerEventCtor("pointerdown", { ...base, button: 0, buttons: 1 }));
+      canvas.dispatchEvent(new PointerEventCtor("pointerup", { ...base, button: 0, buttons: 0 }));
+      return true;
+    }
+    handlePick(pickAtScreen(point.x, point.y));
+    return true;
+  }, [canvasRef, handlePick, pickAtScreen]);
 
   useEffect(() => {
     if (!import.meta.env.DEV) return undefined;
@@ -299,6 +364,57 @@ export function RenderRoot({
     );
   }, [focusTarget, getWorldBounds]);
 
+  useEffect(() => {
+    const nav = window.navigator as Navigator & {
+      getGamepads?: () => readonly (Gamepad | null)[];
+    };
+    if (typeof nav.getGamepads !== "function") return undefined;
+    const poller = createGamepadPoller({
+      getGamepads: () => nav.getGamepads?.() ?? [],
+      bindings: readStoredGamepadBindings(window.localStorage),
+      onCameraPan: (dx, dy) => {
+        applyGamepadCameraPan(cameraRef.current, dx, dy, getWorldBounds(), surfaceRef.current);
+      },
+      onCursorMove: handleGamepadCursorMove,
+      onConfirm: () => {
+        if (!dispatchGamepadConfirm()) dispatchGamepadCursorClick();
+      },
+      onCancel: dispatchGamepadCancel,
+      onMenuNavigate: focusNextInteractive,
+      onConnectionChange: (connected, label) => {
+        document.body.classList.toggle("unsettled-controller-active", connected);
+        if (!connected) {
+          gamepadCursorActiveRef.current = false;
+          hoverRef.current = null;
+          setGamepadCursor(null);
+        }
+        window.dispatchEvent(
+          new CustomEvent("unsettled:gamepad-notice", {
+            detail: connected ? `${label} connected` : label,
+          }),
+        );
+      },
+    });
+    const hasConnectedGamepad = () => nav.getGamepads?.().some((gamepad) => gamepad?.connected) ?? false;
+    const start = () => {
+      poller.start();
+      poller.pollOnce();
+    };
+    const stopIfDisconnected = () => {
+      poller.pollOnce();
+      if (!hasConnectedGamepad()) poller.stop();
+    };
+    window.addEventListener("gamepadconnected", start);
+    window.addEventListener("gamepaddisconnected", stopIfDisconnected);
+    if (hasConnectedGamepad()) start();
+    return () => {
+      window.removeEventListener("gamepadconnected", start);
+      window.removeEventListener("gamepaddisconnected", stopIfDisconnected);
+      document.body.classList.remove("unsettled-controller-active");
+      poller.dispose();
+    };
+  }, [dispatchGamepadCursorClick, getWorldBounds, handleGamepadCursorMove]);
+
   return (
     <>
       <canvas
@@ -309,6 +425,13 @@ export function RenderRoot({
         data-renderer={rendererKey}
         aria-label="settlement map"
       />
+      {gamepadCursor && (
+        <div
+          className="gamepad-cursor"
+          aria-hidden="true"
+          style={{ transform: `translate(${gamepadCursor.x}px, ${gamepadCursor.y}px)` }}
+        />
+      )}
       <CameraController
         key={`camera-${rendererKey}`}
         canvasRef={canvasRef}

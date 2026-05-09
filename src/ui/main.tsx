@@ -1,5 +1,6 @@
 import "./styles.css";
 import "../styles/focus.css";
+import "../styles/breakpoints.css";
 
 import React from "react";
 import { createRoot } from "react-dom/client";

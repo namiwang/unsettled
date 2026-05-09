@@ -1,0 +1,300 @@
+/* Phase 6.6 reach: responsive layout and minimum touch targets. */
+
+:root {
+  --phone-max: 767px;
+  --tablet-min: 768px;
+  --tablet-max: 1024px;
+}
+
+.app-shell button,
+.app-shell select,
+.app-shell input,
+.app-shell textarea {
+  min-height: 44px;
+}
+
+.app-shell button,
+.app-shell select,
+.app-shell input[type="checkbox"],
+.app-shell input[type="radio"] {
+  min-width: 44px;
+}
+
+.gamepad-notice,
+.spectate-status,
+.spectate-panel,
+.share-postcard {
+  position: fixed;
+  right: 12px;
+  z-index: 910;
+  width: min(300px, calc(100vw - 24px));
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--fg);
+}
+
+.gamepad-notice {
+  top: 64px;
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--accent);
+  background: var(--bg-2);
+}
+
+.spectate-status {
+  top: 116px;
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  background: var(--bg-2);
+}
+
+.gamepad-cursor {
+  position: fixed;
+  top: -7px;
+  left: -7px;
+  z-index: 905;
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--accent);
+  border-radius: 999px;
+  box-shadow:
+    0 0 0 1px #000,
+    0 0 12px rgba(201, 169, 110, 0.65);
+  pointer-events: none;
+}
+
+.spectate-panel {
+  top: 220px;
+}
+
+.share-postcard {
+  top: 272px;
+}
+
+.spectate-panel__trigger,
+.share-postcard button,
+.save-panel__session-download {
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  background: var(--bg-2);
+  color: var(--fg);
+  cursor: pointer;
+  font: inherit;
+}
+
+.save-panel__session-download {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+}
+
+.spectate-panel__body,
+.share-postcard,
+.session-player,
+.postcard-view {
+  display: grid;
+  gap: 8px;
+  padding: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg-2);
+  box-shadow: 0 1px 0 rgba(0, 0, 0, 0.4);
+}
+
+.spectate-panel__body label,
+.save-panel__session-export,
+.session-player {
+  display: grid;
+  gap: 6px;
+}
+
+.spectate-panel__body input,
+.save-panel__session-export textarea {
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  background: var(--bg);
+  color: var(--fg);
+  font: inherit;
+}
+
+.save-panel__session-export textarea {
+  min-height: 88px;
+  resize: vertical;
+}
+
+.settings-panel__fieldset {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+  padding: 8px;
+  border: 1px solid var(--border);
+}
+
+.settings-panel__fieldset legend {
+  color: var(--fg-dim);
+}
+
+.postcard-view img {
+  width: 100%;
+  border: 1px solid var(--border);
+}
+
+.postcard-view dl {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+}
+
+.postcard-view dt,
+.postcard-view dd {
+  margin: 0;
+}
+
+.postcard-view dt {
+  color: var(--fg-dim);
+}
+
+@media (min-width: 768px) and (max-width: 1024px) {
+  .build-menu__popover {
+    width: min(520px, calc(100vw - 24px));
+  }
+
+  .build-menu__items {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 1024px) {
+  .building-inspector,
+  .citizen-inspector,
+  .tile-inspector,
+  .town-hall-panel {
+    top: auto;
+    right: 12px;
+    bottom: 12px;
+    left: 12px;
+    width: auto;
+    max-height: 42vh;
+    overflow: auto;
+    border-radius: 10px 10px 0 0;
+  }
+
+  .town-hall-panel {
+    align-items: stretch;
+  }
+
+  .town-hall-panel__body {
+    width: auto;
+  }
+}
+
+@media (max-width: 767px) {
+  .calendar-readout {
+    top: 8px;
+    font-size: 11px;
+  }
+
+  .build-menu,
+  .save-panel,
+  .population-panel,
+  .trader-panel,
+  .resource-limits-panel,
+  .graphs-panel,
+  .spectate-status,
+  .spectate-panel,
+  .share-postcard {
+    left: 8px;
+    right: 8px;
+    width: auto;
+  }
+
+  .build-menu {
+    top: 8px;
+  }
+
+  .save-panel {
+    top: 60px;
+  }
+
+  .population-panel,
+  .trader-panel,
+  .resource-limits-panel,
+  .graphs-panel {
+    top: auto;
+    bottom: 160px;
+  }
+
+  .spectate-panel {
+    top: auto;
+    bottom: 108px;
+  }
+
+  .spectate-status {
+    top: auto;
+    bottom: 160px;
+  }
+
+  .share-postcard {
+    top: auto;
+    bottom: 56px;
+  }
+
+  .build-menu__popover {
+    width: 100%;
+    max-height: 52vh;
+    overflow: auto;
+  }
+
+  .build-menu__items {
+    grid-template-columns: 1fr;
+  }
+
+  .build-menu__items button,
+  .build-menu__placing button {
+    min-height: 44px;
+  }
+
+  .save-panel__popover {
+    max-height: calc(100vh - 118px);
+    overflow: auto;
+  }
+
+  .save-panel__item {
+    grid-template-columns: 1fr;
+  }
+
+  .save-panel__item img,
+  .save-panel__item > span {
+    display: none;
+  }
+
+  .warnings-panel,
+  .event-log {
+    width: calc(100vw - 16px);
+    left: 8px;
+  }
+
+  .event-log {
+    bottom: 8px;
+  }
+
+  .warnings-panel {
+    bottom: 116px;
+  }
+}
+
+@media (max-height: 600px) {
+  .event-log__list,
+  .warnings-panel__list,
+  .save-panel__list {
+    max-height: 120px;
+  }
+}

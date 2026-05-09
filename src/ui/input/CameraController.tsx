@@ -13,6 +13,11 @@ import {
 } from "../../render/camera";
 import type { RenderSurface } from "../../render/types";
 import { isEditableTarget } from "./keyboard";
+import {
+  applyTouchCameraGesture,
+  TouchGestureTracker,
+  type TouchPoint,
+} from "./touch";
 
 interface CameraControllerProps {
   canvasRef: RefObject<HTMLCanvasElement | null>;
@@ -40,6 +45,7 @@ export function CameraController({
     let edgePoint: { x: number; y: number } | null = null;
     let edgeFrameHandle: number | null = null;
     let lastEdgeFrame: number | null = null;
+    const touchTracker = new TouchGestureTracker();
 
     const viewport = (): ViewportSize => ({
       width: surfaceRef.current.width,
@@ -115,6 +121,13 @@ export function CameraController({
     };
 
     const onPointerDown = (event: PointerEvent) => {
+      if (event.pointerType === "touch") {
+        event.preventDefault();
+        touchTracker.pointerDown(touchPoint(canvas, event), event.timeStamp);
+        canvas.setPointerCapture?.(event.pointerId);
+        stopEdgeScroll();
+        return;
+      }
       if (event.button !== 2) return;
       event.preventDefault();
       dragging = true;
@@ -125,6 +138,16 @@ export function CameraController({
     };
 
     const onPointerMove = (event: PointerEvent) => {
+      if (event.pointerType === "touch") {
+        event.preventDefault();
+        const gestures = touchTracker.pointerMove(touchPoint(canvas, event));
+        for (const gesture of gestures) {
+          if (gesture.type === "twoFingerPan" || gesture.type === "pinchZoom") {
+            applyTouchCameraGesture(cameraRef.current, gesture, getWorldBounds(), viewport());
+          }
+        }
+        return;
+      }
       updateEdgeScrollFromPointer(event);
       if (!dragging) return;
       event.preventDefault();
@@ -137,6 +160,12 @@ export function CameraController({
     };
 
     const endDrag = (event: PointerEvent) => {
+      if (event.pointerType === "touch") {
+        event.preventDefault();
+        touchTracker.pointerUp(event.pointerId);
+        canvas.releasePointerCapture?.(event.pointerId);
+        return;
+      }
       if (!dragging) return;
       dragging = false;
       canvas.style.cursor = "crosshair";
@@ -150,6 +179,11 @@ export function CameraController({
 
     const onPointerCancel = (event: PointerEvent) => {
       stopEdgeScroll();
+      if (event.pointerType === "touch") {
+        touchTracker.pointerCancel(event.pointerId);
+        canvas.releasePointerCapture?.(event.pointerId);
+        return;
+      }
       endDrag(event);
     };
 
@@ -198,4 +232,13 @@ export function CameraController({
   }, [cameraRef, canvasRef, getWorldBounds, surfaceRef]);
 
   return null;
+}
+
+function touchPoint(canvas: HTMLCanvasElement, event: PointerEvent): TouchPoint {
+  const rect = canvas.getBoundingClientRect();
+  return {
+    pointerId: event.pointerId,
+    x: event.clientX - rect.left,
+    y: event.clientY - rect.top,
+  };
 }

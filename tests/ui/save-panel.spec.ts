@@ -10,6 +10,7 @@ import {
   serializeSnapshot,
   unframeSave,
 } from "../../src/engine/persistence";
+import type { SessionRecorder } from "../../src/engine/session/recorder";
 import type { SnapshotState } from "../../src/engine/snapshot";
 import type { SimRuntime } from "../../src/runtime/sim";
 
@@ -107,6 +108,41 @@ describe("SavePanel", () => {
     const [meta, savedSnapshot] = vi.mocked(adapter.saveSnapshot).mock.calls[0]!;
     expect(meta.packs).toEqual(packs);
     expect(unframeSave(savedSnapshot.payload).header.packs).toEqual(packs);
+    sim.dispose();
+  });
+
+  it("exports the active session from the save panel", async () => {
+    const sim = createSim({ seed: 16n, autonomousJobs: false });
+    const snapshot = sim.takeSnapshot();
+    const adapter = fakeAdapter(snapshot.state);
+    const runtime = fakeRuntime(snapshot);
+    const sessionRecorder = {
+      snapshot: vi.fn(() => ({
+        version: 1,
+        seed: "16",
+        contentVersion: snapshot.state.contentVersion,
+        startedTick: 0,
+        finalTick: snapshot.state.tick,
+        inputs: [],
+      })),
+    } as unknown as SessionRecorder;
+    const container = await mountSavePanel({ runtime, adapter, sessionRecorder });
+
+    await openPanel(container);
+    const exportButton = Array.from(container.querySelectorAll("button")).find((button) =>
+      button.textContent?.includes("Export session"),
+    ) as HTMLButtonElement;
+    await act(async () => {
+      exportButton.click();
+      await settle();
+    });
+    await waitFor(() => container.textContent?.includes("Session URL") ?? false);
+    expect(sessionRecorder.snapshot).toHaveBeenCalledWith(snapshot.state.tick);
+    await waitFor(() => container.querySelector(".save-panel__session-download") !== null);
+    const download = container.querySelector<HTMLAnchorElement>(".save-panel__session-download");
+    expect(download).not.toBeNull();
+    expect(download?.getAttribute("download")).toMatch(/\.session$/u);
+    expect(download?.getAttribute("href")).toMatch(/^(blob:|data:)/u);
     sim.dispose();
   });
 
@@ -276,6 +312,7 @@ async function mountSavePanel(props: {
   onLoadSnapshot?: (snapshot: SnapshotState) => void;
   activePacks?: readonly SavePackReference[];
   installedPacks?: readonly SavePackReference[];
+  sessionRecorder?: SessionRecorder;
 }) {
   const { createRoot } = await import("react-dom/client");
   const { SavePanel } = await import("../../src/ui/SavePanel");
@@ -293,6 +330,7 @@ async function mountSavePanel(props: {
         adapter: props.adapter,
         ...(props.activePacks !== undefined ? { activePacks: props.activePacks } : {}),
         ...(props.installedPacks !== undefined ? { installedPacks: props.installedPacks } : {}),
+        ...(props.sessionRecorder !== undefined ? { sessionRecorder: props.sessionRecorder } : {}),
         onLoadSnapshot: props.onLoadSnapshot ?? vi.fn(),
         now: () => 1_000,
       }),

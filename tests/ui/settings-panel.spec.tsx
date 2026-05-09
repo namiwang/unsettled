@@ -18,6 +18,7 @@ afterEach(() => {
     for (const root of mountedRoots.splice(0)) root.unmount();
   });
   document.body.innerHTML = "";
+  window.localStorage.clear();
   vi.restoreAllMocks();
 });
 
@@ -132,5 +133,28 @@ describe("SettingsPanel — locale switcher", () => {
     );
     expect(checkbox).not.toBeNull();
     expect(checkbox!.checked).toBe(false);
+  });
+
+  it("renders persistent controller rebinding controls", async () => {
+    const container = await mountSettingsPanel();
+    await act(async () => {
+      container.querySelector<HTMLButtonElement>('[data-testid="settings-panel-trigger"]')!.click();
+    });
+
+    const actions = ["confirm", "cancel", "menuUp", "menuDown", "menuLeft", "menuRight"];
+    for (const action of actions) {
+      expect(
+        container.querySelector<HTMLSelectElement>(`[data-testid="settings-gamepad-${action}"]`),
+      ).not.toBeNull();
+    }
+    const confirm = container.querySelector<HTMLSelectElement>(
+      '[data-testid="settings-gamepad-confirm"]',
+    );
+    expect(confirm).not.toBeNull();
+    await act(async () => {
+      confirm!.value = "2";
+      confirm!.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    expect(window.localStorage.getItem("unsettled.gamepad.bindings.v1")).toContain('"confirm":2');
   });
 });

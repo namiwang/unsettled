@@ -35,6 +35,7 @@
     "src",
     "bench",
     "tests",
+    "worker",
     "vite",
     "*.config.ts",
     "*.config.js"
