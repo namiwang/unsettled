@@ -129,6 +129,15 @@ export function SavePanel({
       const timestamp = now();
       const saveId = `save-${timestamp}-${snapshot.state.tick}`;
       const snapshotId = `snapshot-${snapshot.state.tick}`;
+      const compressionFields = {
+        ...(header.codecName !== undefined ? { codecName: header.codecName } : {}),
+        ...(header.uncompressedByteLength !== undefined
+          ? { uncompressedByteLength: header.uncompressedByteLength }
+          : {}),
+        ...(header.legacyByteLength !== undefined
+          ? { legacyByteLength: header.legacyByteLength }
+          : {}),
+      };
       const meta: SaveMeta = {
         saveId,
         title: title.trim() || defaultSaveTitle(timestamp),
@@ -139,6 +148,8 @@ export function SavePanel({
         engineVersion: header.engineVersion,
         activeSnapshotId: snapshotId,
         byteLength: payload.byteLength,
+        codecVersion: CURRENT_CODEC_VERSION,
+        ...compressionFields,
         packs: header.packs,
         thumbnailId: saveId,
       };
@@ -173,10 +184,7 @@ export function SavePanel({
   }, []);
 
   const loadItem = useCallback(
-    async (
-      item: SaveListItem,
-      allowMajorPackVersionMismatch = false,
-    ): Promise<SnapshotState> => {
+    async (item: SaveListItem, allowMajorPackVersionMismatch = false): Promise<SnapshotState> => {
       const packLoadOptions = {
         ...(installedPacks !== undefined ? { installedPacks } : {}),
         ...(allowMajorPackVersionMismatch ? { allowMajorPackVersionMismatch: true } : {}),
@@ -297,7 +305,8 @@ export function SavePanel({
         onClick={() => setOpen((current) => !current)}
         aria-expanded={open}
       >
-        <Icon name="save" />Save / Load
+        <Icon name="save" />
+        Save / Load
       </button>
       {open && (
         <div className="save-panel__popover">
@@ -306,7 +315,8 @@ export function SavePanel({
             <input value={title} onChange={(event) => setTitle(event.target.value)} />
           </label>
           <button type="button" onClick={save} disabled={!runtime || busy}>
-            <Icon name="save" />Save
+            <Icon name="save" />
+            Save
           </button>
           {error && <p className="save-panel__error">{error}</p>}
           <div className="save-panel__list" role="list" aria-label="saved games">
@@ -323,22 +333,22 @@ export function SavePanel({
                     <p className="save-panel__packs">{packSummaryForItem(item)}</p>
                   </div>
                   <div className="save-panel__actions">
-                    <button
-                      type="button"
-                      onClick={() => setConfirm({ kind: "load", item })}
-                    >
-                      <Icon name="load" />Load
+                    <button type="button" onClick={() => setConfirm({ kind: "load", item })}>
+                      <Icon name="load" />
+                      Load
                     </button>
                     {item.kind === "manual" && (
                       <>
                         <button type="button" onClick={() => startRename(item.save)}>
-                          <Icon name="rename" />Rename
+                          <Icon name="rename" />
+                          Rename
                         </button>
                         <button
                           type="button"
                           onClick={() => setConfirm({ kind: "delete", save: item.save })}
                         >
-                          <Icon name="delete" />Delete
+                          <Icon name="delete" />
+                          Delete
                         </button>
                       </>
                     )}
@@ -457,7 +467,31 @@ function titleForItem(item: SaveListItem): string {
 
 function subtitleForItem(item: SaveListItem): string {
   const savedAt = formatSavedAt(updatedAtForItem(item));
-  return item.kind === "manual" ? savedAt : `Autosave · ${savedAt}`;
+  const size = saveSizeSummaryForItem(item);
+  const prefix = item.kind === "manual" ? savedAt : `Autosave · ${savedAt}`;
+  return size ? `${prefix} · ${size}` : prefix;
+}
+
+function saveSizeSummaryForItem(item: SaveListItem): string {
+  const byteLength = item.kind === "manual" ? item.save.byteLength : item.autosave.byteLength;
+  const codecName = item.kind === "manual" ? item.save.codecName : item.autosave.codecName;
+  const legacyByteLength =
+    item.kind === "manual" ? item.save.legacyByteLength : item.autosave.legacyByteLength;
+  const fullByteLength = item.kind === "autosave" ? item.autosave.fullByteLength : undefined;
+  const kind = item.kind === "autosave" ? (item.autosave.kind ?? "full") : "full";
+  const parts = [formatBytes(fullByteLength ?? byteLength)];
+  if (kind === "diff") parts.push(`diff ${formatBytes(byteLength)}`);
+  if (codecName) parts.push(codecName);
+  if (legacyByteLength && legacyByteLength > 0) {
+    parts.push(`legacy ${formatBytes(legacyByteLength)}`);
+  }
+  return parts.join(" · ");
+}
+
+function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
 function packSummaryForItem(item: SaveListItem): string {
@@ -477,9 +511,7 @@ function updatedAtForItem(item: SaveListItem): number {
 }
 
 function packCompatibilityTitle(error: SavePackCompatibilityError): string {
-  return error.missingPacks.length > 0
-    ? t("save.packMissingTitle")
-    : t("save.packMismatchTitle");
+  return error.missingPacks.length > 0 ? t("save.packMissingTitle") : t("save.packMismatchTitle");
 }
 
 function canOverridePackCompatibility(error: SavePackCompatibilityError): boolean {

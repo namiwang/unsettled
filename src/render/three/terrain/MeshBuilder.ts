@@ -1,5 +1,6 @@
 import { BufferAttribute, BufferGeometry } from "three";
 
+import type { ChunkCoord } from "../../../runtime/world";
 import { buildTerrainHeightMap, heightAtCorner, type TerrainHeightMap } from "./heightmap";
 import { type SeasonIndex, writeTerrainColor } from "./season";
 
@@ -9,6 +10,10 @@ export interface TerrainMeshBuildInput {
   readonly terrain: Uint8Array;
   readonly season?: SeasonIndex;
   readonly heightMap?: TerrainHeightMap;
+}
+
+export interface TerrainChunkMeshBuildInput extends TerrainMeshBuildInput {
+  readonly chunk: ChunkCoord;
 }
 
 export interface TerrainMeshGeometry {
@@ -69,6 +74,59 @@ export function buildTerrainMeshGeometry(input: TerrainMeshBuildInput): TerrainM
   };
 }
 
+export function buildTerrainChunkMeshGeometry(
+  input: TerrainChunkMeshBuildInput,
+): TerrainMeshGeometry {
+  validateMeshInput(input);
+  const { width, height, terrain, chunk } = input;
+  if (chunk.minX < 0 || chunk.minY < 0 || chunk.maxX > width || chunk.maxY > height) {
+    throw new RangeError("terrain chunk bounds do not fit terrain dimensions");
+  }
+  const season = input.season ?? 0;
+  const heightMap = input.heightMap ?? buildTerrainHeightMap(input);
+  if (heightMap.width !== width || heightMap.height !== height) {
+    throw new RangeError("heightmap dimensions do not match terrain dimensions");
+  }
+  const chunkWidth = Math.max(0, chunk.maxX - chunk.minX);
+  const chunkHeight = Math.max(0, chunk.maxY - chunk.minY);
+  const tileCount = chunkWidth * chunkHeight;
+  const vertexCount = tileCount * VERTICES_PER_TILE;
+  const indexCount = tileCount * INDICES_PER_TILE;
+  const positions = new Float32Array(vertexCount * COMPONENTS_PER_VERTEX);
+  const normals = new Float32Array(vertexCount * COMPONENTS_PER_VERTEX);
+  const colors = new Float32Array(vertexCount * COMPONENTS_PER_VERTEX);
+  const indices = vertexCount > 0xffff ? new Uint32Array(indexCount) : new Uint16Array(indexCount);
+
+  let localTileIndex = 0;
+  for (let tileY = chunk.minY; tileY < chunk.maxY; tileY += 1) {
+    for (let tileX = chunk.minX; tileX < chunk.maxX; tileX += 1) {
+      const vertexOffset = localTileIndex * VERTICES_PER_TILE;
+      const positionOffset = vertexOffset * COMPONENTS_PER_VERTEX;
+      writeTilePositions(positions, positionOffset, heightMap, tileX, tileY);
+      writeTileNormals(normals, positionOffset);
+      writeTileColors(colors, positionOffset, terrain[tileY * width + tileX] ?? 0, season);
+      writeTileIndices(indices, localTileIndex * INDICES_PER_TILE, vertexOffset);
+      localTileIndex += 1;
+    }
+  }
+
+  const geometry = new BufferGeometry();
+  geometry.setAttribute("position", new BufferAttribute(positions, COMPONENTS_PER_VERTEX));
+  geometry.setAttribute("normal", new BufferAttribute(normals, COMPONENTS_PER_VERTEX));
+  geometry.setAttribute("color", new BufferAttribute(colors, COMPONENTS_PER_VERTEX));
+  geometry.setIndex(new BufferAttribute(indices, 1));
+  geometry.computeBoundingBox();
+  geometry.computeBoundingSphere();
+
+  return {
+    geometry,
+    heightMap,
+    vertexCount,
+    indexCount,
+    bufferBytes: terrainMeshBufferBytes(geometry),
+  };
+}
+
 export function updateTerrainMeshColors(
   geometry: BufferGeometry,
   input: Omit<TerrainMeshBuildInput, "heightMap">,
@@ -88,6 +146,35 @@ export function updateTerrainMeshColors(
   for (let tileIndex = 0; tileIndex < input.terrain.length; tileIndex += 1) {
     const offset = tileIndex * VERTICES_PER_TILE * COMPONENTS_PER_VERTEX;
     writeTileColors(color.array, offset, input.terrain[tileIndex] ?? 0, season);
+  }
+  color.needsUpdate = true;
+}
+
+export function updateTerrainChunkMeshColors(
+  geometry: BufferGeometry,
+  input: Omit<TerrainChunkMeshBuildInput, "heightMap">,
+): void {
+  validateMeshInput(input);
+  const color = geometry.getAttribute("color");
+  if (!(color instanceof BufferAttribute) || !(color.array instanceof Float32Array)) {
+    throw new Error("terrain chunk geometry is missing a Float32 color attribute");
+  }
+  const chunkWidth = input.chunk.maxX - input.chunk.minX;
+  const chunkHeight = input.chunk.maxY - input.chunk.minY;
+  const expectedValues = chunkWidth * chunkHeight * VERTICES_PER_TILE * COMPONENTS_PER_VERTEX;
+  if (color.array.length !== expectedValues) {
+    throw new RangeError(
+      `terrain chunk color attribute has ${color.array.length} values; expected ${expectedValues}`,
+    );
+  }
+  const season = input.season ?? 0;
+  let localTileIndex = 0;
+  for (let tileY = input.chunk.minY; tileY < input.chunk.maxY; tileY += 1) {
+    for (let tileX = input.chunk.minX; tileX < input.chunk.maxX; tileX += 1) {
+      const offset = localTileIndex * VERTICES_PER_TILE * COMPONENTS_PER_VERTEX;
+      writeTileColors(color.array, offset, input.terrain[tileY * input.width + tileX] ?? 0, season);
+      localTileIndex += 1;
+    }
   }
   color.needsUpdate = true;
 }

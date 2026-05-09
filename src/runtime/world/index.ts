@@ -1,5 +1,6 @@
 import { createRng, type Rng } from "../../engine/rng";
 import { BiomeMap, generateBiomeMap } from "./biome";
+import type { ChunkCoord, ChunkGrid } from "./chunks";
 import { type CostGrid, createCostGrid } from "./costGrid";
 import { createFishStockMap, type FishStockMap, type FishStockSnapshot } from "./fish-stocks";
 import { generateTerrain } from "./generator";
@@ -23,6 +24,7 @@ export {
   fertilityYieldModifier,
   generateBiomeMap,
 } from "./biome";
+export { type ChunkCoord, ChunkGrid, createChunkGrid, WORLD_CHUNK_SIZE } from "./chunks";
 export {
   COST_FOREST,
   COST_GRASS,
@@ -110,6 +112,9 @@ export interface World {
   fishStocks: FishStockMap;
   costGrid: CostGrid;
   spatial: Spatial<unknown>;
+  chunks: ChunkGrid;
+  markTileDirty(tileX: number, tileY: number): void;
+  drainDirtyTerrainChunks(): ChunkCoord[];
 }
 
 const DEFAULT_DIM = 64;
@@ -140,5 +145,21 @@ export function createWorld(opts: WorldOptions): World {
   const fishStocks = createFishStockMap(terrain, opts.fishStocks ?? []);
   const costGrid = createCostGrid(terrain);
   const spatial = createSpatial<unknown>();
-  return { seed: opts.seed, rng, terrain, biome, fishStocks, costGrid, spatial };
+  terrain.clearDirtyChunks();
+  return {
+    seed: opts.seed,
+    rng,
+    terrain,
+    biome,
+    fishStocks,
+    costGrid,
+    spatial,
+    chunks: terrain.chunks,
+    markTileDirty(tileX: number, tileY: number): void {
+      terrain.markTileDirty(tileX, tileY);
+    },
+    drainDirtyTerrainChunks(): ChunkCoord[] {
+      return terrain.drainDirtyChunks();
+    },
+  };
 }

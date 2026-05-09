@@ -481,9 +481,7 @@ export function createSim(options: SimOptions = {}): Sim {
         ? CONTAGION_RADIUS_TILES * OUTBREAK_CONTAGION_RADIUS_MULTIPLIER
         : CONTAGION_RADIUS_TILES,
     getContagionProbability: () =>
-      outbreak.isActive((tick + 1) >>> 0)
-        ? OUTBREAK_CONTAGION_PROBABILITY
-        : CONTAGION_PROBABILITY,
+      outbreak.isActive((tick + 1) >>> 0) ? OUTBREAK_CONTAGION_PROBABILITY : CONTAGION_PROBABILITY,
     shouldRunContagionPulse: (targetTick) =>
       outbreak.isActive(targetTick) &&
       targetTick !== 0 &&
@@ -1112,6 +1110,7 @@ export function createSim(options: SimOptions = {}): Sim {
         rng: world.rng,
         terrain: world.terrain,
         costGrid: world.costGrid,
+        markTileDirty: world.markTileDirty,
         nodes: resourceNodes,
         buildings,
         notifications,
@@ -1571,6 +1570,7 @@ export function createSim(options: SimOptions = {}): Sim {
       tick: targetTick,
       terrain: world.terrain,
       costGrid: world.costGrid,
+      markTileDirty: world.markTileDirty,
       nodes: resourceNodes,
       buildings,
     });
@@ -1734,9 +1734,7 @@ export function createSim(options: SimOptions = {}): Sim {
       eventKind: "quarantine",
       severity: active ? "orange" : "info",
       tick: notificationTick,
-      message: active
-        ? "Quarantine declared; citizens will stay home"
-        : "Quarantine lifted",
+      message: active ? "Quarantine declared; citizens will stay home" : "Quarantine lifted",
     });
   }
 
@@ -1779,9 +1777,9 @@ export function createSim(options: SimOptions = {}): Sim {
       fire.buildingId === null
         ? buildings.getAtTile(fire.tileX, fire.tileY)
         : buildings.get(fire.buildingId);
-    const duplicate = notifications.all().some(
-      (notification) => notification.kind === "fire" && notification.fireId === fire.id,
-    );
+    const duplicate = notifications
+      .all()
+      .some((notification) => notification.kind === "fire" && notification.fireId === fire.id);
     if (duplicate) return;
     notifications.emit({
       kind: "fire",
@@ -1813,7 +1811,9 @@ export function createSim(options: SimOptions = {}): Sim {
     });
   }
 
-  function cleanupRemovedBuilding(result: NonNullable<ReturnType<typeof buildings.demolish>>): void {
+  function cleanupRemovedBuilding(
+    result: NonNullable<ReturnType<typeof buildings.demolish>>,
+  ): void {
     households.removeByBuildingId(result.building.id);
     clearDemolishedHomeAssignments(result.occupantIds, citizens, households);
     cancelConstructionJobs(result.building.id, citizens, jobs, reservations, looseItems);

@@ -1,11 +1,4 @@
-import {
-  type BufferGeometry,
-  type Mesh,
-  type Object3D,
-  type PerspectiveCamera,
-  Raycaster,
-  Vector2,
-} from "three";
+import { type Object3D, type PerspectiveCamera, Raycaster, Vector2 } from "three";
 
 import { terrainName } from "../colors";
 import type { PickedEntity, PickedTile } from "../picking";
@@ -17,7 +10,7 @@ export interface TerrainRaycastInput {
   readonly screenY: number;
   readonly surface: Pick<RenderSurface, "width" | "height">;
   readonly camera: PerspectiveCamera;
-  readonly terrainMesh: Mesh<BufferGeometry>;
+  readonly terrainMesh: Object3D;
   readonly width: number;
   readonly height: number;
   readonly terrain: Uint8Array;
@@ -47,7 +40,9 @@ export function pickEntityOrTerrain(input: EntityRaycastInput): PickedTile | nul
   for (const hit of entityHits) {
     const entry = threePickEntryForIntersection(hit);
     if (!entry) continue;
-    return clickedTile ? { ...clickedTile, entity: entityForClickedTile(entry, clickedTile) } : null;
+    return clickedTile
+      ? { ...clickedTile, entity: entityForClickedTile(entry, clickedTile) }
+      : null;
   }
   return clickedTile;
 }
@@ -79,7 +74,7 @@ function pickTerrainTileWithRaycaster(
   input: TerrainRaycastInput,
   raycaster: Raycaster,
 ): PickedTile | null {
-  const hit = raycaster.intersectObject(input.terrainMesh, false)[0];
+  const hit = raycaster.intersectObject(input.terrainMesh, true)[0];
   if (!hit) return null;
 
   const tile = terrainPointToTile(hit.point.x, hit.point.z, input.width, input.height);

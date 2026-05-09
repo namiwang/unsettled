@@ -1,0 +1,25 @@
+{
+  "id": "large-512-2500",
+  "label": "2500 agents / 512² map (experimental gate)",
+  "seed": "265122500",
+  "width": 512,
+  "height": 512,
+  "agents": 2500,
+  "ticks": 240,
+  "runs": 1,
+  "enabled": false,
+  "skipReason": "Phase 6.5 keeps 512²/2500 behind the scale experimental gate until profiler evidence confirms local feasibility.",
+  "scaleTarget": {
+    "tickAvgMs": 25,
+    "tickP95Ms": 32,
+    "renderAvgMs": 20,
+    "renderP95Ms": 25,
+    "memoryPeakMb": 256,
+    "pathfindingShare": 0.1
+  },
+  "pathing": {
+    "everyTicks": 60,
+    "agents": 220,
+    "target": "opposite-corner"
+  }
+}

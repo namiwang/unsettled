@@ -1,6 +1,8 @@
 import { TICKS_PER_MONTH } from "../../runtime/calendar";
 import type { SimSnapshot } from "../snapshot";
 import { checksumBytes } from "./checksum";
+import { unframeSave } from "./deserialize";
+import { createSnapshotDiff } from "./diff";
 import { normalizeSavePackReferences } from "./packCompatibility";
 import { serializeSnapshot } from "./serialize";
 import {
@@ -24,7 +26,31 @@ export async function writeAutosave(
 ): Promise<AutosaveRecord> {
   const sequence = autosaveSequenceForTick(tick);
   const savePacks = normalizeSavePackReferences(packs);
-  const payload = serializeSnapshot(snapshot.state, { packs: savePacks });
+  const fullPayload = serializeSnapshot(snapshot.state, { packs: savePacks });
+  const fullHeader = unframeSave(fullPayload).header;
+  const existingAutosaves = await adapter.listAutosaves(AUTOSAVE_SAVE_ID);
+  const baseAutosave = latestFullAutosave(existingAutosaves);
+  const diff =
+    sequence !== 0 && baseAutosave ? createSnapshotDiff(baseAutosave.payload, fullPayload) : null;
+  const payload = diff?.payload ?? fullPayload;
+  const checksum = diff?.info.targetChecksum ?? checksumBytes(payload);
+  const diffFields =
+    diff && baseAutosave
+      ? {
+          baseSnapshotId: baseAutosave.snapshotId,
+          baseChecksum: diff.info.baseChecksum,
+          fullByteLength: diff.info.targetByteLength,
+        }
+      : {};
+  const compressionFields = {
+    ...(fullHeader.codecName !== undefined ? { codecName: fullHeader.codecName } : {}),
+    ...(fullHeader.uncompressedByteLength !== undefined
+      ? { uncompressedByteLength: fullHeader.uncompressedByteLength }
+      : {}),
+    ...(fullHeader.legacyByteLength !== undefined
+      ? { legacyByteLength: fullHeader.legacyByteLength }
+      : {}),
+  };
   const record: AutosaveRecord = {
     saveId: AUTOSAVE_SAVE_ID,
     sequence,
@@ -35,14 +61,25 @@ export async function writeAutosave(
     contentVersion: snapshot.state.contentVersion,
     engineVersion: typeof __ENGINE_VERSION__ !== "undefined" ? __ENGINE_VERSION__ : "unknown",
     codecVersion: CURRENT_CODEC_VERSION,
-    checksum: checksumBytes(payload),
+    checksum,
     byteLength: payload.byteLength,
     packs: savePacks,
+    kind: diff ? "diff" : "full",
+    ...diffFields,
+    ...compressionFields,
     payload,
   };
   await adapter.putAutosave(record);
   await pruneAutosaves(adapter, AUTOSAVE_SAVE_ID, AUTOSAVE_SLOT_COUNT);
   return record;
+}
+
+function latestFullAutosave(records: readonly AutosaveRecord[]): AutosaveRecord | null {
+  return (
+    records
+      .filter((record) => (record.kind ?? "full") === "full")
+      .sort((left, right) => right.createdAt - left.createdAt)[0] ?? null
+  );
 }
 
 export async function pruneAutosaves(

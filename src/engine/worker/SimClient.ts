@@ -51,6 +51,7 @@ import {
   tryParseWorkerToMainMessage,
   type WorkerReadyMessage,
   type WorkerSnapshotReady,
+  type WorkerTerrainChunkDelta,
   type WorkerTickReport,
   type WorkerToMain,
   type WorkerWorldMessage,
@@ -528,6 +529,7 @@ export class SimClient {
     this.environment = message.environment;
     this.citizens = message.citizens;
     this.resourceNodes = message.resourceNodes;
+    this.acceptTerrainDeltas(message.terrainDeltas ?? []);
     this.fires = message.fires;
     this.tornadoReports = message.tornadoReports;
     this.floodedTiles = message.floodedTiles;
@@ -573,6 +575,31 @@ export class SimClient {
     }
     if (oldPrevious) {
       this.send({ type: "returnBuffer", msgId: 0, buffer: oldPrevious.positions });
+    }
+  }
+
+  private acceptTerrainDeltas(terrainDeltas: readonly WorkerTerrainChunkDelta[]): void {
+    if (terrainDeltas.length === 0) return;
+    const terrain = this.world.terrain;
+    for (const delta of terrainDeltas) {
+      if (
+        delta.minX < 0 ||
+        delta.minY < 0 ||
+        delta.maxX > terrain.width ||
+        delta.maxY > terrain.height ||
+        delta.maxX < delta.minX ||
+        delta.maxY < delta.minY
+      ) {
+        this.status = "error";
+        this.lastError = "worker terrain delta bounds do not match projection terrain";
+        continue;
+      }
+      try {
+        terrain.applyChunkCells(delta, delta.cells);
+      } catch (err) {
+        this.status = "error";
+        this.lastError = errorMessage(err);
+      }
     }
   }
 

@@ -31,7 +31,7 @@ describe("three citizen mesh", () => {
     expect(citizenTilePosition(citizen, 0.5, workerPositions)).toEqual({ x: 2.75, y: 5.25 });
   });
 
-  it("keeps a 1000-citizen instancing capacity with stable color cues", () => {
+  it("keeps scale-target citizen instancing capacity with stable color cues", () => {
     const mesh = new CitizenMesh();
     try {
       const citizens = Array.from({ length: CITIZEN_MESH_CAPACITY + 5 }, (_unused, index) =>

@@ -3,10 +3,7 @@ import { Either, ParseResult, Schema } from "effect";
 import type { CalendarSnapshot } from "../../runtime/calendar";
 import type { CitizenNotification, CitizenRenderSnapshot } from "../../runtime/citizens";
 import type { FireSnapshot } from "../../runtime/disasters/fire";
-import type {
-  FloodStatusSnapshot,
-  FloodTileSnapshot,
-} from "../../runtime/disasters/flood";
+import type { FloodStatusSnapshot, FloodTileSnapshot } from "../../runtime/disasters/flood";
 import type { TornadoDamageReportSnapshot } from "../../runtime/disasters/tornado";
 import type { ResourceLimitStatusSnapshot } from "../../runtime/economy";
 import type { HouseholdSnapshot } from "../../runtime/households";
@@ -23,7 +20,7 @@ import type {
 import type { StockpileZoneSnapshot } from "../../runtime/zones";
 import { type ContentBundle, ContentBundleSchema, RawMaterialFlagSchema } from "../content/schema";
 
-export const MAX_AGENTS = 1024;
+export const MAX_AGENTS = 2500;
 export const MAX_WORKER_POSITION_BUFFERS = 4;
 
 const PARSE_OPTIONS = {
@@ -71,6 +68,17 @@ const FishStockSnapshotSchema = Schema.Struct({
   tileCount: U32Schema,
   originX: U16Schema,
   originY: U16Schema,
+});
+
+const TerrainChunkDeltaSchema = Schema.Struct({
+  id: U32Schema,
+  chunkX: U32Schema,
+  chunkY: U32Schema,
+  minX: U32Schema,
+  minY: U32Schema,
+  maxX: U32Schema,
+  maxY: U32Schema,
+  cells: Schema.Uint8ArrayFromSelf,
 });
 
 export const TileCoordSchema = Schema.Struct({
@@ -777,6 +785,8 @@ const PathfindingDiagnosticsSchema = Schema.Struct({
   queueDepth: U32Schema,
   abandonedOverNodes: U32Schema,
   nodesSearchedLastTick: U32Schema,
+  hierarchicalRequests: Schema.optionalWith(U32Schema, { default: () => 0 }),
+  hierarchicalMemoizedRoutes: Schema.optionalWith(U32Schema, { default: () => 0 }),
 });
 
 const SurvivalEventKindSchema = Schema.Literal(
@@ -976,6 +986,9 @@ const TickReportMessageSchema = Schema.Struct({
   count: U32Schema,
   citizens: Schema.Array(CitizenSnapshotSchema),
   resourceNodes: Schema.Array(ResourceNodeSnapshotSchema),
+  terrainDeltas: Schema.optionalWith(Schema.Array(TerrainChunkDeltaSchema), {
+    default: () => [],
+  }),
   fires: Schema.optionalWith(Schema.Array(FireSnapshotSchema), { default: () => [] }),
   fishStocks: Schema.optionalWith(Schema.Array(FishStockSnapshotSchema), { default: () => [] }),
   looseItems: Schema.Array(LooseItemSnapshotSchema),
@@ -1074,6 +1087,7 @@ export type WorkerSnapshotReady = Extract<WorkerToMain, { type: "snapshotReady" 
 export type WorkerAck = Extract<WorkerToMain, { type: "ack" }>;
 export type WorkerErrorMessage = Extract<WorkerToMain, { type: "error" }>;
 export type WorkerWorldMessage = WorkerReadyMessage["world"];
+export type WorkerTerrainChunkDelta = NonNullable<WorkerTickReport["terrainDeltas"]>[number];
 
 export interface ApplyInputAck {
   readonly assignedTick: number;
@@ -1124,7 +1138,11 @@ export function snapshotHash(bytes: Uint8Array): number {
 export function estimatePayloadBytes(message: MainToWorker | WorkerToMain): number {
   switch (message.type) {
     case "tickReport":
-      return message.positions.byteLength + message.count * 8;
+      return (
+        message.positions.byteLength +
+        message.count * 8 +
+        terrainDeltaPayloadBytes(message.terrainDeltas)
+      );
     case "snapshotReady":
       return message.bytes.byteLength;
     case "ready":
@@ -1154,9 +1172,22 @@ export function transferForMainToWorker(message: MainToWorker): Transferable[] {
 }
 
 export function transferForWorkerToMain(message: WorkerToMain): Transferable[] {
-  if (message.type === "tickReport") return [message.positions.buffer as ArrayBuffer];
+  if (message.type === "tickReport") {
+    return [
+      message.positions.buffer as ArrayBuffer,
+      ...(message.terrainDeltas ?? []).map((delta) => delta.cells.buffer as ArrayBuffer),
+    ];
+  }
 
   return [];
+}
+
+function terrainDeltaPayloadBytes(
+  terrainDeltas: readonly WorkerTerrainChunkDelta[] | undefined,
+): number {
+  let bytes = 0;
+  for (const delta of terrainDeltas ?? []) bytes += delta.cells.byteLength + 32;
+  return bytes;
 }
 
 function decodeOrThrow<A, I>(schema: Schema.Schema<A, I, never>, value: unknown, label: string): A {

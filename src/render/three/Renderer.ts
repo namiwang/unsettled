@@ -1,18 +1,21 @@
 import {
   type BufferGeometry,
   Color,
+  Group,
   Mesh,
   type MeshLambertMaterial,
   type WebGLRenderer,
 } from "three";
 
-import { tileCullBounds } from "../culling";
+import { type ChunkCoord, type ChunkGrid, createChunkGrid } from "../../runtime/world";
+import { tileCullBounds, visibleChunksForBounds } from "../culling";
 import type { Renderer, RendererPickInput } from "../Renderer";
 import {
   createEmptyRenderSnapshot,
   createRenderSnapshotWalkStats,
   type RenderSnapshotView,
   type RenderSnapshotWalkStats,
+  type RenderTerrainChunk,
   updateRenderSnapshotFromFrame,
   walkRenderSnapshot,
 } from "../snapshot-decoder";
@@ -38,14 +41,21 @@ import { pickEntityOrTerrain } from "./picking";
 import { createThreeRafGate, type ThreeRafGate } from "./raf";
 import { createThreeScene, type ThreeSceneGraph } from "./scene";
 import { SelectionLayer, type SelectionLayerDebugInfo } from "./SelectionLayer";
+import { buildTerrainHeightMap, type TerrainHeightMap } from "./terrain/heightmap";
 import { createTerrainMaterial } from "./terrain/material";
 import {
-  buildTerrainMeshGeometry,
+  buildTerrainChunkMeshGeometry,
   terrainMeshBufferBytes,
-  updateTerrainMeshColors,
+  updateTerrainChunkMeshColors,
 } from "./terrain/MeshBuilder";
 import { normalizeSeasonIndex, type SeasonIndex } from "./terrain/season";
 import { type WeatherLayerDebugInfo, WeatherParticleLayer } from "./weather/WeatherLayer";
+
+interface TerrainChunkMesh {
+  readonly chunk: ChunkCoord;
+  readonly mesh: Mesh<BufferGeometry, MeshLambertMaterial>;
+  bufferBytes: number;
+}
 
 export class ThreeRenderer implements Renderer {
   readonly kind = "three" as const;
@@ -55,13 +65,20 @@ export class ThreeRenderer implements Renderer {
   private readonly rafGate: ThreeRafGate = createThreeRafGate();
   private graph: ThreeSceneGraph | null = null;
   private canvas: HTMLCanvasElement | null = null;
-  private terrainMesh: Mesh<BufferGeometry, MeshLambertMaterial> | null = null;
+  private terrainMesh: Group | null = null;
+  private readonly terrainChunkMeshes = new Map<number, TerrainChunkMesh>();
+  private readonly rendererDirtyTerrainChunks = new Set<number>();
+  private terrainHeightMap: TerrainHeightMap | null = null;
+  private fallbackTerrainChunks: ChunkGrid | null = null;
   private terrainCells: Uint8Array | null = null;
   private terrainWidth = 0;
   private terrainHeight = 0;
   private terrainSeason: SeasonIndex = 0;
+  private terrainDirtyRevision = -1;
   private currentSeason: SeasonIndex = 0;
   private terrainBufferBytes = 0;
+  private terrainVisibleChunks = 0;
+  private terrainRebuiltChunksLastFrame = 0;
   private citizenMesh: CitizenMesh | null = null;
   private buildingMeshes: BuildingMeshes | null = null;
   private resourceMeshes: ResourceMeshes | null = null;
@@ -172,6 +189,9 @@ export class ThreeRenderer implements Renderer {
     readonly height: number;
     readonly season: SeasonIndex;
     readonly bufferBytes: number;
+    readonly chunks: number;
+    readonly visibleChunks: number;
+    readonly rebuiltChunksLastFrame: number;
   } | null {
     if (!this.terrainMesh) return null;
     return {
@@ -179,6 +199,9 @@ export class ThreeRenderer implements Renderer {
       height: this.terrainHeight,
       season: this.terrainSeason,
       bufferBytes: this.terrainBufferBytes,
+      chunks: this.terrainChunkMeshes.size,
+      visibleChunks: this.terrainVisibleChunks,
+      rebuiltChunksLastFrame: this.terrainRebuiltChunksLastFrame,
     };
   }
 
@@ -215,7 +238,7 @@ export class ThreeRenderer implements Renderer {
       shadows,
       weather,
       drawCalls:
-        (this.terrainMesh ? 1 : 0) +
+        this.terrainVisibleChunks +
         shadows.drawCalls +
         weather.drawCalls +
         citizens.drawCalls +
@@ -250,13 +273,13 @@ export class ThreeRenderer implements Renderer {
 
   private syncScene(snapshot: RenderSnapshotView, input: RendererFrameInput | null): void {
     const mood = this.syncLighting(snapshot, input);
-    this.syncTerrain(snapshot);
+    this.syncTerrain(snapshot, input);
     this.syncEntityLayers(snapshot, input, mood);
     this.syncShadowQuality(snapshot);
     this.syncWeather(snapshot, input);
   }
 
-  private syncTerrain(snapshot: RenderSnapshotView): void {
+  private syncTerrain(snapshot: RenderSnapshotView, input: RendererFrameInput | null): void {
     const graph = this.graph;
     const terrain = snapshot.terrain;
     if (!graph || !terrain || snapshot.width <= 0 || snapshot.height <= 0) {
@@ -272,52 +295,191 @@ export class ThreeRenderer implements Renderer {
 
     if (rebuild) {
       this.clearTerrainMesh();
-      const built = buildTerrainMeshGeometry({
-        width: snapshot.width,
-        height: snapshot.height,
-        terrain,
-        season: this.currentSeason,
-      });
-      const mesh = new Mesh(built.geometry, createTerrainMaterial());
-      mesh.name = "terrain";
-      mesh.frustumCulled = false;
-      mesh.receiveShadow = this.shadowQuality === "maps";
-      graph.scene.add(mesh);
-      this.terrainMesh = mesh;
+      const group = new Group();
+      group.name = "terrain-chunks";
+      graph.scene.add(group);
+      this.terrainMesh = group;
       this.terrainCells = terrain;
       this.terrainWidth = snapshot.width;
       this.terrainHeight = snapshot.height;
       this.terrainSeason = this.currentSeason;
-      this.terrainBufferBytes = built.bufferBytes;
-      return;
-    }
-
-    const mesh = this.terrainMesh;
-    if (!mesh) return;
-    if (this.terrainSeason !== this.currentSeason) {
-      updateTerrainMeshColors(mesh.geometry, {
+      this.terrainHeightMap = buildTerrainHeightMap({
         width: snapshot.width,
         height: snapshot.height,
         terrain,
-        season: this.currentSeason,
       });
-      this.terrainSeason = this.currentSeason;
-      this.terrainBufferBytes = terrainMeshBufferBytes(mesh.geometry);
+      for (const chunk of this.resolveTerrainChunks(snapshot).allChunks()) {
+        this.rendererDirtyTerrainChunks.add(chunk.id);
+      }
+      this.terrainDirtyRevision = snapshot.terrainChunks?.revision ?? -1;
     }
+
+    const group = this.terrainMesh;
+    if (!group) return;
+    const chunks = this.resolveTerrainChunks(snapshot);
+    const dirtyChunks = this.consumeSnapshotDirtyTerrainChunks(snapshot);
+    if (dirtyChunks.length > 0) {
+      this.terrainHeightMap = buildTerrainHeightMap({
+        width: snapshot.width,
+        height: snapshot.height,
+        terrain,
+      });
+      for (const chunk of dirtyChunks) this.rendererDirtyTerrainChunks.add(chunk.id);
+    }
+
+    const cullBounds = input
+      ? tileCullBounds({
+          camera: input.camera,
+          surface: input.surface,
+          mapWidth: snapshot.width,
+          mapHeight: snapshot.height,
+        })
+      : null;
+    const visibleChunks = visibleChunksForBounds({ bounds: cullBounds, chunks });
+    const visibleIds = new Set(visibleChunks.map((chunk) => chunk.id));
+    for (const entry of this.terrainChunkMeshes.values()) {
+      entry.mesh.visible = visibleIds.has(entry.chunk.id);
+    }
+
+    let rebuiltChunks = 0;
+    const seasonChanged = this.terrainSeason !== this.currentSeason;
+    if (seasonChanged) {
+      for (const chunkId of this.terrainChunkMeshes.keys()) {
+        this.rendererDirtyTerrainChunks.add(chunkId);
+      }
+    }
+    for (const chunk of visibleChunks) {
+      const existing = this.terrainChunkMeshes.get(chunk.id);
+      if (!existing || this.rendererDirtyTerrainChunks.has(chunk.id)) {
+        this.rebuildTerrainChunk(group, terrain, chunks, chunk);
+        this.rendererDirtyTerrainChunks.delete(chunk.id);
+        rebuiltChunks += 1;
+        continue;
+      }
+      existing.mesh.visible = true;
+      if (seasonChanged) {
+        updateTerrainChunkMeshColors(existing.mesh.geometry, {
+          width: snapshot.width,
+          height: snapshot.height,
+          terrain,
+          season: this.currentSeason,
+          chunk,
+        });
+        existing.bufferBytes = terrainMeshBufferBytes(existing.mesh.geometry);
+      }
+    }
+
+    if (seasonChanged) {
+      this.terrainSeason = this.currentSeason;
+    }
+    this.terrainBufferBytes = terrainBufferBytes(this.terrainChunkMeshes);
+    this.terrainVisibleChunks = visibleChunks.length;
+    this.terrainRebuiltChunksLastFrame = rebuiltChunks;
   }
 
   private clearTerrainMesh(): void {
     const mesh = this.terrainMesh;
-    if (!mesh) return;
-    this.graph?.scene.remove(mesh);
-    mesh.geometry.dispose();
-    mesh.material.dispose();
+    if (mesh) {
+      this.graph?.scene.remove(mesh);
+      mesh.clear();
+    }
+    for (const entry of this.terrainChunkMeshes.values()) {
+      entry.mesh.geometry.dispose();
+      entry.mesh.material.dispose();
+    }
+    this.terrainChunkMeshes.clear();
+    this.rendererDirtyTerrainChunks.clear();
     this.terrainMesh = null;
+    this.terrainHeightMap = null;
+    this.fallbackTerrainChunks = null;
     this.terrainCells = null;
     this.terrainWidth = 0;
     this.terrainHeight = 0;
     this.terrainSeason = 0;
+    this.terrainDirtyRevision = -1;
     this.terrainBufferBytes = 0;
+    this.terrainVisibleChunks = 0;
+    this.terrainRebuiltChunksLastFrame = 0;
+  }
+
+  private resolveTerrainChunks(snapshot: RenderSnapshotView): ChunkGrid {
+    const chunkSize = snapshot.terrainChunks?.chunkSize;
+    if (
+      !this.fallbackTerrainChunks ||
+      this.fallbackTerrainChunks.width !== snapshot.width ||
+      this.fallbackTerrainChunks.height !== snapshot.height ||
+      (chunkSize !== undefined && this.fallbackTerrainChunks.chunkSize !== chunkSize)
+    ) {
+      this.fallbackTerrainChunks = createChunkGrid({
+        width: snapshot.width,
+        height: snapshot.height,
+        ...(chunkSize !== undefined ? { chunkSize } : {}),
+      });
+    }
+    return this.fallbackTerrainChunks;
+  }
+
+  private consumeSnapshotDirtyTerrainChunks(
+    snapshot: RenderSnapshotView,
+  ): readonly RenderTerrainChunk[] {
+    const terrainChunks = snapshot.terrainChunks;
+    if (!terrainChunks || terrainChunks.revision === this.terrainDirtyRevision) return [];
+    const previousRevision = this.terrainDirtyRevision;
+    this.terrainDirtyRevision = terrainChunks.revision;
+    return terrainChunks.dirtyChunks.filter(
+      (chunk) =>
+        Number.isInteger(chunk.id) &&
+        chunk.id >= 0 &&
+        chunk.id < terrainChunks.count &&
+        chunk.minX >= 0 &&
+        chunk.minY >= 0 &&
+        chunk.maxX <= snapshot.width &&
+        chunk.maxY <= snapshot.height &&
+        chunk.maxX >= chunk.minX &&
+        chunk.maxY >= chunk.minY &&
+        Number.isInteger(chunk.revision) &&
+        chunk.revision > previousRevision,
+    );
+  }
+
+  private rebuildTerrainChunk(
+    group: Group,
+    terrain: Uint8Array,
+    chunks: ChunkGrid,
+    chunk: ChunkCoord,
+  ): void {
+    const old = this.terrainChunkMeshes.get(chunk.id);
+    if (old) {
+      group.remove(old.mesh);
+      old.mesh.geometry.dispose();
+      old.mesh.material.dispose();
+    }
+    if (!this.terrainHeightMap) {
+      this.terrainHeightMap = buildTerrainHeightMap({
+        width: this.terrainWidth,
+        height: this.terrainHeight,
+        terrain,
+      });
+    }
+    const built = buildTerrainChunkMeshGeometry({
+      width: this.terrainWidth,
+      height: this.terrainHeight,
+      terrain,
+      season: this.currentSeason,
+      heightMap: this.terrainHeightMap,
+      chunk,
+    });
+    const mesh = new Mesh(built.geometry, createTerrainMaterial());
+    mesh.name = `terrain-chunk-${chunk.chunkX}-${chunk.chunkY}`;
+    mesh.frustumCulled = true;
+    mesh.receiveShadow = this.shadowQuality === "maps";
+    mesh.visible = true;
+    group.add(mesh);
+    this.terrainChunkMeshes.set(chunk.id, {
+      chunk: chunks.chunk(chunk.id),
+      mesh,
+      bufferBytes: built.bufferBytes,
+    });
   }
 
   private initializeEntityLayers(graph: ThreeSceneGraph): void {
@@ -416,8 +578,10 @@ export class ThreeRenderer implements Renderer {
       Math.max(snapshot.width, snapshot.height, 32),
     );
     if (this.terrainMesh) {
-      this.terrainMesh.castShadow = false;
-      this.terrainMesh.receiveShadow = this.shadowQuality === "maps";
+      configureObjectShadowFlags(this.terrainMesh, this.shadowQuality, {
+        cast: false,
+        receive: true,
+      });
     }
     if (this.citizenMesh) {
       configureObjectShadowFlags(this.citizenMesh.object, this.shadowQuality, {
@@ -438,6 +602,12 @@ export class ThreeRenderer implements Renderer {
       });
     }
   }
+}
+
+function terrainBufferBytes(chunks: ReadonlyMap<number, TerrainChunkMesh>): number {
+  let bytes = 0;
+  for (const entry of chunks.values()) bytes += entry.bufferBytes;
+  return bytes;
 }
 
 export interface ThreeLightingDebugInfo {

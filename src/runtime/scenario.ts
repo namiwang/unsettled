@@ -23,6 +23,8 @@ import {
 export const SCENARIO_JSON_SCHEMA_VERSION = 1;
 export const SCENARIO_MAP_WIDTH = 64;
 export const SCENARIO_MAP_HEIGHT = 64;
+export const SCENARIO_SUPPORTED_MAX_SIZE = 384;
+export const SCENARIO_EXPERIMENTAL_MAX_SIZE = 512;
 export const SCENARIO_PREVIEW_WIDTH = 32;
 export const SCENARIO_PREVIEW_HEIGHT = 32;
 export const DEFAULT_SCENARIO_SEED_TEXT = "20240509";
@@ -64,6 +66,10 @@ export interface ScenarioManifest {
   readonly citizens: number;
   readonly citizenAges?: readonly number[];
   readonly climate?: ClimateRegion | string;
+  readonly world?: {
+    readonly maxSize?: number;
+    readonly experimental512?: boolean;
+  };
   readonly startTick: number;
   readonly startingStock: Record<string, number>;
   readonly startingNeeds?: {
@@ -177,7 +183,10 @@ export function materializeScenarioSnapshot(
       },
     };
     return applyCitizenAges(
-      applyStartingNeeds(applyStartingStock(scenarioSnapshot, manifest.startingStock), manifest.startingNeeds),
+      applyStartingNeeds(
+        applyStartingStock(scenarioSnapshot, manifest.startingStock),
+        manifest.startingNeeds,
+      ),
       manifest.citizenAges,
     );
   } finally {
@@ -377,14 +386,26 @@ export function parseScenarioManifestJson(text: string): ScenarioManifestParseRe
   if (!record) return { ok: false, error: "scenario JSON must be an object" };
   const seedValue = record.seed;
   const seed =
-    typeof seedValue === "string" || typeof seedValue === "number" ? seedValue : DEFAULT_SCENARIO_SEED_TEXT;
+    typeof seedValue === "string" || typeof seedValue === "number"
+      ? seedValue
+      : DEFAULT_SCENARIO_SEED_TEXT;
   const citizenCount = readInteger(record.citizens, DEFAULT_SCENARIO_EDITOR_SETTINGS.citizenCount);
   const description = readOptionalString(record.description);
   const extendsTarget = readOptionalString(record.extends);
   const startingNeeds = readStartingNeeds(record.startingNeeds);
+  const world = readWorldOptions(record.world);
   const snapshot = readSnapshotOptions(record.snapshot);
   const requiredBuildings = readStringArray(record.requiredBuildings);
   const success = readSuccess(record.success);
+  const width = readInteger(record.width, SCENARIO_MAP_WIDTH);
+  const height = readInteger(record.height, SCENARIO_MAP_HEIGHT);
+  const maxSize = scenarioMaxSize(world);
+  if (width > maxSize || height > maxSize) {
+    return {
+      ok: false,
+      error: `scenario map ${width}×${height} exceeds maxSize ${maxSize}; 512² requires world.experimental512`,
+    };
+  }
   const manifest: ScenarioManifest = {
     schemaVersion: readInteger(record.schemaVersion, SCENARIO_JSON_SCHEMA_VERSION),
     id: readString(record.id, "scenario.editor.custom"),
@@ -393,11 +414,12 @@ export function parseScenarioManifestJson(text: string): ScenarioManifestParseRe
     ...(extendsTarget !== undefined ? { extends: extendsTarget } : {}),
     contentVersion: readString(record.contentVersion, "base@0.0.0"),
     seed,
-    width: readInteger(record.width, SCENARIO_MAP_WIDTH),
-    height: readInteger(record.height, SCENARIO_MAP_HEIGHT),
+    width,
+    height,
     citizens: citizenCount,
     citizenAges: normalizeCitizenAges(readNumberArray(record.citizenAges), citizenCount),
     climate: normalizeClimateRegion(record.climate),
+    ...(world !== undefined ? { world } : {}),
     startTick: readInteger(record.startTick, 0),
     startingStock: readNumberRecord(record.startingStock),
     ...(startingNeeds !== undefined ? { startingNeeds } : {}),
@@ -431,7 +453,9 @@ function applyCitizenAges(
   snapshot: SnapshotState,
   ages: readonly number[] | undefined,
 ): SnapshotState {
-  const citizenIds = [...snapshot.citizens].map((citizen) => citizen.id).sort((left, right) => left - right);
+  const citizenIds = [...snapshot.citizens]
+    .map((citizen) => citizen.id)
+    .sort((left, right) => left - right);
   if (citizenIds.length === 0) return snapshot;
   const normalizedAges = normalizeCitizenAges(ages, citizenIds.length);
   const ageByCitizenId = new Map<number, number>();
@@ -470,7 +494,9 @@ function applyStartingNeeds(
       ...snapshot.runtime,
       citizenNeeds: snapshot.runtime.citizenNeeds.map((needs) => ({
         ...needs,
-        ...(startingNeeds.hunger !== undefined ? { hunger: clampNeed(startingNeeds.hunger, 25) } : {}),
+        ...(startingNeeds.hunger !== undefined
+          ? { hunger: clampNeed(startingNeeds.hunger, 25) }
+          : {}),
         ...(startingNeeds.cold !== undefined ? { cold: clampNeed(startingNeeds.cold, 20) } : {}),
       })),
     },
@@ -581,7 +607,9 @@ function readNumberArray(value: unknown): readonly number[] | undefined {
 
 function readStringArray(value: unknown): readonly string[] | undefined {
   if (!Array.isArray(value)) return undefined;
-  const entries = value.filter((entry): entry is string => typeof entry === "string" && entry.length > 0);
+  const entries = value.filter(
+    (entry): entry is string => typeof entry === "string" && entry.length > 0,
+  );
   return entries.length > 0 ? entries : undefined;
 }
 
@@ -589,7 +617,9 @@ function readNumberRecord(value: unknown): Record<string, number> {
   const record = asRecord(value);
   if (!record) return {};
   const output: Record<string, number> = {};
-  for (const [key, entry] of Object.entries(record).sort(([left], [right]) => left.localeCompare(right))) {
+  for (const [key, entry] of Object.entries(record).sort(([left], [right]) =>
+    left.localeCompare(right),
+  )) {
     if (typeof entry === "number" && Number.isFinite(entry)) output[key] = Math.trunc(entry);
   }
   return output;
@@ -602,6 +632,25 @@ function readStartingNeeds(value: unknown): ScenarioManifest["startingNeeds"] {
     ...(typeof record.hunger === "number" ? { hunger: record.hunger } : {}),
     ...(typeof record.cold === "number" ? { cold: record.cold } : {}),
   };
+}
+
+function readWorldOptions(value: unknown): ScenarioManifest["world"] {
+  const record = asRecord(value);
+  if (!record) return undefined;
+  return {
+    ...(typeof record.maxSize === "number" ? { maxSize: Math.trunc(record.maxSize) } : {}),
+    ...(typeof record.experimental512 === "boolean"
+      ? { experimental512: record.experimental512 }
+      : {}),
+  };
+}
+
+function scenarioMaxSize(world: ScenarioManifest["world"]): number {
+  const requested = Math.trunc(world?.maxSize ?? SCENARIO_SUPPORTED_MAX_SIZE);
+  if (requested >= SCENARIO_EXPERIMENTAL_MAX_SIZE && world?.experimental512 === true) {
+    return SCENARIO_EXPERIMENTAL_MAX_SIZE;
+  }
+  return Math.min(Math.max(16, requested), SCENARIO_SUPPORTED_MAX_SIZE);
 }
 
 function readSnapshotOptions(value: unknown): ScenarioManifest["snapshot"] {
@@ -647,11 +696,7 @@ function bytesToBase64Url(bytes: Uint8Array): string {
   for (let offset = 0; offset < bytes.byteLength; offset += chunkSize) {
     binary += String.fromCharCode(...bytes.subarray(offset, offset + chunkSize));
   }
-  return globalThis
-    .btoa(binary)
-    .replaceAll("+", "-")
-    .replaceAll("/", "_")
-    .replace(/=+$/u, "");
+  return globalThis.btoa(binary).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/u, "");
 }
 
 function base64UrlToBytes(payload: string): Uint8Array {

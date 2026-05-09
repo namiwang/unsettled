@@ -52,11 +52,9 @@ export interface FireUpdateContext {
   readonly rng: Rng;
   readonly terrain: Terrain;
   readonly costGrid: CostGrid;
+  readonly markTileDirty?: (tileX: number, tileY: number) => void;
   readonly nodes: Pick<ResourceNodeRegistry, "getAtTile" | "remove">;
-  readonly buildings: Pick<
-    BuildingRegistry,
-    "damageByFire" | "getAtTile" | "setStatus"
-  >;
+  readonly buildings: Pick<BuildingRegistry, "damageByFire" | "getAtTile" | "setStatus">;
   readonly notifications?: NotificationCenter | null;
 }
 
@@ -209,7 +207,8 @@ export class FireState {
     const normalizedTick = normalizeTick(tick);
     const reducedIntensity = clampIntensity(current.intensity - Math.max(1, Math.trunc(amount)));
     const nextIntensity =
-      current.buildingId !== null && normalizedTick - current.startedTick < FIRE_DAMAGE_INTERVAL_TICKS
+      current.buildingId !== null &&
+      normalizedTick - current.startedTick < FIRE_DAMAGE_INTERVAL_TICKS
         ? Math.max(1, reducedIntensity)
         : reducedIntensity;
     const next: FireSnapshot = {
@@ -284,8 +283,7 @@ export class FireState {
           const accessTileX = tileX + (offset[0] ?? 0);
           const accessTileY = tileY + (offset[1] ?? 0);
           if (!costGrid.isWalkable(accessTileX, accessTileY)) continue;
-          const distance =
-            Math.abs(accessTileX - target.x) + Math.abs(accessTileY - target.y);
+          const distance = Math.abs(accessTileX - target.x) + Math.abs(accessTileY - target.y);
           const candidate = {
             waterTileX: tileX,
             waterTileY: tileY,
@@ -344,6 +342,7 @@ export class FireState {
         const terrainId = context.terrain.get(fire.tileX, fire.tileY);
         if (terrainId === TILE_FOREST) {
           context.terrain.set(fire.tileX, fire.tileY, TILE_GRASS);
+          context.markTileDirty?.(fire.tileX, fire.tileY);
           if (!building) {
             context.costGrid.setCostForSyntheticEdit(
               fire.tileX,

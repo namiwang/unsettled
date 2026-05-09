@@ -3,7 +3,8 @@ import { EntitySystem, Matcher } from "@esengine/ecs-framework";
 import type { CostGrid } from "../world/costGrid";
 import { MAX_PATHS_PER_TICK, maxNodesForMap, PATH_CACHE_MAX_ENTRIES } from "./budget";
 import { PathCache } from "./cache";
-import { findPath, type PackedPathResult } from "./finder";
+import type { PackedPathResult } from "./finder";
+import { createHierarchicalPathfinder, type HierarchicalPathfinder } from "./hpa";
 import type { TilePoint } from "./output";
 import { PathRequestQueue, type PathRequestReason } from "./queue";
 
@@ -23,6 +24,8 @@ export interface PathfindingDiagnostics {
   readonly queueDepth: number;
   readonly abandonedOverNodes: number;
   readonly nodesSearchedLastTick: number;
+  readonly hierarchicalRequests: number;
+  readonly hierarchicalMemoizedRoutes: number;
 }
 
 export class PathfindingService {
@@ -33,8 +36,12 @@ export class PathfindingService {
   private servicedThisTick = 0;
   private abandonedOverNodes = 0;
   private nodesSearchedLastTick = 0;
+  private hierarchicalRequests = 0;
+  private readonly hierarchical: HierarchicalPathfinder;
 
-  constructor(readonly costGrid: CostGrid) {}
+  constructor(readonly costGrid: CostGrid) {
+    this.hierarchical = createHierarchicalPathfinder(costGrid);
+  }
 
   requestPath(
     citizenId: number,
@@ -60,19 +67,26 @@ export class PathfindingService {
     this.servicedThisTick = requests.length;
 
     for (const request of requests) {
-      const fromIndex = request.from.y * this.costGrid.width + request.from.x;
-      const toIndex = request.target.y * this.costGrid.width + request.target.x;
+      const citizenId = request.citizenId;
+      const from = { x: request.from.x, y: request.from.y };
+      const target = { x: request.target.x, y: request.target.y };
+      const reason = request.reason;
+      this.queue.release(request);
+      const fromIndex = from.y * this.costGrid.width + from.x;
+      const toIndex = target.y * this.costGrid.width + target.x;
       let result = this.cache.get(fromIndex, toIndex, this.costGrid.version);
       if (!result) {
-        result = findPath(this.costGrid, request.from, request.target, { maxNodes });
+        const hierarchicalResult = this.hierarchical.findPath(from, target, { maxNodes });
+        if (hierarchicalResult.tier === "hpa") this.hierarchicalRequests += 1;
+        result = hierarchicalResult;
         if (!result.found && result.nodesSearched >= maxNodes) this.abandonedOverNodes += 1;
         this.cache.set(fromIndex, toIndex, this.costGrid.version, result);
       }
       this.nodesSearchedLastTick += result.nodesSearched;
-      this.completed.set(request.citizenId, {
-        citizenId: request.citizenId,
-        target: request.target,
-        reason: request.reason,
+      this.completed.set(citizenId, {
+        citizenId,
+        target,
+        reason,
         result,
       });
     }
@@ -86,6 +100,7 @@ export class PathfindingService {
 
   diagnostics(): PathfindingDiagnostics {
     const cacheStats = this.cache.stats();
+    const hpaStats = this.hierarchical.stats();
     return {
       pathRequests: this.pathRequests,
       servicedThisTick: this.servicedThisTick,
@@ -95,6 +110,8 @@ export class PathfindingService {
       queueDepth: this.queue.depth(),
       abandonedOverNodes: this.abandonedOverNodes,
       nodesSearchedLastTick: this.nodesSearchedLastTick,
+      hierarchicalRequests: this.hierarchicalRequests,
+      hierarchicalMemoizedRoutes: hpaStats.memoizedRoutes,
     };
   }
 }

@@ -1,6 +1,13 @@
 import { deserializeSnapshotSave } from "./deserialize";
+import { applySnapshotDiff } from "./diff";
 import { checkSavePackCompatibility } from "./packCompatibility";
-import type { DecodedSave, MigrationLog, PersistenceAdapter, SavePackReference } from "./types";
+import type {
+  AutosaveRecord,
+  DecodedSave,
+  MigrationLog,
+  PersistenceAdapter,
+  SavePackReference,
+} from "./types";
 import { PersistenceError } from "./types";
 
 export interface LoadSavedSnapshotOptions {
@@ -45,7 +52,8 @@ export async function loadAutosavedSnapshot(
       ? (autosaves[0] ?? null)
       : (autosaves.find((candidate) => candidate.sequence === options.sequence) ?? null);
   if (!record) throw new PersistenceError("not-found", "autosave was not found");
-  const decoded = deserializeSnapshotSave(record.payload);
+  const payload = autosavePayloadForRecord(record, autosaves);
+  const decoded = deserializeSnapshotSave(payload);
   await checkDecodedSavePacks(adapter, decoded, options);
   await logMigrationSteps(adapter, {
     saveId: record.saveId,
@@ -54,6 +62,19 @@ export async function loadAutosavedSnapshot(
     ...(options.now ? { now: options.now } : {}),
   });
   return decoded;
+}
+
+function autosavePayloadForRecord(
+  record: AutosaveRecord,
+  autosaves: readonly AutosaveRecord[],
+): Uint8Array {
+  if ((record.kind ?? "full") !== "diff") return record.payload;
+  const base = autosaves.find(
+    (candidate) =>
+      candidate.snapshotId === record.baseSnapshotId && (candidate.kind ?? "full") === "full",
+  );
+  if (!base) throw new PersistenceError("not-found", "autosave diff base snapshot was not found");
+  return applySnapshotDiff(base.payload, record.payload);
 }
 
 async function checkDecodedSavePacks(

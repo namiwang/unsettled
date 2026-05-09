@@ -6,7 +6,15 @@ export {
   writeAutosave,
 } from "./autosave";
 export { checksumBytes } from "./checksum";
+export {
+  compressSaveBody,
+  CURRENT_CODEC_NAME,
+  decompressSaveBody,
+  LEGACY_PAKO_CODEC_VERSION,
+  ZSTD_FALLBACK_CODEC_VERSION,
+} from "./codec";
 export { deserializeSnapshotSave, saveBodyToSnapshot, unframeSave } from "./deserialize";
+export { applySnapshotDiff, createSnapshotDiff, type SnapshotDiffInfo } from "./diff";
 export { createIndexedDbPersistenceAdapter, IndexedDbPersistenceAdapter } from "./idb";
 export { loadAutosavedSnapshot, loadSavedSnapshot } from "./loader";
 export { runMigrations } from "./migrations";

@@ -8,13 +8,13 @@ import {
 } from "three";
 
 import type { InterpolatedPositionBuffer } from "../../../runtime/sim";
-import { pointInCullBounds, type TileCullBounds } from "../../culling";
+import { compareEntityChunkDrawOrder, pointInCullBounds, type TileCullBounds } from "../../culling";
 import type { RenderSnapshotView } from "../../snapshot-decoder";
 import type { RendererFrameInput } from "../../types";
 import { DEFAULT_SEASON_MOOD, type SeasonMood, tintHexColorForMood } from "../lighting/season-mood";
 import { setThreePickEntries, type ThreeEntityPickEntry } from "./pickable";
 
-export const CITIZEN_MESH_CAPACITY = 1_000;
+export const CITIZEN_MESH_CAPACITY = 2_500;
 
 const CITIZEN_CHILD = "#7ba7d7";
 const CITIZEN_ADULT = "#6f6f6f";
@@ -108,13 +108,10 @@ export class CitizenMesh {
     let skippedOverCapacity = 0;
     this.pickEntries.length = 0;
 
+    const drawCandidates: RenderCitizen[] = [];
     for (const citizen of citizens) {
       if (citizen.atHome) {
         skippedAtHome += 1;
-        continue;
-      }
-      if (count >= this.mesh.instanceMatrix.count) {
-        skippedOverCapacity += 1;
         continue;
       }
 
@@ -123,6 +120,21 @@ export class CitizenMesh {
         skippedCulled += 1;
         continue;
       }
+      drawCandidates.push(citizen);
+    }
+    const terrainChunks = snapshot.terrainChunks;
+    drawCandidates.sort((left, right) =>
+      terrainChunks
+        ? compareEntityChunkDrawOrder(left, right, terrainChunks)
+        : left.tileY + left.tileX - (right.tileY + right.tileX) || left.id - right.id,
+    );
+
+    for (const citizen of drawCandidates) {
+      if (count >= this.mesh.instanceMatrix.count) {
+        skippedOverCapacity += 1;
+        continue;
+      }
+      const position = citizenTilePosition(citizen, alpha, workerPositions);
       const height = citizenHeight(citizen);
       const width = citizenWidth(citizen);
       this.dummy.position.set(position.x, height / 2 + 0.04, position.y);

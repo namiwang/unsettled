@@ -1,31 +1,28 @@
 import { describe, expect, it } from "vitest";
 
-import {
-  pointInCullBounds,
-  rectIntersectsCullBounds,
-  tileCullBounds,
-} from "../../src/render/culling";
+import { compareEntityChunkDrawOrder, visibleChunksForBounds } from "../../src/render/culling";
+import { createChunkGrid } from "../../src/runtime/world";
 
-describe("tile culling", () => {
-  it("converts camera viewport pixels into deterministic tile bounds", () => {
-    const bounds = tileCullBounds({
-      camera: { x: 24 * 10, y: 24 * 20, zoom: 1 },
-      surface: { width: 240, height: 120 },
-      mapWidth: 64,
-      mapHeight: 64,
-      marginTiles: 2,
+describe("render chunk culling", () => {
+  it("returns chunks intersecting the camera tile AABB in stable id order", () => {
+    const chunks = createChunkGrid({ width: 96, height: 96 });
+    const visible = visibleChunksForBounds({
+      chunks,
+      bounds: { minX: 31, minY: 31, maxX: 65, maxY: 65 },
     });
-
-    expect(bounds).toEqual({ minX: 8, minY: 18, maxX: 22, maxY: 27 });
+    expect(visible.map((chunk) => chunk.id)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8]);
   });
 
-  it("tests points and rectangles against half-open bounds", () => {
-    const bounds = { minX: 4, minY: 5, maxX: 12, maxY: 13 };
-
-    expect(pointInCullBounds(bounds, 4, 5)).toBe(true);
-    expect(pointInCullBounds(bounds, 11, 12)).toBe(true);
-    expect(pointInCullBounds(bounds, 12, 12)).toBe(false);
-    expect(rectIntersectsCullBounds(bounds, 10, 11, 3, 3)).toBe(true);
-    expect(rectIntersectsCullBounds(bounds, 12, 13, 2, 2)).toBe(false);
+  it("sorts entity buckets deterministically across chunk borders", () => {
+    const chunks = createChunkGrid({ width: 96, height: 96 });
+    const entities = [
+      { id: 8, tileX: 33, tileY: 0 },
+      { id: 4, tileX: 31, tileY: 31 },
+      { id: 2, tileX: 32, tileY: 0 },
+      { id: 1, tileX: 0, tileY: 32 },
+      { id: 3, tileX: 31, tileY: 31 },
+    ];
+    entities.sort((left, right) => compareEntityChunkDrawOrder(left, right, chunks));
+    expect(entities.map((entity) => entity.id)).toEqual([3, 4, 2, 8, 1]);
   });
 });

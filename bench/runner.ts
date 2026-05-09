@@ -15,6 +15,9 @@ interface BenchScenario {
   readonly agents: number;
   readonly ticks: number;
   readonly runs: number;
+  readonly enabled?: boolean;
+  readonly skipReason?: string;
+  readonly scaleTarget?: BenchMetricSet;
   readonly pathing?: {
     readonly everyTicks: number;
     readonly agents?: number;
@@ -66,31 +69,42 @@ interface RunSample {
   readonly pathfindingShare: number;
 }
 
-const SCENARIO_FILES = [
+const DEFAULT_SCENARIO_FILES = [
   new URL("./scenarios/200-agents.json", import.meta.url),
   new URL("./scenarios/500-agents.json", import.meta.url),
   new URL("./scenarios/1000-agents.json", import.meta.url),
 ] as const;
+const SCALE_SCENARIO_FILES = [
+  new URL("./scenarios/large-384.json", import.meta.url),
+  new URL("./scenarios/large-512.json", import.meta.url),
+] as const;
 const BASELINE_FILE = new URL("./baselines/v0.23.0.json", import.meta.url);
 
 async function main(): Promise<void> {
+  const scaleMode = process.argv.includes("--scale");
   const [baseline, scenarios, contentBundle] = await Promise.all([
     readBaseline(),
-    readScenarios(),
+    readScenarios(scaleMode),
     loadContentBundle(),
   ]);
   const results: BenchScenarioResult[] = [];
   const failures: string[] = [];
 
   for (const scenario of scenarios) {
+    if (scenario.enabled === false) {
+      console.info(`skipping ${scenario.id}: ${scenario.skipReason ?? "disabled"}`);
+      continue;
+    }
     const result = runScenario(scenario, contentBundle);
     results.push(result);
-    failures.push(...compareScenario(result, baseline));
+    failures.push(
+      ...(scaleMode ? compareScaleScenario(result, scenario) : compareScenario(result, baseline)),
+    );
     console.info(formatConsoleLine(result));
   }
 
   const resultFile: BenchResultFile = {
-    version: "v0.23.10",
+    version: "v0.26.6",
     baselineVersion: baseline.version,
     generatedAt: new Date().toISOString(),
     results,
@@ -103,16 +117,17 @@ async function main(): Promise<void> {
     process.exitCode = 1;
     return;
   }
-  console.info(`bench gate passed (${results.length} scenarios)`);
+  console.info(`${scaleMode ? "scale " : ""}bench gate passed (${results.length} scenarios)`);
 }
 
 async function readBaseline(): Promise<BenchBaseline> {
   return JSON.parse(await readFile(BASELINE_FILE, "utf8")) as BenchBaseline;
 }
 
-async function readScenarios(): Promise<BenchScenario[]> {
+async function readScenarios(scaleMode: boolean): Promise<BenchScenario[]> {
+  const files = scaleMode ? SCALE_SCENARIO_FILES : DEFAULT_SCENARIO_FILES;
   return Promise.all(
-    SCENARIO_FILES.map(async (file) => JSON.parse(await readFile(file, "utf8")) as BenchScenario),
+    files.map(async (file) => JSON.parse(await readFile(file, "utf8")) as BenchScenario),
   );
 }
 
@@ -120,7 +135,8 @@ async function loadContentBundle(): Promise<ContentBundle> {
   const boot = await bootContent();
   if (!boot.ok) {
     throw new Error(
-      "content boot failed: " + boot.errors.map((error) => error.path + ": " + error.message).join("; "),
+      "content boot failed: " +
+        boot.errors.map((error) => error.path + ": " + error.message).join("; "),
     );
   }
   return boot.bundle;
@@ -302,6 +318,31 @@ export function compareScenario(result: BenchScenarioResult, baseline: BenchBase
   return failures;
 }
 
+export function compareScaleScenario(
+  result: BenchScenarioResult,
+  scenario: BenchScenario,
+): string[] {
+  const target = scenario.scaleTarget;
+  if (!target) return [];
+  const failures: string[] = [];
+  const checks: readonly (keyof BenchMetricSet)[] = [
+    "tickAvgMs",
+    "tickP95Ms",
+    "renderAvgMs",
+    "renderP95Ms",
+    "memoryPeakMb",
+    "pathfindingShare",
+  ];
+  for (const key of checks) {
+    if (result[key] > target[key]) {
+      failures.push(
+        `${result.id}: ${key} ${result[key].toFixed(2)} exceeded scale target ${target[key]}`,
+      );
+    }
+  }
+  return failures;
+}
+
 function exceedsTolerance(
   result: BenchMetricSet,
   measured: BenchMetricSet,
@@ -416,7 +457,7 @@ function readHeapMb(): number {
 
 if (isMainModule()) {
   main().catch((error: unknown) => {
-    console.error(error instanceof Error ? error.stack ?? error.message : String(error));
+    console.error(error instanceof Error ? (error.stack ?? error.message) : String(error));
     process.exitCode = 1;
   });
 }

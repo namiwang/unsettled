@@ -1,4 +1,5 @@
 import type { SnapshotState } from "../engine/snapshot";
+import type { ChunkGrid } from "../runtime/world";
 import type { RendererFrameInput } from "./types";
 
 const EMPTY_ARRAY: readonly never[] = [];
@@ -8,6 +9,7 @@ export interface RenderSnapshotView {
   width: number;
   height: number;
   terrain: Uint8Array | null;
+  terrainChunks?: RenderTerrainChunks | null;
   citizens: readonly unknown[];
   resourceNodes: readonly unknown[];
   looseItems: readonly unknown[];
@@ -15,6 +17,28 @@ export interface RenderSnapshotView {
   buildings: readonly unknown[];
   selectedCitizenIds: readonly number[];
   selectedBuildingId: number | null;
+}
+
+export interface RenderTerrainChunks {
+  readonly width: number;
+  readonly height: number;
+  readonly chunkSize: number;
+  readonly columns: number;
+  readonly rows: number;
+  readonly count: number;
+  readonly revision: number;
+  readonly dirtyChunks: readonly RenderTerrainChunk[];
+}
+
+export interface RenderTerrainChunk {
+  readonly id: number;
+  readonly chunkX: number;
+  readonly chunkY: number;
+  readonly minX: number;
+  readonly minY: number;
+  readonly maxX: number;
+  readonly maxY: number;
+  readonly revision: number;
 }
 
 export interface RenderSnapshotWalkStats {
@@ -33,6 +57,7 @@ export function createEmptyRenderSnapshot(): RenderSnapshotView {
     width: 0,
     height: 0,
     terrain: null,
+    terrainChunks: null,
     citizens: EMPTY_ARRAY,
     resourceNodes: EMPTY_ARRAY,
     looseItems: EMPTY_ARRAY,
@@ -65,6 +90,9 @@ export function updateRenderSnapshotFromFrame(
   out.width = world?.terrain.width ?? 0;
   out.height = world?.terrain.height ?? 0;
   out.terrain = world?.terrain.cells ?? null;
+  out.terrainChunks = world?.terrain.chunks
+    ? copyRenderTerrainChunks(world.terrain.chunks)
+    : null;
   out.citizens = sim?.getCitizens() ?? EMPTY_ARRAY;
   out.resourceNodes = sim?.getResourceNodes() ?? EMPTY_ARRAY;
   out.looseItems = sim?.getLooseItems() ?? EMPTY_ARRAY;
@@ -75,6 +103,19 @@ export function updateRenderSnapshotFromFrame(
   return out;
 }
 
+export function copyRenderTerrainChunks(chunks: ChunkGrid): RenderTerrainChunks {
+  return {
+    width: chunks.width,
+    height: chunks.height,
+    chunkSize: chunks.chunkSize,
+    columns: chunks.columns,
+    rows: chunks.rows,
+    count: chunks.count,
+    revision: chunks.revision,
+    dirtyChunks: chunks.dirtyChunksWithRevisions().map((chunk) => ({ ...chunk })),
+  };
+}
+
 export function updateRenderSnapshotFromSnapshotState(
   snapshot: SnapshotState,
   out: RenderSnapshotView,
@@ -83,6 +124,7 @@ export function updateRenderSnapshotFromSnapshotState(
   out.width = snapshot.width;
   out.height = snapshot.height;
   out.terrain = snapshot.terrain;
+  out.terrainChunks = null;
   out.citizens = snapshot.citizens;
   out.resourceNodes = snapshot.runtime.resourceNodes;
   out.looseItems = snapshot.runtime.looseItems;

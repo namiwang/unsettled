@@ -1,8 +1,4 @@
-import type {
-  BuildingDemolishResult,
-  BuildingRegistry,
-  BuildingSnapshot,
-} from "../buildings";
+import type { BuildingDemolishResult, BuildingRegistry, BuildingSnapshot } from "../buildings";
 import { TICKS_PER_DAY } from "../calendar";
 import type { CostGrid, ResourceNodeRegistry, Terrain } from "../world";
 import { terrainCost, TILE_FOREST, TILE_GRASS, TILE_WATER } from "../world";
@@ -59,11 +55,9 @@ export interface TornadoUpdateContext {
   readonly tick: number;
   readonly terrain: Terrain;
   readonly costGrid: CostGrid;
+  readonly markTileDirty?: (tileX: number, tileY: number) => void;
   readonly nodes: Pick<ResourceNodeRegistry, "getAtTile" | "remove">;
-  readonly buildings: Pick<
-    BuildingRegistry,
-    "damageForRepair" | "getAtTile" | "get" | "setStatus"
-  >;
+  readonly buildings: Pick<BuildingRegistry, "damageForRepair" | "getAtTile" | "get" | "setStatus">;
 }
 
 export interface TornadoUpdateResult {
@@ -104,7 +98,11 @@ export class TornadoState {
     this.restore(snapshot);
   }
 
-  schedule(input: TornadoTriggerInput, terrain: Terrain, currentTick: number): TornadoEventSnapshot {
+  schedule(
+    input: TornadoTriggerInput,
+    terrain: Terrain,
+    currentTick: number,
+  ): TornadoEventSnapshot {
     const normalized = normalizeTornadoTrigger(input, terrain, currentTick);
     const event: TornadoEventSnapshot = {
       id: this.nextTornadoId++,
@@ -133,7 +131,9 @@ export class TornadoState {
       reports.push(result.report);
       destroyedBuildings.push(...result.destroyedBuildings);
     }
-    this.reports = [...this.reports, ...reports].sort(compareTornadoReports).slice(-MAX_TORNADO_REPORTS);
+    this.reports = [...this.reports, ...reports]
+      .sort(compareTornadoReports)
+      .slice(-MAX_TORNADO_REPORTS);
     return {
       activated: due.map((event) => ({ ...event })),
       reports: reports.map((report) => ({ ...report })),
@@ -246,7 +246,10 @@ function applyTornadoDamage(
   for (const tile of tiles) {
     const building = context.buildings.getAtTile(tile.x, tile.y);
     if (building && isTornadoDamageableBuilding(building)) {
-      buildingDamage.set(building.id, Math.max(buildingDamage.get(building.id) ?? 0, tile.severity));
+      buildingDamage.set(
+        building.id,
+        Math.max(buildingDamage.get(building.id) ?? 0, tile.severity),
+      );
     }
 
     const node = context.nodes.getAtTile(tile.x, tile.y);
@@ -257,6 +260,7 @@ function applyTornadoDamage(
 
     if (context.terrain.get(tile.x, tile.y) === TILE_FOREST) {
       context.terrain.set(tile.x, tile.y, TILE_GRASS);
+      context.markTileDirty?.(tile.x, tile.y);
       if (!building) {
         context.costGrid.setCostForSyntheticEdit(tile.x, tile.y, terrainCost(TILE_GRASS));
       }
@@ -313,7 +317,14 @@ function tornadoPathTiles(event: TornadoEventSnapshot, terrain: Terrain): Tornad
   for (let y = minY; y <= maxY; y += 1) {
     for (let x = minX; x <= maxX; x += 1) {
       if (terrain.get(x, y) === TILE_WATER) continue;
-      const distance = distanceToSegment(x + 0.5, y + 0.5, event.startX, event.startY, event.endX, event.endY);
+      const distance = distanceToSegment(
+        x + 0.5,
+        y + 0.5,
+        event.startX,
+        event.startY,
+        event.endX,
+        event.endY,
+      );
       if (distance > event.width) continue;
       tiles.push({ x, y, distance, severity: tornadoSeverityAtDistance(event, distance) });
     }
@@ -340,10 +351,16 @@ function normalizeTornadoTrigger(
     startY: normalizeTile(input.startY ?? defaultY, terrain.height),
     endX: normalizeTile(input.endX ?? defaultEndX, terrain.width),
     endY: normalizeTile(input.endY ?? defaultY, terrain.height),
-    width: Math.max(1, Math.min(10, normalizeU32(input.width ?? DEFAULT_TORNADO_WIDTH, DEFAULT_TORNADO_WIDTH))),
+    width: Math.max(
+      1,
+      Math.min(10, normalizeU32(input.width ?? DEFAULT_TORNADO_WIDTH, DEFAULT_TORNADO_WIDTH)),
+    ),
     severity: Math.max(
       1,
-      Math.min(10, normalizeU32(input.severity ?? DEFAULT_TORNADO_SEVERITY, DEFAULT_TORNADO_SEVERITY)),
+      Math.min(
+        10,
+        normalizeU32(input.severity ?? DEFAULT_TORNADO_SEVERITY, DEFAULT_TORNADO_SEVERITY),
+      ),
     ),
     targetTick:
       input.targetTick === undefined

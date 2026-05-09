@@ -5,7 +5,7 @@ export type { ContentPackRecord } from "../../content/packs/types";
 export const PERSISTENCE_DB_NAME = "unsettled";
 export const PERSISTENCE_DB_VERSION = 2;
 export const CURRENT_SAVE_SCHEMA_VERSION = 10;
-export const CURRENT_CODEC_VERSION = 1;
+export const CURRENT_CODEC_VERSION = 2;
 export const AUTOSAVE_SLOT_COUNT = 3;
 
 export type PersistenceErrorCode =
@@ -39,6 +39,9 @@ export interface SaveFileHeader {
   readonly seed: string;
   readonly checksum: string;
   readonly byteLength: number;
+  readonly codecName?: string;
+  readonly uncompressedByteLength?: number;
+  readonly legacyByteLength?: number;
 }
 
 export interface SavePackReference {
@@ -56,6 +59,10 @@ export interface SaveMeta {
   readonly engineVersion: string;
   readonly activeSnapshotId: string;
   readonly byteLength: number;
+  readonly codecVersion?: number;
+  readonly codecName?: string;
+  readonly uncompressedByteLength?: number;
+  readonly legacyByteLength?: number;
   readonly packs?: readonly SavePackReference[];
   readonly thumbnailId?: string;
 }
@@ -83,6 +90,13 @@ export interface AutosaveRecord {
   readonly checksum: string;
   readonly byteLength: number;
   readonly packs?: readonly SavePackReference[];
+  readonly kind?: "full" | "diff";
+  readonly baseSnapshotId?: string;
+  readonly baseChecksum?: string;
+  readonly fullByteLength?: number;
+  readonly codecName?: string;
+  readonly uncompressedByteLength?: number;
+  readonly legacyByteLength?: number;
   readonly payload: Uint8Array;
 }
 

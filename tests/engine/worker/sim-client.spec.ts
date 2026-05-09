@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { SimClient } from "../../../src/engine/worker";
+import { TILE_FOREST, TILE_GRASS } from "../../../src/runtime/world";
 import { LoopbackWorker, TEST_CONTENT_BUNDLE } from "./helpers";
 
 describe("SimClient", () => {
@@ -97,6 +98,39 @@ describe("SimClient", () => {
     const positions = client.getInterpolatedPositions(0.5);
     expect(positions?.count).toBe(3);
     expect(worker.messagesToWorker.some((message) => isReturnBuffer(message))).toBe(true);
+    client.dispose();
+  });
+
+  it("applies dirty terrain chunk deltas from worker tick reports to the client projection", async () => {
+    const worker = new LoopbackWorker();
+    const client = new SimClient({ worker, now: () => 0 });
+    await client.init({
+      seed: 6n,
+      contentBundle: TEST_CONTENT_BUNDLE,
+      contentVersion: "base@0.0.0",
+      citizenCount: 0,
+    });
+
+    const projection = client.getProjection();
+    const terrain = projection.getWorld().terrain;
+    const tree = projection
+      .getResourceNodes()
+      .find((node) => node.kind === "tree" && terrain.get(node.tileX, node.tileY) === TILE_FOREST);
+    expect(tree).toBeDefined();
+
+    await client.applyInput({
+      kind: "igniteFire",
+      tileX: tree!.tileX,
+      tileY: tree!.tileY,
+      intensity: 6,
+      cause: "test",
+    });
+    await client.stepOne();
+
+    expect(terrain.get(tree!.tileX, tree!.tileY)).toBe(TILE_GRASS);
+    expect(terrain.chunks.dirtyChunks().map((chunk) => chunk.id)).toContain(
+      terrain.chunks.chunkIdForTile(tree!.tileX, tree!.tileY),
+    );
     client.dispose();
   });
 });

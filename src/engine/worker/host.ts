@@ -17,6 +17,7 @@ import {
   snapshotHash,
   transferForWorkerToMain,
   tryParseMainToWorkerMessage,
+  type WorkerTerrainChunkDelta,
   type WorkerToMain,
 } from "./protocol";
 
@@ -263,6 +264,7 @@ export function createSimWorkerHost(options: SimWorkerHostOptions): SimWorkerHos
     const positions = acquirePositionBuffer();
     if (!positions) return;
     writePositions(positions, citizens);
+    const terrainDeltas = takeTerrainDeltas(sim);
     post({
       type: "tickReport",
       msgId: STREAM_MSG_ID,
@@ -277,6 +279,7 @@ export function createSimWorkerHost(options: SimWorkerHostOptions): SimWorkerHos
       count: citizens.length,
       citizens,
       resourceNodes: sim.getResourceNodes(),
+      terrainDeltas,
       fires: sim.getFires(),
       fishStocks: sim.getFishStocks(),
       looseItems: sim.getLooseItems(),
@@ -369,6 +372,32 @@ function writePositions(buffer: Float32Array, citizens: readonly CitizenRenderSn
     buffer[index * 2] = citizen.tileX;
     buffer[index * 2 + 1] = citizen.tileY;
   }
+}
+
+function takeTerrainDeltas(sim: Sim): WorkerTerrainChunkDelta[] {
+  const world = sim.getWorld();
+  const dirtyChunks = world.drainDirtyTerrainChunks();
+  return dirtyChunks.map((chunk) => ({
+    ...chunk,
+    cells: copyChunkCells(world.terrain.cells, world.terrain.width, chunk),
+  }));
+}
+
+function copyChunkCells(
+  terrain: Uint8Array,
+  terrainWidth: number,
+  chunk: Omit<WorkerTerrainChunkDelta, "cells">,
+): Uint8Array {
+  const chunkWidth = chunk.maxX - chunk.minX;
+  const chunkHeight = chunk.maxY - chunk.minY;
+  const cells = new Uint8Array(chunkWidth * chunkHeight);
+  let targetOffset = 0;
+  for (let tileY = chunk.minY; tileY < chunk.maxY; tileY += 1) {
+    const sourceOffset = tileY * terrainWidth + chunk.minX;
+    cells.set(terrain.subarray(sourceOffset, sourceOffset + chunkWidth), targetOffset);
+    targetOffset += chunkWidth;
+  }
+  return cells;
 }
 
 function compareQueuedInput(left: QueuedInput, right: QueuedInput): number {

@@ -69,6 +69,18 @@ describe("worker protocol", () => {
       notifications: [],
       warnings: [],
       resourceNodes: [],
+      terrainDeltas: [
+        {
+          id: 0,
+          chunkX: 0,
+          chunkY: 0,
+          minX: 0,
+          minY: 0,
+          maxX: 2,
+          maxY: 1,
+          cells: new Uint8Array([0, 2]),
+        },
+      ],
       looseItems: [],
       stockpiles: [],
       buildings: [],
@@ -80,6 +92,7 @@ describe("worker protocol", () => {
       resourceLimits: [],
     });
     expect(report.type).toBe("tickReport");
+    if (report.type === "tickReport") expect(report.terrainDeltas[0]?.cells).toHaveLength(2);
     expect(estimatePayloadBytes(report)).toBeGreaterThanOrEqual(positions.byteLength);
   });
 
