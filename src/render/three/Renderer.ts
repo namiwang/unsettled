@@ -624,7 +624,6 @@ export interface ThreeLightingDebugInfo {
 function disposeRenderer(renderer: WebGLRenderer | null): void {
   if (!renderer) return;
   renderer.dispose();
-  renderer.forceContextLoss();
 }
 
 function renderLightingTick(

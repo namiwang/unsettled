@@ -55,7 +55,25 @@ describe("three renderer scaffold", () => {
 
     renderer.dispose();
     expect(webgl?.dispose).toHaveBeenCalledTimes(1);
-    expect(webgl?.forceContextLoss).toHaveBeenCalledTimes(1);
+    expect(webgl?.forceContextLoss).not.toHaveBeenCalled();
+  });
+
+  it("does not force context loss across a dev remount", () => {
+    resetThreeMock();
+    const canvas = document.createElement("canvas");
+    const renderer = new ThreeRenderer();
+
+    expect(renderer.mount(canvas)).toBe(true);
+    const firstWebgl = getThreeMock().instances[0];
+
+    renderer.dispose();
+    expect(renderer.mount(canvas)).toBe(true);
+    const secondWebgl = getThreeMock().instances[1];
+
+    expect(firstWebgl?.dispose).toHaveBeenCalledTimes(1);
+    expect(firstWebgl?.forceContextLoss).not.toHaveBeenCalled();
+    expect(secondWebgl).toBeDefined();
+    expect(secondWebgl?.domElement).toBe(canvas);
   });
 
   it("pauses render calls while the WebGL context is lost and resumes after restore", () => {
