@@ -174,6 +174,47 @@
     "tags": ["workplace", "fisher", "requires-water-adjacent"]
   },
   {
+    "id": "building.hunter",
+    "schemaVersion": 1,
+    "contentVersion": "0.25.0",
+    "name": "Hunter Lodge",
+    "footprint": {
+      "w": 2,
+      "h": 2,
+      "tiles": [
+        [0, 0],
+        [1, 0],
+        [0, 1],
+        [1, 1]
+      ],
+      "allowedTerrain": ["grass", "forest"]
+    },
+    "build": {
+      "workRequired": 80,
+      "buildRequirement": [
+        {
+          "resource": "resource.log",
+          "count": 6
+        }
+      ]
+    },
+    "work": {
+      "default": 0,
+      "min": 0,
+      "max": 1,
+      "allowCountChange": true
+    },
+    "storage": {
+      "flags": ["Edible", "Protein"],
+      "volumeLimit": 125
+    },
+    "serviceRadius": 12,
+    "capacity": 0,
+    "depth": 2,
+    "decorationOffsets": [],
+    "tags": ["workplace", "hunter"]
+  },
+  {
     "id": "building.forester",
     "schemaVersion": 1,
     "contentVersion": "0.9.9",

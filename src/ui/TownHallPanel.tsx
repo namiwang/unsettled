@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 
 import type { ProfessionDef } from "../engine/content/schema";
 import { t } from "../i18n";
+import { type QuarantineStatusSnapshot, quarantineStatusText } from "../runtime/policies/quarantine";
 import type { SimRuntime } from "../runtime/sim";
 import { Icon } from "./shell/Icon";
 
@@ -14,11 +15,17 @@ const REFRESH_MS = 500;
 
 export function TownHallPanel({ runtime, professionDefs }: TownHallPanelProps) {
   const [open, setOpen] = useState(false);
-  const [quotas, setQuotas] = useState<ReadonlyArray<{ professionId: string; target: number; current: number }>>([]);
+  const [quotas, setQuotas] = useState<
+    ReadonlyArray<{ professionId: string; target: number; current: number }>
+  >([]);
+  const [quarantine, setQuarantine] = useState<QuarantineStatusSnapshot | null>(null);
 
   useEffect(() => {
     if (!runtime) return undefined;
-    const refresh = () => setQuotas(runtime.sim.getProfessionQuotas());
+    const refresh = () => {
+      setQuotas(runtime.sim.getProfessionQuotas());
+      setQuarantine(runtime.sim.getQuarantineStatus());
+    };
     refresh();
     const interval = window.setInterval(refresh, REFRESH_MS);
     return () => window.clearInterval(interval);
@@ -35,6 +42,13 @@ export function TownHallPanel({ runtime, professionDefs }: TownHallPanelProps) {
     },
     [runtime, quotas],
   );
+
+  const handleToggleQuarantine = useCallback(() => {
+    if (!runtime) return;
+    const nextActive = !(quarantine?.active ?? false);
+    runtime.sim.commandSetQuarantine(nextActive);
+    setQuarantine(runtime.sim.getQuarantineStatus());
+  }, [runtime, quarantine]);
 
   if (!runtime) return null;
 
@@ -57,6 +71,22 @@ export function TownHallPanel({ runtime, professionDefs }: TownHallPanelProps) {
           <header className="town-hall-panel__head">
             <h2>Professions</h2>
           </header>
+          <div className="town-hall-panel__policy">
+            <div>
+              <strong>Quarantine</strong>
+              <span>
+                {quarantineStatusText(quarantine ?? runtime.sim.getQuarantineStatus()) ??
+                  "Inactive"}
+              </span>
+            </div>
+            <button
+              type="button"
+              className="town-hall-panel__policy-btn"
+              onClick={handleToggleQuarantine}
+            >
+              {quarantine?.active ? "Lift" : "Declare"}
+            </button>
+          </div>
           <div className="town-hall-panel__rows">
             {workProfessions.map((prof) => {
               const quota = quotas.find((q) => q.professionId === prof.id);

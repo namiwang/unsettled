@@ -3,6 +3,7 @@ import type { BuildingSnapshot } from "../buildings";
 export const BUILDING_WOODCUTTER = "building.woodcutter";
 export const BUILDING_FORAGER = "building.forager";
 export const BUILDING_FISHER = "building.fisher";
+export const BUILDING_HUNTER = "building.hunter";
 export const BUILDING_FORESTER = "building.forester";
 export const BUILDING_CROP_FIELD = "building.crop_field";
 export const BUILDING_GRANARY = "building.granary";
@@ -22,6 +23,7 @@ export const SURVIVAL_WORKPLACE_IDS = [
   BUILDING_WOODCUTTER,
   BUILDING_FORAGER,
   BUILDING_FISHER,
+  BUILDING_HUNTER,
   BUILDING_FORESTER,
   BUILDING_CROP_FIELD,
   BUILDING_SAWMILL,
@@ -68,6 +70,12 @@ export const EVENT_KINDS = [
   "trade-complete",
   "trade-failed",
   "sick",
+  "weather-event",
+  "fire",
+  "tornado",
+  "flood",
+  "outbreak",
+  "quarantine",
 ] as const;
 export type SurvivalEventKind = (typeof EVENT_KINDS)[number];
 
@@ -75,6 +83,7 @@ export const BUILDING_WORK_RADIUS: Record<SurvivalWorkplaceId, number> = {
   [BUILDING_WOODCUTTER]: 0,
   [BUILDING_FORAGER]: 12,
   [BUILDING_FISHER]: 0,
+  [BUILDING_HUNTER]: 12,
   [BUILDING_FORESTER]: 16,
   [BUILDING_CROP_FIELD]: 0,
   [BUILDING_SAWMILL]: 0,

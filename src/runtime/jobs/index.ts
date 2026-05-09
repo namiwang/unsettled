@@ -1,5 +1,13 @@
 export { enqueueChopJob, enqueueGatherJob } from "./commands";
-export { JobMarketSystem, type JobMarketSystemOptions } from "./market";
+export { canClaimJobForProfession, JobMarketSystem, type JobMarketSystemOptions } from "./market";
+export {
+  EMERGENCY_FIRE_PRIORITY,
+  EMERGENCY_REPAIR_PRIORITY,
+  EMERGENCY_TREATMENT_PRIORITY,
+  isEmergencyJob,
+  isEmergencyPriority,
+  JobPriorityBand,
+} from "./priority";
 export { createJobQueue, JobQueue } from "./queue";
 export {
   createReservationLedger,

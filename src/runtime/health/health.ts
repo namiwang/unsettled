@@ -15,6 +15,7 @@ import {
 import type { NotificationCenter } from "../citizens/notifications";
 import { Position } from "../citizens/position";
 import {
+  CONTAGION_PROBABILITY,
   CONTAGION_RADIUS_TILES,
   recoverExpiredSickness,
   shouldBecomeSick,
@@ -59,18 +60,37 @@ export interface HealthSystemOptions {
   readonly rng: Rng;
   readonly getTick: () => number;
   readonly notifications?: NotificationCenter;
+  readonly getContagionRadiusTiles?: () => number;
+  readonly getContagionProbability?: () => number;
+  readonly shouldRunContagionPulse?: (tick: number) => boolean;
+  readonly onNewSickness?: (event: SicknessStartedEvent) => void;
+}
+
+export interface SicknessStartedEvent {
+  readonly citizenId: number;
+  readonly tick: number;
+  readonly tileX: number;
+  readonly tileY: number;
 }
 
 export class HealthSystem extends EntitySystem {
   private readonly rng: Rng;
   private readonly getTick: () => number;
   private readonly notifications: NotificationCenter | null;
+  private readonly getContagionRadiusTiles: () => number;
+  private readonly getContagionProbability: () => number;
+  private readonly shouldRunContagionPulse: (tick: number) => boolean;
+  private readonly onNewSickness: ((event: SicknessStartedEvent) => void) | null;
 
   constructor(options: HealthSystemOptions) {
     super(Matcher.all(Identity, Needs, Position));
     this.rng = options.rng;
     this.getTick = options.getTick;
     this.notifications = options.notifications ?? null;
+    this.getContagionRadiusTiles = options.getContagionRadiusTiles ?? (() => CONTAGION_RADIUS_TILES);
+    this.getContagionProbability = options.getContagionProbability ?? (() => CONTAGION_PROBABILITY);
+    this.shouldRunContagionPulse = options.shouldRunContagionPulse ?? (() => false);
+    this.onNewSickness = options.onNewSickness ?? null;
   }
 
   protected override process(entities: readonly Entity[]): void {
@@ -86,18 +106,40 @@ export class HealthSystem extends EntitySystem {
       }
     }
 
-    if (!shouldUpdateHealth(nextTick)) return;
+    const shouldRunQuarterlyHealth = shouldUpdateHealth(nextTick);
+    const shouldRunContagionPulse = this.shouldRunContagionPulse(nextTick);
+    if (!shouldRunQuarterlyHealth && !shouldRunContagionPulse) return;
 
     const sickPositions = sickCitizenPositions(sorted);
+    const contagionRadiusTiles = this.getContagionRadiusTiles();
+    const contagionProbability = this.getContagionProbability();
+    const newlySick: { readonly identity: Identity; readonly needs: Needs }[] = [];
     for (const entity of sorted) {
       const identity = entity.getComponent(Identity);
       const needs = entity.getComponent(Needs);
       const position = entity.getComponent(Position);
       if (!identity || !needs || !position || identity.lifeStage === "dead" || needs.sick) continue;
-      const nearSick = hasSickNeighbor(position, sickPositions, identity.citizenId);
-      if (!shouldBecomeSick({ hunger: needs.hunger, cold: needs.cold, nearSick }, this.rng))
+      const nearSick = hasSickNeighbor(
+        position,
+        sickPositions,
+        identity.citizenId,
+        contagionRadiusTiles,
+      );
+      if (!shouldRunQuarterlyHealth && !nearSick) continue;
+      if (
+        !shouldBecomeSick(
+          {
+            hunger: shouldRunQuarterlyHealth ? needs.hunger : 0,
+            cold: shouldRunQuarterlyHealth ? needs.cold : 0,
+            nearSick,
+            contagionProbability,
+          },
+          this.rng,
+        )
+      )
         continue;
       startSickness(needs, nextTick);
+      newlySick.push({ identity, needs });
       this.notifications?.emit({
         kind: "sick",
         eventKind: "system",
@@ -108,6 +150,17 @@ export class HealthSystem extends EntitySystem {
         tick: nextTick,
         message: identity.name + " is sick",
       });
+      this.onNewSickness?.({
+        citizenId: identity.citizenId,
+        tick: nextTick,
+        tileX: position.tileX,
+        tileY: position.tileY,
+      });
+    }
+
+    if (!shouldRunQuarterlyHealth) {
+      for (const sick of newlySick) recomputeHealthForCitizen(sick.identity, sick.needs);
+      return;
     }
 
     for (const entity of sorted) {
@@ -219,12 +272,14 @@ function hasSickNeighbor(
   position: Position,
   sickPositions: readonly { readonly citizenId: number; readonly tileX: number; readonly tileY: number }[],
   citizenId: number,
+  radiusTiles = CONTAGION_RADIUS_TILES,
 ): boolean {
+  const radius = Math.max(0, Math.trunc(radiusTiles));
   for (const sickPosition of sickPositions) {
     if (sickPosition.citizenId === citizenId) continue;
     const distance =
       Math.abs(sickPosition.tileX - position.tileX) + Math.abs(sickPosition.tileY - position.tileY);
-    if (distance <= CONTAGION_RADIUS_TILES) return true;
+    if (distance <= radius) return true;
   }
   return false;
 }

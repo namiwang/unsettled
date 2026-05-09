@@ -14,6 +14,7 @@ const JobKindSchema = Schema.Literal(
   "buildingGather",
   "eatFromBuilding",
   "treat",
+  "bucketBrigade",
 );
 
 const AgeRequirementSchema = Schema.Literal("child", "adult", "elder");

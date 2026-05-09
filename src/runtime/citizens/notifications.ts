@@ -26,7 +26,13 @@ export type CitizenNotificationKind =
   | "trade-complete"
   | "trade-failed"
   | "sick"
-  | "no-herbs";
+  | "no-herbs"
+  | "weather-event"
+  | "fire"
+  | "tornado"
+  | "flood"
+  | "outbreak"
+  | "quarantine";
 
 export type NotificationSeverity = "info" | "yellow" | "orange" | "red";
 
@@ -38,6 +44,7 @@ export interface CitizenNotification {
   readonly severity: NotificationSeverity;
   readonly citizenId: number | null;
   readonly buildingId: number | null;
+  readonly fireId?: number | null | undefined;
   readonly tileX: number | null;
   readonly tileY: number | null;
   readonly tick: number;
@@ -48,6 +55,7 @@ export interface NotificationInput {
   readonly kind: CitizenNotificationKind;
   readonly citizenId?: number | null;
   readonly buildingId?: number | null;
+  readonly fireId?: number | null | undefined;
   readonly tileX?: number | null;
   readonly tileY?: number | null;
   readonly tick: number;
@@ -78,6 +86,7 @@ export class NotificationCenter {
       severity: input.severity ?? severityForKind(input.kind),
       citizenId: input.citizenId ?? null,
       buildingId: input.buildingId ?? null,
+      fireId: input.fireId ?? null,
       tileX: input.tileX ?? null,
       tileY: input.tileY ?? null,
       tick: input.tick,
@@ -141,6 +150,7 @@ export class NotificationCenter {
       this.notifications.push({
         ...notification,
         buildingId: notification.buildingId ?? null,
+        fireId: notification.fireId ?? null,
         tileX: notification.tileX ?? null,
         tileY: notification.tileY ?? null,
       });
@@ -163,6 +173,8 @@ function severityForKind(kind: CitizenNotificationKind): NotificationSeverity {
     case "no-fuel":
     case "citizen-died":
     case "low-food":
+    case "fire":
+    case "tornado":
       return "red";
     case "low-fuel":
     case "homeless":
@@ -175,7 +187,12 @@ function severityForKind(kind: CitizenNotificationKind): NotificationSeverity {
     case "cold":
     case "agent-stuck":
     case "path-failed":
+    case "weather-event":
+    case "flood":
+    case "quarantine":
       return "yellow";
+    case "outbreak":
+      return "orange";
     default:
       return "info";
   }

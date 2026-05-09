@@ -13,5 +13,6 @@ export {
   RESOURCE_TEXTILE,
   RESOURCE_TOOL,
   RESOURCE_VEGETABLE,
+  RESOURCE_VENISON,
   ResourceCatalog,
 } from "./catalog";

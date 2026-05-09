@@ -66,6 +66,16 @@
     "weight": 1
   },
   {
+    "id": "resource.venison",
+    "schemaVersion": 1,
+    "contentVersion": "0.25.0",
+    "name": "Venison",
+    "flags": ["Edible", "Protein"],
+    "subFlags": ["Protein"],
+    "stackSize": 25,
+    "weight": 1
+  },
+  {
     "id": "resource.grain",
     "schemaVersion": 1,
     "contentVersion": "0.9.9",

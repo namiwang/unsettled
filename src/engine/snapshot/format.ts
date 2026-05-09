@@ -30,13 +30,19 @@
  */
 
 import type { CalendarSnapshot } from "../../runtime/calendar";
+import type { WeatherStateSnapshot } from "../../runtime/calendar/weather-events";
 import type { DeathCause } from "../../runtime/citizens";
+import type { FireStateSnapshot } from "../../runtime/disasters/fire";
+import type { FloodStateSnapshot } from "../../runtime/disasters/flood";
+import type { OutbreakStateSnapshot } from "../../runtime/disasters/outbreak";
+import type { TornadoStateSnapshot } from "../../runtime/disasters/tornado";
 import type { ResourceLimitStateSnapshot } from "../../runtime/economy";
 import type { DietEntrySnapshot, HappinessDriverSnapshot } from "../../runtime/happiness";
 import type { HealthDriverSnapshot } from "../../runtime/health";
+import type { QuarantineStateSnapshot } from "../../runtime/policies/quarantine";
 import type { GraphStatsSnapshot, PopulationStatsSnapshot } from "../../runtime/stats";
 import type { TradeStateSnapshot } from "../../runtime/trade";
-import type { ClimateRegion, EnvironmentSnapshot } from "../../runtime/world";
+import type { ClimateRegion, EnvironmentSnapshot, FishStockSnapshot } from "../../runtime/world";
 
 export const SNAPSHOT_MAGIC = new Uint8Array([0x55, 0x53, 0x49, 0x4d]); // "USIM"
 export const SNAPSHOT_MAGIC_BYTES = 4;
@@ -82,6 +88,7 @@ export interface SnapshotRuntimeState {
     readonly createdTick?: number;
     readonly matureTick?: number | null;
   }[];
+  readonly fishStocks: readonly FishStockSnapshot[];
   readonly looseItems: readonly {
     readonly id: number;
     readonly resourceId: string;
@@ -189,6 +196,12 @@ export interface SnapshotRuntimeState {
     }[];
   };
   readonly trade: TradeStateSnapshot;
+  readonly weather: WeatherStateSnapshot;
+  readonly fires: FireStateSnapshot;
+  readonly tornadoes: TornadoStateSnapshot;
+  readonly floods: FloodStateSnapshot;
+  readonly outbreak: OutbreakStateSnapshot;
+  readonly quarantine: QuarantineStateSnapshot;
   readonly resourceLimits: ResourceLimitStateSnapshot;
   readonly notifications: readonly Record<string, unknown>[];
   readonly notificationSnoozes: readonly {
@@ -205,6 +218,7 @@ export const EMPTY_RUNTIME_STATE: SnapshotRuntimeState = {
   environment: null,
   scenario: null,
   resourceNodes: [],
+  fishStocks: [],
   looseItems: [],
   stockpiles: [],
   buildings: [],
@@ -224,6 +238,38 @@ export const EMPTY_RUNTIME_STATE: SnapshotRuntimeState = {
     lastResult: null,
     nextMerchantId: 1,
     nextResultId: 1,
+  },
+  weather: {
+    scheduler: [],
+    activeEvents: [],
+    cropDamage: [],
+    lastRolledSeasonKey: -1,
+  },
+  fires: {
+    nextFireId: 1,
+    activeFires: [],
+    wind: { dx: 0, dy: -1, stableUntilTick: 0 },
+  },
+  tornadoes: {
+    nextTornadoId: 1,
+    scheduled: [],
+    reports: [],
+  },
+  floods: {
+    nextFloodId: 1,
+    floodedTiles: [],
+    reports: [],
+  },
+  outbreak: {
+    scheduler: [],
+    activeOutbreaks: [],
+    lastActivatedTick: null,
+  },
+  quarantine: {
+    active: false,
+    startedTick: null,
+    endedTick: null,
+    lastNewSickTick: null,
   },
   resourceLimits: { limits: [] },
   notifications: [],

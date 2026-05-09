@@ -5,6 +5,7 @@ export const BUILDING_DIRT_ROAD = "building.dirt_road";
 export const BUILDING_WOODCUTTER = "building.woodcutter";
 export const BUILDING_FORAGER = "building.forager";
 export const BUILDING_FISHER = "building.fisher";
+export const BUILDING_HUNTER = "building.hunter";
 export const BUILDING_FORESTER = "building.forester";
 export const BUILDING_CROP_FIELD = "building.crop_field";
 export const BUILDING_GRANARY = "building.granary";

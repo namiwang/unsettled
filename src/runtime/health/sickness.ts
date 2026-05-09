@@ -25,6 +25,7 @@ export interface SicknessRiskInput {
   readonly hunger: number;
   readonly cold: number;
   readonly nearSick?: boolean;
+  readonly contagionProbability?: number;
 }
 
 export function sicknessProbability(input: SicknessRiskInput): number {
@@ -32,7 +33,9 @@ export function sicknessProbability(input: SicknessRiskInput): number {
   const coldRisk = normalizeRisk(input.cold, COLD_SHIVER_THRESHOLD, COLD_MAX);
   const coldHunger =
     ((hungerRisk + coldRisk) / 2) * MAX_COLD_HUNGER_SICKNESS_PROBABILITY;
-  const contagion = input.nearSick ? CONTAGION_PROBABILITY : 0;
+  const contagion = input.nearSick
+    ? clampProbability(input.contagionProbability ?? CONTAGION_PROBABILITY)
+    : 0;
   return Math.min(1, Math.max(0, coldHunger + contagion));
 }
 
@@ -95,4 +98,9 @@ export function clearSickness(state: MutableSicknessState): void {
 function normalizeRisk(value: number, threshold: number, max: number): number {
   if (!Number.isFinite(value) || value < threshold) return 0;
   return Math.min(1, Math.max(0, (value - threshold) / Math.max(1, max - threshold)));
+}
+
+function clampProbability(value: number): number {
+  if (!Number.isFinite(value)) return 0;
+  return Math.min(1, Math.max(0, value));
 }

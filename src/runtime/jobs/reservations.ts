@@ -101,3 +101,7 @@ export function buildingWorkSlotReservationKey(buildingId: number, workSlot: num
 export function treatmentPatientReservationKey(citizenId: number): string {
   return "treatment-patient:" + citizenId;
 }
+
+export function fireBucketReservationKey(fireId: number): string {
+  return "fire-bucket:" + fireId;
+}

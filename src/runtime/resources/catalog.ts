@@ -9,6 +9,7 @@ export const RESOURCE_PLANK = "resource.plank";
 export const RESOURCE_IRON_ORE = "resource.iron_ore";
 export const RESOURCE_TOOL = "resource.tool";
 export const RESOURCE_FISH = "resource.fish";
+export const RESOURCE_VENISON = "resource.venison";
 export const RESOURCE_GRAIN = "resource.grain";
 export const RESOURCE_HERBS = "resource.herbs";
 export const RESOURCE_VEGETABLE = "resource.vegetable";
@@ -82,6 +83,16 @@ const FALLBACK_RESOURCES: readonly ResourceDef[] = [
     schemaVersion: 1,
     contentVersion: "0.9.9",
     name: "Fish",
+    flags: ["Edible", "Protein"],
+    subFlags: ["Protein"],
+    stackSize: 25,
+    weight: 1,
+  },
+  {
+    id: RESOURCE_VENISON,
+    schemaVersion: 1,
+    contentVersion: "0.25.0",
+    name: "Venison",
     flags: ["Edible", "Protein"],
     subFlags: ["Protein"],
     stackSize: 25,

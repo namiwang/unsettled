@@ -2,6 +2,12 @@ import { Either, ParseResult, Schema } from "effect";
 
 import type { CalendarSnapshot } from "../../runtime/calendar";
 import type { CitizenNotification, CitizenRenderSnapshot } from "../../runtime/citizens";
+import type { FireSnapshot } from "../../runtime/disasters/fire";
+import type {
+  FloodStatusSnapshot,
+  FloodTileSnapshot,
+} from "../../runtime/disasters/flood";
+import type { TornadoDamageReportSnapshot } from "../../runtime/disasters/tornado";
 import type { ResourceLimitStatusSnapshot } from "../../runtime/economy";
 import type { HouseholdSnapshot } from "../../runtime/households";
 import type { LooseItemSnapshot } from "../../runtime/items";
@@ -9,7 +15,11 @@ import type { JobSnapshot } from "../../runtime/jobs";
 import type { PathfindingDiagnostics } from "../../runtime/pathfinding";
 import type { GraphStatsSnapshot, PopulationStatsSnapshot } from "../../runtime/stats";
 import type { CropUnlockSnapshot, TradeStateSnapshot } from "../../runtime/trade";
-import type { EnvironmentSnapshot, ResourceNodeSnapshot } from "../../runtime/world";
+import type {
+  EnvironmentSnapshot,
+  FishStockSnapshot,
+  ResourceNodeSnapshot,
+} from "../../runtime/world";
 import type { StockpileZoneSnapshot } from "../../runtime/zones";
 import { type ContentBundle, ContentBundleSchema, RawMaterialFlagSchema } from "../content/schema";
 
@@ -53,6 +63,15 @@ const SpeedSchema = Schema.Literal(1, 2, 4, 8);
 const Float32ArraySchema = Schema.declare(
   (value): value is Float32Array<ArrayBufferLike> => value instanceof Float32Array,
 );
+
+const FishStockSnapshotSchema = Schema.Struct({
+  id: U32Schema,
+  stock: U8Schema,
+  maxStock: U8Schema,
+  tileCount: U32Schema,
+  originX: U16Schema,
+  originY: U16Schema,
+});
 
 export const TileCoordSchema = Schema.Struct({
   x: U32Schema,
@@ -127,6 +146,41 @@ const SetResourceLimitInputSchema = Schema.Struct({
   resourceId: Schema.String,
   cap: Schema.NullOr(U32Schema),
 });
+const FireIgnitionCauseSchema = Schema.Literal("lightning", "hearth", "spread", "test");
+const IgniteFireInputSchema = Schema.Struct({
+  kind: Schema.Literal("igniteFire"),
+  tileX: U16Schema,
+  tileY: U16Schema,
+  intensity: Schema.optional(U8Schema),
+  cause: Schema.optional(FireIgnitionCauseSchema),
+});
+const TriggerOutbreakInputSchema = Schema.Struct({
+  kind: Schema.Literal("triggerOutbreak"),
+  citizenId: Schema.optional(U32Schema),
+  targetTick: Schema.optional(U32Schema),
+});
+const TriggerTornadoInputSchema = Schema.Struct({
+  kind: Schema.Literal("triggerTornado"),
+  startX: Schema.optional(U16Schema),
+  startY: Schema.optional(U16Schema),
+  endX: Schema.optional(U16Schema),
+  endY: Schema.optional(U16Schema),
+  width: Schema.optional(U8Schema),
+  severity: Schema.optional(U8Schema),
+  targetTick: Schema.optional(U32Schema),
+});
+const TriggerFloodInputSchema = Schema.Struct({
+  kind: Schema.Literal("triggerFlood"),
+  durationDays: Schema.optional(U8Schema),
+  minX: Schema.optional(U16Schema),
+  minY: Schema.optional(U16Schema),
+  maxX: Schema.optional(U16Schema),
+  maxY: Schema.optional(U16Schema),
+});
+const SetQuarantineInputSchema = Schema.Struct({
+  kind: Schema.Literal("setQuarantine"),
+  active: Schema.Boolean,
+});
 
 export const SimInputSchema = Schema.Union(
   GotoInputSchema,
@@ -142,6 +196,11 @@ export const SimInputSchema = Schema.Union(
   SetProfessionQuotaInputSchema,
   TradeInputSchema,
   SetResourceLimitInputSchema,
+  IgniteFireInputSchema,
+  TriggerTornadoInputSchema,
+  TriggerFloodInputSchema,
+  TriggerOutbreakInputSchema,
+  SetQuarantineInputSchema,
 );
 export type SimInput = typeof SimInputSchema.Type;
 
@@ -210,10 +269,15 @@ const WorkerWorldSchema = Schema.Struct({
   width: U32Schema,
   height: U32Schema,
   terrain: Schema.Uint8ArrayFromSelf,
+  biomeClimateBands: Schema.Uint8ArrayFromSelf,
+  biomeFertility: Schema.Uint8ArrayFromSelf,
+  biomeFauna: Schema.Uint8ArrayFromSelf,
+  fishStocks: Schema.optionalWith(Schema.Array(FishStockSnapshotSchema), { default: () => [] }),
   cost: Schema.Uint8ArrayFromSelf,
 });
 
 const SeasonSchema = Schema.Literal("Spring", "Summer", "Autumn", "Winter");
+const WeatherEventKindSchema = Schema.Literal("storm", "drought", "hail");
 const LifeStageSchema = Schema.Literal("child", "adult", "elder", "dead");
 const DeathCauseSchema = Schema.Literal("oldAge", "cold", "starvation", "sickness", "accident");
 const HealthDriverSchema = Schema.Struct({
@@ -327,6 +391,17 @@ const ResourceNodeSnapshotSchema = Schema.Struct({
   dropCount: U8Schema,
   createdTick: U32Schema,
   matureTick: Schema.NullOr(U32Schema),
+});
+
+const FireSnapshotSchema = Schema.Struct({
+  id: U32Schema,
+  tileX: U16Schema,
+  tileY: U16Schema,
+  intensity: U8Schema,
+  startedTick: U32Schema,
+  updatedTick: U32Schema,
+  cause: FireIgnitionCauseSchema,
+  buildingId: Schema.NullOr(U32Schema),
 });
 
 const LooseItemSnapshotSchema = Schema.Struct({
@@ -447,6 +522,7 @@ const WorkplaceWorkJobSnapshotSchema = Schema.Struct({
   recipe: Schema.Literal(
     "woodcutter",
     "fisher",
+    "hunter",
     "foresterPlant",
     "cropHarvest",
     "sawmill",
@@ -500,6 +576,19 @@ const TreatJobSnapshotSchema = Schema.Struct({
   toTileX: U16Schema,
   toTileY: U16Schema,
 });
+const BucketBrigadeJobSnapshotSchema = Schema.Struct({
+  ...BaseJobFields,
+  kind: Schema.Literal("bucketBrigade"),
+  fireId: U32Schema,
+  waterTileX: U16Schema,
+  waterTileY: U16Schema,
+  sourceTileX: U16Schema,
+  sourceTileY: U16Schema,
+  fireTileX: U16Schema,
+  fireTileY: U16Schema,
+  workTileX: U16Schema,
+  workTileY: U16Schema,
+});
 const JobSnapshotSchema = Schema.Union(
   ChopJobSnapshotSchema,
   GatherJobSnapshotSchema,
@@ -512,6 +601,7 @@ const JobSnapshotSchema = Schema.Union(
   BuildingGatherJobSnapshotSchema,
   EatFromBuildingJobSnapshotSchema,
   TreatJobSnapshotSchema,
+  BucketBrigadeJobSnapshotSchema,
 );
 
 const BuildingFootprintTileSchema = Schema.Struct({
@@ -704,6 +794,12 @@ const SurvivalEventKindSchema = Schema.Literal(
   "trade-complete",
   "trade-failed",
   "sick",
+  "weather-event",
+  "fire",
+  "tornado",
+  "flood",
+  "outbreak",
+  "quarantine",
   "system",
 );
 const NotificationSeveritySchema = Schema.Literal("info", "yellow", "orange", "red");
@@ -712,6 +808,7 @@ const NotificationSchema = Schema.Struct({
   tick: U32Schema,
   citizenId: Schema.NullOr(U32Schema),
   buildingId: Schema.NullOr(U32Schema),
+  fireId: Schema.optional(Schema.NullOr(U32Schema)),
   tileX: Schema.NullOr(U16Schema),
   tileY: Schema.NullOr(U16Schema),
   kind: Schema.Literal(
@@ -741,6 +838,12 @@ const NotificationSchema = Schema.Struct({
     "trade-failed",
     "sick",
     "no-herbs",
+    "weather-event",
+    "fire",
+    "tornado",
+    "flood",
+    "outbreak",
+    "quarantine",
   ),
   eventKind: SurvivalEventKindSchema,
   warningKind: Schema.NullOr(WarningKindSchema),
@@ -791,11 +894,63 @@ const TradeStateSnapshotSchema = Schema.Struct({
   nextMerchantId: U32Schema,
   nextResultId: U32Schema,
 });
+const WeatherEventSnapshotSchema = Schema.Struct({
+  id: U32Schema,
+  kind: WeatherEventKindSchema,
+  startTick: U32Schema,
+  endTick: U32Schema,
+  seasonKey: U32Schema,
+});
+const TornadoDamageReportSchema = Schema.Struct({
+  id: U32Schema,
+  tick: U32Schema,
+  startX: U16Schema,
+  startY: U16Schema,
+  endX: U16Schema,
+  endY: U16Schema,
+  width: U8Schema,
+  severity: U8Schema,
+  damagedTiles: U32Schema,
+  damagedBuildings: U32Schema,
+  damagedBuildingIds: Schema.Array(U32Schema),
+  uprootedNodes: U32Schema,
+  destroyedBuildings: U32Schema,
+});
+const FloodTileSchema = Schema.Struct({
+  tileX: U16Schema,
+  tileY: U16Schema,
+  startedTick: U32Schema,
+  endTick: U32Schema,
+});
+const FloodStatusSchema = Schema.Struct({
+  active: Schema.Boolean,
+  floodedTiles: U32Schema,
+  endTick: Schema.NullOr(U32Schema),
+  daysRemaining: U32Schema,
+});
 const ResourceLimitStatusSnapshotSchema = Schema.Struct({
   resourceId: Schema.String,
   cap: Schema.NullOr(U32Schema),
   total: U32Schema,
   atLimit: Schema.Boolean,
+});
+const OutbreakStatusSnapshotSchema = Schema.Struct({
+  active: Schema.Boolean,
+  activeCount: U32Schema,
+  scheduledCount: U32Schema,
+  startTick: Schema.NullOr(U32Schema),
+  endTick: Schema.NullOr(U32Schema),
+  daysRemaining: U32Schema,
+  contagionRadiusMultiplier: U32Schema,
+  lastActivatedTick: Schema.NullOr(U32Schema),
+});
+const QuarantineStatusSnapshotSchema = Schema.Struct({
+  active: Schema.Boolean,
+  startedTick: Schema.NullOr(U32Schema),
+  endedTick: Schema.NullOr(U32Schema),
+  lastNewSickTick: Schema.NullOr(U32Schema),
+  autoEndTick: Schema.NullOr(U32Schema),
+  daysUntilAutoEnd: U32Schema,
 });
 
 const ReadyMessageSchema = Schema.Struct({
@@ -821,18 +976,62 @@ const TickReportMessageSchema = Schema.Struct({
   count: U32Schema,
   citizens: Schema.Array(CitizenSnapshotSchema),
   resourceNodes: Schema.Array(ResourceNodeSnapshotSchema),
+  fires: Schema.optionalWith(Schema.Array(FireSnapshotSchema), { default: () => [] }),
+  fishStocks: Schema.optionalWith(Schema.Array(FishStockSnapshotSchema), { default: () => [] }),
   looseItems: Schema.Array(LooseItemSnapshotSchema),
   stockpiles: Schema.Array(StockpileZoneSnapshotSchema),
   buildings: Schema.Array(BuildingSnapshotSchema),
   households: Schema.Array(HouseholdSnapshotSchema),
   populationStats: PopulationStatsSchema,
   graphStats: Schema.optionalWith(GraphStatsSchema, {
-    default: () => ({ samples: [], lastSampleMonth: -1, lastGoodsByResource: null, lastDeathsByCause: null }),
+    default: () => ({
+      samples: [],
+      lastSampleMonth: -1,
+      lastGoodsByResource: null,
+      lastDeathsByCause: null,
+    }),
   }),
   jobs: Schema.Array(JobSnapshotSchema),
   trade: TradeStateSnapshotSchema,
+  activeWeatherEvents: Schema.optionalWith(Schema.Array(WeatherEventSnapshotSchema), {
+    default: () => [],
+  }),
+  tornadoReports: Schema.optionalWith(Schema.Array(TornadoDamageReportSchema), {
+    default: () => [],
+  }),
+  floodedTiles: Schema.optionalWith(Schema.Array(FloodTileSchema), { default: () => [] }),
+  floodStatus: Schema.optionalWith(FloodStatusSchema, {
+    default: () => ({
+      active: false,
+      floodedTiles: 0,
+      endTick: null,
+      daysRemaining: 0,
+    }),
+  }),
   cropOptions: Schema.Array(CropUnlockSnapshotSchema),
   resourceLimits: Schema.Array(ResourceLimitStatusSnapshotSchema),
+  outbreakStatus: Schema.optionalWith(OutbreakStatusSnapshotSchema, {
+    default: () => ({
+      active: false,
+      activeCount: 0,
+      scheduledCount: 0,
+      startTick: null,
+      endTick: null,
+      daysRemaining: 0,
+      contagionRadiusMultiplier: 1,
+      lastActivatedTick: null,
+    }),
+  }),
+  quarantineStatus: Schema.optionalWith(QuarantineStatusSnapshotSchema, {
+    default: () => ({
+      active: false,
+      startedTick: null,
+      endedTick: null,
+      lastNewSickTick: null,
+      autoEndTick: null,
+      daysUntilAutoEnd: 0,
+    }),
+  }),
   diagnostics: PathfindingDiagnosticsSchema,
   latestNotification: Schema.NullOr(NotificationSchema),
   notifications: Schema.Array(NotificationSchema),
@@ -929,7 +1128,14 @@ export function estimatePayloadBytes(message: MainToWorker | WorkerToMain): numb
     case "snapshotReady":
       return message.bytes.byteLength;
     case "ready":
-      return message.world.terrain.byteLength + message.world.cost.byteLength;
+      return (
+        message.world.terrain.byteLength +
+        message.world.biomeClimateBands.byteLength +
+        message.world.biomeFertility.byteLength +
+        message.world.biomeFauna.byteLength +
+        message.world.fishStocks.length * 16 +
+        message.world.cost.byteLength
+      );
     case "returnBuffer":
       return message.buffer.byteLength;
     case "init":
@@ -968,11 +1174,16 @@ function readMsgId(value: unknown): number {
 
 export type ProtocolContentBundle = ContentBundle;
 export type ProtocolCalendarSnapshot = CalendarSnapshot;
+export type ProtocolFishStockSnapshot = FishStockSnapshot;
 export type ProtocolEnvironmentSnapshot = EnvironmentSnapshot;
 export type ProtocolCitizenSnapshot = CitizenRenderSnapshot;
 export type ProtocolPathfindingDiagnostics = PathfindingDiagnostics;
 export type ProtocolCitizenNotification = CitizenNotification;
 export type ProtocolResourceNodeSnapshot = ResourceNodeSnapshot;
+export type ProtocolFireSnapshot = FireSnapshot;
+export type ProtocolTornadoDamageReportSnapshot = TornadoDamageReportSnapshot;
+export type ProtocolFloodTileSnapshot = FloodTileSnapshot;
+export type ProtocolFloodStatusSnapshot = FloodStatusSnapshot;
 export type ProtocolLooseItemSnapshot = LooseItemSnapshot;
 export type ProtocolStockpileZoneSnapshot = StockpileZoneSnapshot;
 export type ProtocolJobSnapshot = JobSnapshot;

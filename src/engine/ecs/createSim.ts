@@ -15,6 +15,11 @@ import {
   TICKS_PER_MONTH,
 } from "../../runtime/calendar";
 import {
+  createWeatherEventState,
+  type WeatherEventSnapshot,
+  weatherEventsStatusText,
+} from "../../runtime/calendar/weather-events";
+import {
   BirthSystem,
   Carry,
   type CitizenNotification,
@@ -36,6 +41,36 @@ import {
   spawnCitizen,
   spawnInitialCitizens,
 } from "../../runtime/citizens";
+import {
+  createFireState,
+  fireAlertMessage,
+  type FireIgnitionCause,
+  type FireSnapshot,
+} from "../../runtime/disasters/fire";
+import {
+  createFloodState,
+  floodReportMessage,
+  type FloodReportSnapshot,
+  type FloodStatusSnapshot,
+  floodStatusText,
+  type FloodTileSnapshot,
+} from "../../runtime/disasters/flood";
+import {
+  createOutbreakState,
+  OUTBREAK_CONTAGION_PROBABILITY,
+  OUTBREAK_CONTAGION_PULSE_TICKS,
+  OUTBREAK_CONTAGION_RADIUS_MULTIPLIER,
+  type OutbreakEventSnapshot,
+  type OutbreakStatusSnapshot,
+} from "../../runtime/disasters/outbreak";
+import {
+  createTornadoState,
+  tornadoDamageReportMessage,
+  type TornadoDamageReportSnapshot,
+  type TornadoEventSnapshot,
+  type TornadoTriggerInput,
+  tornadoWarningMessage,
+} from "../../runtime/disasters/tornado";
 import { createResourceLimits, type ResourceLimitStatusSnapshot } from "../../runtime/economy";
 import {
   CHAPEL_SERVICE,
@@ -55,7 +90,14 @@ import {
   type ServiceCitizenSnapshot,
   tryFetchFreshClothing,
 } from "../../runtime/happiness";
-import { HealthSystem, normalizeHealthDrivers } from "../../runtime/health";
+import {
+  CONTAGION_PROBABILITY,
+  CONTAGION_RADIUS_TILES,
+  HealthSystem,
+  normalizeHealthDrivers,
+  recomputeHealthForCitizen,
+  startSickness,
+} from "../../runtime/health";
 import {
   createHouseholdRegistry,
   GestationSystem,
@@ -82,6 +124,11 @@ import {
   type PathfindingService,
   PathfindingSystem,
 } from "../../runtime/pathfinding";
+import {
+  createQuarantinePolicy,
+  type QuarantineStatusSnapshot,
+  QuarantineSystem,
+} from "../../runtime/policies/quarantine";
 import { ProfessionAssignment, type ProfessionQuota } from "../../runtime/professions";
 import type { SimCommand, TileCoord } from "../../runtime/protocol";
 import {
@@ -120,11 +167,14 @@ import {
   createWorld,
   environmentFromTick,
   type EnvironmentSnapshot,
+  type FishStockSnapshot,
   formatTemperatureC,
   normalizeClimateRegion,
   type ResourceNodeSnapshot,
+  runNaturalTreeRegrowth,
   temperatureAtTick,
   terrainCost,
+  TILE_WATER,
   tileHeatAtTick,
   type World,
 } from "../../runtime/world";
@@ -163,6 +213,10 @@ export interface Sim {
   getContentVersion(): string;
   getCalendar(): CalendarSnapshot;
   getEnvironment(): EnvironmentSnapshot;
+  getActiveWeatherEvents(): readonly WeatherEventSnapshot[];
+  getWeatherStatus(): string | null;
+  getOutbreakStatus(): OutbreakStatusSnapshot;
+  getQuarantineStatus(): QuarantineStatusSnapshot;
   getTileHeat(tileX: number, tileY: number): number;
   getCitizens(): CitizenRenderSnapshot[];
   getCitizen(citizenId: number): CitizenRenderSnapshot | null;
@@ -173,6 +227,17 @@ export interface Sim {
   getResourceNodes(): ResourceNodeSnapshot[];
   getResourceNode(nodeId: number): ResourceNodeSnapshot | null;
   getResourceNodeAtTile(tileX: number, tileY: number): ResourceNodeSnapshot | null;
+  getFires(): FireSnapshot[];
+  getFire(fireId: number): FireSnapshot | null;
+  getFireAtTile(tileX: number, tileY: number): FireSnapshot | null;
+  getScheduledTornadoes(): readonly TornadoEventSnapshot[];
+  getTornadoReports(): readonly TornadoDamageReportSnapshot[];
+  getFloodedTiles(): readonly FloodTileSnapshot[];
+  getFloodAtTile(tileX: number, tileY: number): FloodTileSnapshot | null;
+  getFloodReports(): readonly FloodReportSnapshot[];
+  getFloodStatus(): FloodStatusSnapshot;
+  getFloodStatusText(): string | null;
+  getFishStocks(): FishStockSnapshot[];
   getLooseItems(): LooseItemSnapshot[];
   getLooseItemsAtTile(tileX: number, tileY: number): LooseItemSnapshot[];
   getStockpiles(): StockpileZoneSnapshot[];
@@ -194,6 +259,11 @@ export interface Sim {
   commandSetStockpileFlags(zoneId: number, acceptFlags: readonly RawMaterialFlag[]): boolean;
   commandPlaceBuilding(input: BuildingPlacementInput): boolean;
   commandDemolishBuilding(buildingId: number): boolean;
+  commandIgniteFire(input: FireIgnitionCommandInput): boolean;
+  commandTriggerTornado(input?: TornadoTriggerCommandInput): boolean;
+  commandTriggerFlood(input?: FloodTriggerCommandInput): boolean;
+  commandTriggerOutbreak(input?: OutbreakTriggerCommandInput): boolean;
+  commandSetQuarantine(active: boolean): boolean;
   getPathfindingDiagnostics(): PathfindingDiagnostics;
   getLatestNotification(): CitizenNotification | null;
   getNotifications(): CitizenNotification[];
@@ -224,6 +294,28 @@ export interface SimOptions {
   snapshot?: SnapshotState;
 }
 
+export interface FireIgnitionCommandInput {
+  readonly tileX: number;
+  readonly tileY: number;
+  readonly intensity?: number | undefined;
+  readonly cause?: FireIgnitionCause | undefined;
+}
+
+export interface OutbreakTriggerCommandInput {
+  readonly citizenId?: number | undefined;
+  readonly targetTick?: number | undefined;
+}
+
+export type TornadoTriggerCommandInput = TornadoTriggerInput;
+
+export interface FloodTriggerCommandInput {
+  readonly durationDays?: number | undefined;
+  readonly minX?: number | undefined;
+  readonly minY?: number | undefined;
+  readonly maxX?: number | undefined;
+  readonly maxY?: number | undefined;
+}
+
 const DEFAULT_SEED = 0n;
 const DEFAULT_CONTENT_VERSION = "base@0.0.0";
 const DEFAULT_CITIZEN_COUNT = 5;
@@ -241,8 +333,13 @@ export function createSim(options: SimOptions = {}): Sim {
   const seed = initialSnapshot?.seed ?? options.seed ?? DEFAULT_SEED;
   const contentVersion =
     initialSnapshot?.contentVersion ?? options.contentVersion ?? DEFAULT_CONTENT_VERSION;
+  const runtimeScenario = initialSnapshot?.runtime.scenario ?? null;
+  const climateRegion = normalizeClimateRegion(runtimeScenario?.climate);
+  const scenarioRuntime =
+    runtimeScenario === null ? null : { ...runtimeScenario, climate: climateRegion };
   const world = createWorld({
     seed,
+    climateRegion,
     ...(initialSnapshot?.width !== undefined
       ? { width: initialSnapshot.width }
       : options.width !== undefined
@@ -254,6 +351,7 @@ export function createSim(options: SimOptions = {}): Sim {
         ? { height: options.height }
         : {}),
     ...(initialSnapshot ? { terrainCells: initialSnapshot.terrain } : {}),
+    ...(initialSnapshot ? { fishStocks: initialSnapshot.runtime.fishStocks } : {}),
     ...(initialSnapshot?.runtime.rngDraws !== undefined
       ? { rngDraws: initialSnapshot.runtime.rngDraws }
       : {}),
@@ -277,6 +375,12 @@ export function createSim(options: SimOptions = {}): Sim {
   const stockpiles = createStockpileRegistry(world.terrain.width, world.terrain.height);
   const jobs = createJobQueue();
   const reservations: ReservationLedger = createReservationLedger();
+  const weather = createWeatherEventState(initialSnapshot?.runtime.weather);
+  const fires = createFireState(initialSnapshot?.runtime.fires);
+  const tornadoes = createTornadoState(initialSnapshot?.runtime.tornadoes);
+  const floods = createFloodState(initialSnapshot?.runtime.floods);
+  const outbreak = createOutbreakState(initialSnapshot?.runtime.outbreak);
+  const quarantine = createQuarantinePolicy(initialSnapshot?.runtime.quarantine);
   const autonomousJobs =
     options.autonomousJobs ??
     Boolean(options.contentBundle && options.contentBundle.resources.length > 0);
@@ -284,10 +388,6 @@ export function createSim(options: SimOptions = {}): Sim {
   let tick = initialSnapshot?.tick ?? 0;
   let coldWarningEmitted = initialSnapshot?.runtime.environment?.coldWarningEmitted ?? false;
   let lastSeason = calendarFromTick(tick).season;
-  const runtimeScenario = initialSnapshot?.runtime.scenario ?? null;
-  const climateRegion = normalizeClimateRegion(runtimeScenario?.climate);
-  const scenarioRuntime =
-    runtimeScenario === null ? null : { ...runtimeScenario, climate: climateRegion };
   let disposed = false;
 
   const countResourceTotal = (resourceId: string): number => {
@@ -309,6 +409,13 @@ export function createSim(options: SimOptions = {}): Sim {
 
   const canProduceResource = (resourceId: string, count: number): boolean =>
     resourceLimits.canAdd(resourceId, count, countResourceTotal(resourceId));
+
+  const effectiveTemperatureAtTick = (targetTick: number): number =>
+    temperatureAtTick(targetTick, climateRegion) + weather.temperatureModifierC(targetTick);
+
+  const effectiveTileHeatAtTick = (targetTick: number, tileX: number, tileY: number): number =>
+    tileHeatAtTick(targetTick, tileX, tileY, climateRegion) +
+    weather.temperatureModifierC(targetTick);
 
   if (initialSnapshot) {
     restoreSimState({
@@ -349,7 +456,7 @@ export function createSim(options: SimOptions = {}): Sim {
     notifications,
     buildings,
     getTick: () => tick,
-    getTemperatureC: (targetTick) => temperatureAtTick(targetTick, climateRegion),
+    getTemperatureC: effectiveTemperatureAtTick,
   });
   needsSystem.updateOrder = PHASE_SECOND - 10;
   const lifecycleSystem = new LifecycleSystem({
@@ -369,6 +476,19 @@ export function createSim(options: SimOptions = {}): Sim {
     rng: world.rng,
     getTick: () => tick,
     notifications,
+    getContagionRadiusTiles: () =>
+      outbreak.isActive((tick + 1) >>> 0)
+        ? CONTAGION_RADIUS_TILES * OUTBREAK_CONTAGION_RADIUS_MULTIPLIER
+        : CONTAGION_RADIUS_TILES,
+    getContagionProbability: () =>
+      outbreak.isActive((tick + 1) >>> 0)
+        ? OUTBREAK_CONTAGION_PROBABILITY
+        : CONTAGION_PROBABILITY,
+    shouldRunContagionPulse: (targetTick) =>
+      outbreak.isActive(targetTick) &&
+      targetTick !== 0 &&
+      targetTick % OUTBREAK_CONTAGION_PULSE_TICKS === 0,
+    onNewSickness: (event) => quarantine.recordNewSickness(event.tick),
   });
   healthSystem.updateOrder = PHASE_SECOND - 8;
   const homeSystem = new HomeSystem({
@@ -379,6 +499,16 @@ export function createSim(options: SimOptions = {}): Sim {
     getTick: () => tick,
   });
   homeSystem.updateOrder = PHASE_SECOND - 7;
+  const quarantineSystem = new QuarantineSystem({
+    policy: quarantine,
+    buildings,
+    pathfinding,
+    jobs,
+    reservations,
+    looseItems,
+    getTick: () => tick,
+  });
+  quarantineSystem.updateOrder = PHASE_SECOND - 6.5;
   const marriageSystem = new MarriageSystem({
     buildings,
     households,
@@ -412,12 +542,19 @@ export function createSim(options: SimOptions = {}): Sim {
     stockpiles,
     resourceCatalog,
     costGrid: world.costGrid,
+    pathfinding,
+    biome: world.biome,
+    fishStocks: world.fishStocks,
+    weather,
+    fires,
+    terrain: world.terrain,
     getTick: () => tick,
     enableAutonomousStarterJobs: autonomousJobs,
     buildings,
     households,
     professionDefs: options.contentBundle?.professions ?? [],
     canProduceResource,
+    isQuarantineActive: () => quarantine.isActive(),
   });
   jobMarketSystem.updateOrder = PHASE_THIRD - 10;
   const movementSystem = new MovementSystem({ pathfinding, notifications, getTick: () => tick });
@@ -430,6 +567,10 @@ export function createSim(options: SimOptions = {}): Sim {
     stockpiles,
     resourceCatalog,
     pathfinding,
+    biome: world.biome,
+    fishStocks: world.fishStocks,
+    weather,
+    fires,
     getTick: () => tick,
     buildings,
     citizens,
@@ -445,6 +586,7 @@ export function createSim(options: SimOptions = {}): Sim {
   installed.scene.addSystem(lifecycleSystem);
   installed.scene.addSystem(healthSystem);
   installed.scene.addSystem(homeSystem);
+  installed.scene.addSystem(quarantineSystem);
   installed.scene.addSystem(marriageSystem);
   installed.scene.addSystem(gestationSystem);
   installed.scene.addSystem(birthSystem);
@@ -482,7 +624,7 @@ export function createSim(options: SimOptions = {}): Sim {
 
   const runSurvivalDailyTick = (nextTick: number): void => {
     const nextCalendar = calendarFromTick(nextTick);
-    const temperatureC = temperatureAtTick(nextTick, climateRegion);
+    const temperatureC = effectiveTemperatureAtTick(nextTick);
     if (nextTick !== 0 && nextTick % COLD_UPDATE_TICKS === 0 && temperatureC < 0) {
       buildings.consumeHomeFuelForColdTick();
     }
@@ -508,6 +650,7 @@ export function createSim(options: SimOptions = {}): Sim {
     }
     if (nextTick !== 0 && nextTick % TICKS_PER_DAY === 0) {
       updateCropFields(nextCalendar.month);
+      regrowTrees(nextTick);
       regrowForage(nextTick);
       regrowHerbs(nextTick);
       runDailyServices(nextTick);
@@ -515,6 +658,7 @@ export function createSim(options: SimOptions = {}): Sim {
       emitDailyWarnings(nextTick, absoluteDayFromTick(nextTick), temperatureC);
     }
     if (nextTick !== 0 && nextTick % TICKS_PER_MONTH === 0) {
+      world.fishStocks.recoverMonthly();
       households.recoverGrief(nextTick);
       runMonthlyServices(nextTick, nextCalendar.season);
       sampleGraphStats(nextTick);
@@ -551,7 +695,12 @@ export function createSim(options: SimOptions = {}): Sim {
       const needs = entity.getComponent(Needs);
       if (!identity || !needs || identity.lifeStage === "dead") continue;
       recordSchoolDay(identity, schoolAttendees.has(identity.citizenId));
-      recordWeeklyWorshipVisit(identity, needs, absoluteDay, chapelVisitors.has(identity.citizenId));
+      recordWeeklyWorshipVisit(
+        identity,
+        needs,
+        absoluteDay,
+        chapelVisitors.has(identity.citizenId),
+      );
     }
   };
 
@@ -612,7 +761,7 @@ export function createSim(options: SimOptions = {}): Sim {
       const home = buildings.get(household.address.buildingId);
       const origin = home
         ? { x: home.deliveryTileX, y: home.deliveryTileY }
-        : firstCitizenOrigin(readCitizens()) ?? { x: 0, y: 0 };
+        : (firstCitizenOrigin(readCitizens()) ?? { x: 0, y: 0 });
       if (takeOneResourceNear(RESOURCE_ALE, origin)) {
         households.activateAleBonus(household.id, nextTick + TICKS_PER_DAY * 7);
       }
@@ -699,6 +848,17 @@ export function createSim(options: SimOptions = {}): Sim {
               : "fallow";
       buildings.setCropPhase(building.id, phase);
     }
+  };
+
+  const regrowTrees = (nextTick: number): void => {
+    runNaturalTreeRegrowth({
+      terrain: world.terrain,
+      biome: world.biome,
+      nodes: resourceNodes,
+      tick: nextTick,
+      isBlocked: (tileX, tileY) =>
+        Boolean(buildings.getAtTile(tileX, tileY) || stockpiles.atTile(tileX, tileY)),
+    });
   };
 
   const regrowForage = (nextTick: number): void => {
@@ -938,7 +1098,28 @@ export function createSim(options: SimOptions = {}): Sim {
       if (disposed) return;
       installed.update(TICK_DURATION_S);
       const nextTick = (tick + 1) >>> 0;
-      const temperatureC = temperatureAtTick(nextTick, climateRegion);
+      weather.update({
+        tick: nextTick,
+        rollSeed: world.seed,
+        notifications,
+        cropBuildings: buildings.all(),
+      });
+      activateDueOutbreaks(nextTick);
+      activateDueTornadoes(nextTick);
+      floods.update(nextTick);
+      const fireResult = fires.update({
+        tick: nextTick,
+        rng: world.rng,
+        terrain: world.terrain,
+        costGrid: world.costGrid,
+        nodes: resourceNodes,
+        buildings,
+        notifications,
+      });
+      for (const fire of fireResult.spread) emitFireAlert(fire, nextTick);
+      for (const result of fireResult.destroyedBuildings)
+        handleFireDestroyedBuilding(result, nextTick);
+      const temperatureC = effectiveTemperatureAtTick(nextTick);
       if (!coldWarningEmitted && temperatureC < 0) {
         coldWarningEmitted = true;
         notifications.emit({
@@ -951,6 +1132,8 @@ export function createSim(options: SimOptions = {}): Sim {
         });
       }
       runSurvivalDailyTick(nextTick);
+      const quarantineResult = quarantine.update(nextTick);
+      if (quarantineResult.ended) emitQuarantineEnded(nextTick);
       trade.update({ tick: nextTick, buildings: buildings.all(), rng: world.rng, notifications });
       // Re-assign professions monthly after lifecycle changes
       if (nextTick !== 0 && nextTick % TICKS_PER_MONTH === 0) {
@@ -985,10 +1168,28 @@ export function createSim(options: SimOptions = {}): Sim {
       return calendarFromTick(tick);
     },
     getEnvironment(): EnvironmentSnapshot {
-      return environmentFromTick(tick, coldWarningEmitted, climateRegion);
+      const environment = environmentFromTick(tick, coldWarningEmitted, climateRegion);
+      const weatherTemperatureModifier = weather.temperatureModifierC(tick);
+      return {
+        ...environment,
+        temperatureC: environment.temperatureC + weatherTemperatureModifier,
+        tileHeatC: environment.tileHeatC + weatherTemperatureModifier,
+      };
+    },
+    getActiveWeatherEvents(): readonly WeatherEventSnapshot[] {
+      return weather.getActiveEvents(tick);
+    },
+    getWeatherStatus(): string | null {
+      return weatherEventsStatusText(weather.getActiveEvents(tick), tick);
+    },
+    getOutbreakStatus(): OutbreakStatusSnapshot {
+      return outbreak.status(tick);
+    },
+    getQuarantineStatus(): QuarantineStatusSnapshot {
+      return quarantine.status(tick);
     },
     getTileHeat(tileX: number, tileY: number): number {
-      return tileHeatAtTick(tick, tileX, tileY, climateRegion);
+      return effectiveTileHeatAtTick(tick, tileX, tileY);
     },
     getCitizens(): CitizenRenderSnapshot[] {
       return readCitizens();
@@ -1056,6 +1257,16 @@ export function createSim(options: SimOptions = {}): Sim {
           return sim.commandPlaceBuilding(command);
         case "demolishBuilding":
           return sim.commandDemolishBuilding(command.buildingId);
+        case "igniteFire":
+          return sim.commandIgniteFire(command);
+        case "triggerTornado":
+          return sim.commandTriggerTornado(command);
+        case "triggerFlood":
+          return sim.commandTriggerFlood(command);
+        case "triggerOutbreak":
+          return sim.commandTriggerOutbreak(command);
+        case "setQuarantine":
+          return sim.commandSetQuarantine(command.active);
         case "setBuildingWorkers":
           return sim.commandSetBuildingWorkers(command.buildingId, command.workers);
         case "snoozeWarning":
@@ -1076,6 +1287,39 @@ export function createSim(options: SimOptions = {}): Sim {
     },
     getResourceNodeAtTile(tileX: number, tileY: number): ResourceNodeSnapshot | null {
       return resourceNodes.getAtTile(tileX, tileY);
+    },
+    getFires(): FireSnapshot[] {
+      return fires.active();
+    },
+    getFire(fireId: number): FireSnapshot | null {
+      return fires.get(fireId);
+    },
+    getFireAtTile(tileX: number, tileY: number): FireSnapshot | null {
+      return fires.getAtTile(tileX, tileY);
+    },
+    getScheduledTornadoes(): readonly TornadoEventSnapshot[] {
+      return tornadoes.scheduledEvents();
+    },
+    getTornadoReports(): readonly TornadoDamageReportSnapshot[] {
+      return tornadoes.recentReports();
+    },
+    getFloodedTiles(): readonly FloodTileSnapshot[] {
+      return floods.active(tick);
+    },
+    getFloodAtTile(tileX: number, tileY: number): FloodTileSnapshot | null {
+      return floods.getAtTile(tileX, tileY, tick);
+    },
+    getFloodReports(): readonly FloodReportSnapshot[] {
+      return floods.recentReports();
+    },
+    getFloodStatus(): FloodStatusSnapshot {
+      return floods.status(tick);
+    },
+    getFloodStatusText(): string | null {
+      return floodStatusText(floods.status(tick));
+    },
+    getFishStocks(): FishStockSnapshot[] {
+      return world.fishStocks.all();
     },
     getLooseItems(): LooseItemSnapshot[] {
       return looseItems.all();
@@ -1171,17 +1415,25 @@ export function createSim(options: SimOptions = {}): Sim {
     commandDemolishBuilding(buildingId: number): boolean {
       const result = buildings.demolish(buildingId);
       if (!result) return false;
-      households.removeByBuildingId(buildingId);
-      clearDemolishedHomeAssignments(result.occupantIds, citizens, households);
-      cancelConstructionJobs(buildingId, citizens, jobs, reservations, looseItems);
-      for (const tile of result.footprintTiles) {
-        world.costGrid.setCostForSyntheticEdit(
-          tile.x,
-          tile.y,
-          terrainCost(world.terrain.get(tile.x, tile.y)),
-        );
-      }
+      cleanupRemovedBuilding(result);
       buildings.createRefunds(looseItems, result.refunds);
+      return true;
+    },
+    commandIgniteFire(input: FireIgnitionCommandInput): boolean {
+      return igniteFireAt(input.tileX, input.tileY, input.intensity, input.cause) !== null;
+    },
+    commandTriggerTornado(input: TornadoTriggerCommandInput = {}): boolean {
+      return triggerTornado(input);
+    },
+    commandTriggerFlood(input: FloodTriggerCommandInput = {}): boolean {
+      return triggerFlood(input);
+    },
+    commandTriggerOutbreak(input: OutbreakTriggerCommandInput = {}): boolean {
+      return triggerOutbreak(input);
+    },
+    commandSetQuarantine(active: boolean): boolean {
+      const changed = quarantine.setActive(active, tick);
+      if (changed) emitQuarantineToggle(active, tick);
       return true;
     },
     getPathfindingDiagnostics(): PathfindingDiagnostics {
@@ -1258,6 +1510,7 @@ export function createSim(options: SimOptions = {}): Sim {
         citizens: citizenSnapshots,
         runtime: runtimeSnapshot(
           resourceNodes.all(),
+          world.fishStocks.all(),
           looseItems.all(),
           sim.getStockpiles(),
           buildings.all(),
@@ -1275,6 +1528,12 @@ export function createSim(options: SimOptions = {}): Sim {
           graphStats,
           professions,
           trade,
+          weather,
+          fires,
+          tornadoes,
+          floods,
+          outbreak,
+          quarantine,
           resourceLimits,
         ),
       });
@@ -1291,9 +1550,281 @@ export function createSim(options: SimOptions = {}): Sim {
       households.clear();
       jobs.clear();
       reservations.clear();
+      fires.clear();
+      tornadoes.clear();
+      floods.clear();
+      outbreak.clear();
+      quarantine.clear();
       installed.dispose();
     },
   };
+
+  function triggerTornado(input: TornadoTriggerCommandInput): boolean {
+    const event = tornadoes.schedule(input, world.terrain, tick);
+    emitTornadoWarning(event, tick);
+    if (event.targetTick <= tick) activateDueTornadoes(tick);
+    return true;
+  }
+
+  function activateDueTornadoes(targetTick: number): void {
+    const result = tornadoes.update({
+      tick: targetTick,
+      terrain: world.terrain,
+      costGrid: world.costGrid,
+      nodes: resourceNodes,
+      buildings,
+    });
+    for (const report of result.reports) emitTornadoDamageReport(report, targetTick);
+    for (const destroyed of result.destroyedBuildings)
+      handleTornadoDestroyedBuilding(destroyed, targetTick);
+  }
+
+  function triggerFlood(input: FloodTriggerCommandInput): boolean {
+    const report = floods.trigger(input, {
+      tick,
+      terrain: world.terrain,
+      buildings,
+    });
+    notifications.emit({
+      kind: "flood",
+      eventKind: "flood",
+      severity: report.ruinedCrops > 0 ? "orange" : "yellow",
+      tick,
+      buildingId: report.ruinedCropBuildingIds[0] ?? null,
+      message: floodReportMessage(report),
+    });
+    return true;
+  }
+
+  function triggerOutbreak(input: OutbreakTriggerCommandInput): boolean {
+    const targetTick =
+      input.targetTick === undefined ? tick : Math.max(0, Math.trunc(input.targetTick));
+    const citizenId =
+      input.citizenId === undefined ? null : Math.max(0, Math.trunc(input.citizenId)) || null;
+    outbreak.scheduleOutbreak(targetTick, citizenId);
+    if (targetTick <= tick) activateDueOutbreaks(tick);
+    return true;
+  }
+
+  function emitTornadoWarning(event: TornadoEventSnapshot, notificationTick: number): void {
+    notifications.emit({
+      kind: "tornado",
+      eventKind: "tornado",
+      severity: "orange",
+      tick: notificationTick,
+      tileX: event.startX,
+      tileY: event.startY,
+      message: tornadoWarningMessage(event),
+    });
+  }
+
+  function emitTornadoDamageReport(
+    report: TornadoDamageReportSnapshot,
+    notificationTick: number,
+  ): void {
+    notifications.emit({
+      kind: "tornado",
+      eventKind: "tornado",
+      severity: report.damagedBuildings > 0 ? "red" : "yellow",
+      tick: notificationTick,
+      buildingId: report.damagedBuildingIds[0] ?? null,
+      tileX: report.endX,
+      tileY: report.endY,
+      message: tornadoDamageReportMessage(report),
+    });
+  }
+
+  function handleTornadoDestroyedBuilding(
+    result: NonNullable<ReturnType<typeof buildings.demolish>>,
+    notificationTick: number,
+  ): void {
+    cleanupRemovedBuilding(result);
+    notifications.emit({
+      kind: "tornado",
+      eventKind: "tornado",
+      severity: "red",
+      buildingId: result.building.id,
+      tileX: result.building.deliveryTileX,
+      tileY: result.building.deliveryTileY,
+      tick: notificationTick,
+      message: result.building.name + " #" + result.building.id + " was destroyed by tornado",
+    });
+  }
+
+  function activateDueOutbreaks(targetTick: number): void {
+    const result = outbreak.update(targetTick);
+    for (const event of result.activated) {
+      const patient = seedOutbreakPatient(event, targetTick);
+      emitOutbreakAlert(event, patient, targetTick);
+    }
+  }
+
+  function seedOutbreakPatient(
+    event: OutbreakEventSnapshot,
+    notificationTick: number,
+  ): {
+    readonly citizenId: number;
+    readonly name: string;
+    readonly tileX: number;
+    readonly tileY: number;
+    readonly newlySick: boolean;
+  } | null {
+    const preferred =
+      event.sourceCitizenId === null ? null : citizens.getEntity(event.sourceCitizenId);
+    const patient =
+      (preferred && livingCitizenCanSeed(preferred) ? preferred : null) ??
+      citizenEntities(citizens).find(livingCitizenCanSeed) ??
+      null;
+    if (!patient) return null;
+    const identity = patient.getComponent(Identity);
+    const needs = patient.getComponent(Needs);
+    const position = patient.getComponent(Position);
+    if (!identity || !needs || !position) return null;
+    const newlySick = startSickness(needs, notificationTick);
+    if (newlySick) {
+      recomputeHealthForCitizen(identity, needs);
+      quarantine.recordNewSickness(notificationTick);
+      notifications.emit({
+        kind: "sick",
+        eventKind: "sick",
+        severity: "orange",
+        citizenId: identity.citizenId,
+        tileX: position.tileX,
+        tileY: position.tileY,
+        tick: notificationTick,
+        message: identity.name + " is sick",
+      });
+    }
+    return {
+      citizenId: identity.citizenId,
+      name: identity.name,
+      tileX: position.tileX,
+      tileY: position.tileY,
+      newlySick,
+    };
+  }
+
+  function emitOutbreakAlert(
+    _event: OutbreakEventSnapshot,
+    patient: {
+      readonly citizenId: number;
+      readonly name: string;
+      readonly tileX: number;
+      readonly tileY: number;
+    } | null,
+    notificationTick: number,
+  ): void {
+    notifications.emit({
+      kind: "outbreak",
+      eventKind: "outbreak",
+      severity: "orange",
+      citizenId: patient?.citizenId ?? null,
+      tileX: patient?.tileX ?? null,
+      tileY: patient?.tileY ?? null,
+      tick: notificationTick,
+      message: patient
+        ? "Disease outbreak reported: " + patient.name + " is sick"
+        : "Disease outbreak reported",
+    });
+  }
+
+  function emitQuarantineToggle(active: boolean, notificationTick: number): void {
+    notifications.emit({
+      kind: "quarantine",
+      eventKind: "quarantine",
+      severity: active ? "orange" : "info",
+      tick: notificationTick,
+      message: active
+        ? "Quarantine declared; citizens will stay home"
+        : "Quarantine lifted",
+    });
+  }
+
+  function emitQuarantineEnded(notificationTick: number): void {
+    notifications.emit({
+      kind: "quarantine",
+      eventKind: "quarantine",
+      severity: "info",
+      tick: notificationTick,
+      message: "Quarantine ended after 7 days with no new sickness",
+    });
+  }
+
+  function igniteFireAt(
+    tileX: number,
+    tileY: number,
+    intensity = 6,
+    cause: FireIgnitionCause = "test",
+  ): FireSnapshot | null {
+    const x = Math.trunc(tileX);
+    const y = Math.trunc(tileY);
+    if (!world.terrain.inBounds(x, y)) return null;
+    if (world.terrain.get(x, y) === TILE_WATER) return null;
+    const building = buildings.getAtTile(x, y);
+    const existing = fires.getAtTile(x, y);
+    const fire = fires.ignite({
+      tileX: x,
+      tileY: y,
+      tick,
+      intensity,
+      cause,
+      buildingId: building?.id ?? null,
+    });
+    if (fire && !existing) emitFireAlert(fire, tick);
+    return fire;
+  }
+
+  function emitFireAlert(fire: FireSnapshot, notificationTick: number): void {
+    const building =
+      fire.buildingId === null
+        ? buildings.getAtTile(fire.tileX, fire.tileY)
+        : buildings.get(fire.buildingId);
+    const duplicate = notifications.all().some(
+      (notification) => notification.kind === "fire" && notification.fireId === fire.id,
+    );
+    if (duplicate) return;
+    notifications.emit({
+      kind: "fire",
+      eventKind: "fire",
+      severity: "red",
+      fireId: fire.id,
+      buildingId: building?.id ?? null,
+      tileX: fire.tileX,
+      tileY: fire.tileY,
+      tick: notificationTick,
+      message: fireAlertMessage(fire, building),
+    });
+  }
+
+  function handleFireDestroyedBuilding(
+    result: NonNullable<ReturnType<typeof buildings.demolish>>,
+    notificationTick: number,
+  ): void {
+    cleanupRemovedBuilding(result);
+    notifications.emit({
+      kind: "fire",
+      eventKind: "fire",
+      severity: "red",
+      buildingId: result.building.id,
+      tileX: result.building.deliveryTileX,
+      tileY: result.building.deliveryTileY,
+      tick: notificationTick,
+      message: result.building.name + " #" + result.building.id + " was lost to fire",
+    });
+  }
+
+  function cleanupRemovedBuilding(result: NonNullable<ReturnType<typeof buildings.demolish>>): void {
+    households.removeByBuildingId(result.building.id);
+    clearDemolishedHomeAssignments(result.occupantIds, citizens, households);
+    cancelConstructionJobs(result.building.id, citizens, jobs, reservations, looseItems);
+    for (const tile of result.footprintTiles) {
+      world.costGrid.setCostForSyntheticEdit(
+        tile.x,
+        tile.y,
+        terrainCost(world.terrain.get(tile.x, tile.y)),
+      );
+    }
+  }
 
   function takeTradableResource(resourceId: string, count: number): boolean {
     let remaining = Math.max(0, Math.trunc(count));
@@ -1426,7 +1957,10 @@ function restoreSimState(options: {
       0,
       Math.trunc(identity?.schoolAttendanceDays ?? 0),
     );
-    spawned.identity.schoolEligibleDays = Math.max(0, Math.trunc(identity?.schoolEligibleDays ?? 0));
+    spawned.identity.schoolEligibleDays = Math.max(
+      0,
+      Math.trunc(identity?.schoolEligibleDays ?? 0),
+    );
     spawned.identity.educated = identity?.educated ?? false;
     spawned.position.tileX = citizen.tileX;
     spawned.position.tileY = citizen.tileY;
@@ -1729,6 +2263,7 @@ function stockpileSlotTile(
 
 function runtimeSnapshot(
   resourceNodes: readonly ResourceNodeSnapshot[],
+  fishStocks: readonly FishStockSnapshot[],
   looseItems: readonly LooseItemSnapshot[],
   stockpiles: readonly StockpileZoneSnapshot[],
   buildings: readonly BuildingSnapshot[],
@@ -1746,14 +2281,27 @@ function runtimeSnapshot(
   graphStats: ReturnType<typeof createGraphStatsRegistry>,
   professions: ProfessionAssignment,
   trade: ReturnType<typeof createTradeManager>,
+  weather: ReturnType<typeof createWeatherEventState>,
+  fires: ReturnType<typeof createFireState>,
+  tornadoes: ReturnType<typeof createTornadoState>,
+  floods: ReturnType<typeof createFloodState>,
+  outbreak: ReturnType<typeof createOutbreakState>,
+  quarantine: ReturnType<typeof createQuarantinePolicy>,
   resourceLimits: ReturnType<typeof createResourceLimits>,
 ): SnapshotRuntimeState {
   const citizenIds = citizenRegistry.ids();
+  const environment = environmentFromTick(tick, coldWarningEmitted, scenario?.climate);
+  const weatherTemperatureModifier = weather.temperatureModifierC(tick);
   return {
     calendar: calendarFromTick(tick),
-    environment: environmentFromTick(tick, coldWarningEmitted, scenario?.climate),
+    environment: {
+      ...environment,
+      temperatureC: environment.temperatureC + weatherTemperatureModifier,
+      tileHeatC: environment.tileHeatC + weatherTemperatureModifier,
+    },
     scenario,
     resourceNodes,
+    fishStocks,
     looseItems,
     stockpiles,
     buildings,
@@ -1873,6 +2421,12 @@ function runtimeSnapshot(
     reservations: reservations.all(),
     professions: professions.snapshot(),
     trade: trade.snapshot(),
+    weather: weather.snapshot(),
+    fires: fires.snapshot(),
+    tornadoes: tornadoes.snapshot(),
+    floods: floods.snapshot(),
+    outbreak: outbreak.snapshot(),
+    quarantine: quarantine.snapshot(),
     resourceLimits: resourceLimits.snapshot(),
     notifications: notifications.all().map((notification) => ({ ...notification })),
     notificationSnoozes: notifications.snoozes().map((snooze) => ({ ...snooze })),
@@ -1923,17 +2477,34 @@ function citizenEntities(citizens: ReturnType<typeof createCitizenRegistry>): En
     });
 }
 
+function livingCitizenCanSeed(entity: Entity): boolean {
+  const identity = entity.getComponent(Identity);
+  const needs = entity.getComponent(Needs);
+  return Boolean(identity && needs && identity.lifeStage !== "dead" && !needs.sick);
+}
+
 function resourceSourceOrder(
   left:
     | { readonly kind: "building"; readonly buildingId: number; readonly distance: number }
-    | { readonly kind: "stockpile"; readonly zoneId: number; readonly slotIndex: number; readonly distance: number },
+    | {
+        readonly kind: "stockpile";
+        readonly zoneId: number;
+        readonly slotIndex: number;
+        readonly distance: number;
+      },
   right:
     | { readonly kind: "building"; readonly buildingId: number; readonly distance: number }
-    | { readonly kind: "stockpile"; readonly zoneId: number; readonly slotIndex: number; readonly distance: number },
+    | {
+        readonly kind: "stockpile";
+        readonly zoneId: number;
+        readonly slotIndex: number;
+        readonly distance: number;
+      },
 ): number {
   if (left.distance !== right.distance) return left.distance - right.distance;
   if (left.kind !== right.kind) return left.kind === "building" ? -1 : 1;
-  if (left.kind === "building" && right.kind === "building") return left.buildingId - right.buildingId;
+  if (left.kind === "building" && right.kind === "building")
+    return left.buildingId - right.buildingId;
   if (left.kind === "stockpile" && right.kind === "stockpile") {
     return left.zoneId - right.zoneId || left.slotIndex - right.slotIndex;
   }

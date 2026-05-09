@@ -1,5 +1,8 @@
 import { useEffect, useState } from "react";
 
+import { weatherEventsStatusText } from "../runtime/calendar/weather-events";
+import { outbreakStatusText } from "../runtime/disasters/outbreak";
+import { quarantineStatusText } from "../runtime/policies/quarantine";
 import type { SimRuntime } from "../runtime/sim";
 import { Icon } from "./shell/Icon";
 
@@ -13,6 +16,9 @@ interface CalendarReadoutSnapshot {
   readonly month: number;
   readonly dayOfMonth: number;
   readonly temperatureC: number;
+  readonly weatherStatus: string | null;
+  readonly outbreakStatus: string | null;
+  readonly quarantineStatus: string | null;
 }
 
 const REFRESH_MS = 250;
@@ -41,6 +47,21 @@ export function CalendarReadout({ runtime }: Props) {
         <Icon name="temp" />{" "}
         Temp {Math.round(snapshot.temperatureC)}°C
       </span>
+      {snapshot.weatherStatus && (
+        <span className="calendar-readout__weather" data-testid="calendar-readout-weather">
+          Weather {snapshot.weatherStatus}
+        </span>
+      )}
+      {snapshot.outbreakStatus && (
+        <span className="calendar-readout__outbreak" data-testid="calendar-readout-outbreak">
+          {snapshot.outbreakStatus}
+        </span>
+      )}
+      {snapshot.quarantineStatus && (
+        <span className="calendar-readout__quarantine" data-testid="calendar-readout-quarantine">
+          {snapshot.quarantineStatus}
+        </span>
+      )}
     </div>
   );
 }
@@ -49,11 +70,15 @@ function readSnapshot(runtime: SimRuntime | null): CalendarReadoutSnapshot | nul
   if (!runtime) return null;
   const calendar = runtime.sim.getCalendar();
   const environment = runtime.sim.getEnvironment();
+  const weatherEvents = runtime.sim.getActiveWeatherEvents();
   return {
     year: calendar.year,
     season: calendar.season,
     month: calendar.month,
     dayOfMonth: calendar.dayOfMonth,
     temperatureC: environment.temperatureC,
+    weatherStatus: weatherEventsStatusText(weatherEvents, runtime.getTick()),
+    outbreakStatus: outbreakStatusText(runtime.sim.getOutbreakStatus()),
+    quarantineStatus: quarantineStatusText(runtime.sim.getQuarantineStatus()),
   };
 }

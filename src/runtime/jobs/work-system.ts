@@ -3,6 +3,7 @@ import { EntitySystem, Matcher } from "@esengine/ecs-framework";
 
 import type { BuildingRegistry } from "../buildings";
 import { TICKS_PER_YEAR } from "../calendar";
+import type { WeatherEventState } from "../calendar/weather-events";
 import { Carry } from "../citizens/components";
 import { Identity } from "../citizens/identity";
 import { Movement } from "../citizens/movement";
@@ -15,6 +16,7 @@ import {
   resolveToolStateForWork,
   type ToolWorkState,
 } from "../citizens/tools";
+import { fireOutMessage, type FireState } from "../disasters/fire";
 import { applyTreatment, recomputeHealthForCitizen } from "../health";
 import type { HouseholdRegistry } from "../households";
 import type { LooseItemRegistry } from "../items";
@@ -22,7 +24,12 @@ import { pickupLooseItem } from "../items";
 import type { PathfindingService } from "../pathfinding";
 import type { ResourceCatalog } from "../resources";
 import { RESOURCE_FIREWOOD } from "../resources";
-import type { ResourceNodeRegistry } from "../world";
+import {
+  applyFaunaYield,
+  type BiomeMap,
+  type FishStockMap,
+  type ResourceNodeRegistry,
+} from "../world";
 import type { StockpileRegistry } from "../zones";
 import type { JobQueue } from "./queue";
 import type { ReservationLedger } from "./reservations";
@@ -38,6 +45,10 @@ export interface WorkSystemOptions {
   readonly stockpiles: StockpileRegistry;
   readonly resourceCatalog: ResourceCatalog;
   readonly pathfinding: PathfindingService;
+  readonly biome?: BiomeMap;
+  readonly fishStocks?: FishStockMap;
+  readonly weather?: WeatherEventState;
+  readonly fires?: FireState;
   readonly getTick: () => number;
   readonly buildings?: BuildingRegistry;
   readonly citizens?: CitizenRegistry;
@@ -59,6 +70,10 @@ export class WorkSystem extends EntitySystem {
   private readonly stockpiles: StockpileRegistry;
   private readonly resourceCatalog: ResourceCatalog;
   private readonly pathfinding: PathfindingService;
+  private readonly biome: BiomeMap | null;
+  private readonly fishStocks: FishStockMap | null;
+  private readonly weather: WeatherEventState | null;
+  private readonly fires: FireState | null;
   private readonly getTick: () => number;
   private readonly buildings: BuildingRegistry | null;
   private readonly citizens: CitizenRegistry | null;
@@ -75,6 +90,10 @@ export class WorkSystem extends EntitySystem {
     this.stockpiles = options.stockpiles;
     this.resourceCatalog = options.resourceCatalog;
     this.pathfinding = options.pathfinding;
+    this.biome = options.biome ?? null;
+    this.fishStocks = options.fishStocks ?? null;
+    this.weather = options.weather ?? null;
+    this.fires = options.fires ?? null;
     this.getTick = options.getTick;
     this.buildings = options.buildings ?? null;
     this.citizens = options.citizens ?? null;
@@ -152,6 +171,9 @@ export class WorkSystem extends EntitySystem {
       case "treat":
         this.processTreatJob(entity, job);
         return;
+      case "bucketBrigade":
+        this.processBucketBrigadeJob(entity, job);
+        return;
     }
   }
 
@@ -186,8 +208,12 @@ export class WorkSystem extends EntitySystem {
       const toolState = this.resolveToolState(entity, job.id, job.kind === "chop");
       const identity = entity.getComponent(Identity);
       const needs = entity.getComponent(Needs);
+      const biomeAdjustedDropCount =
+        job.kind === "gather" && this.biome
+          ? applyFaunaYield(depleted.dropCount, this.biome.getFauna(depleted.tileX, depleted.tileY))
+          : depleted.dropCount;
       const outputCount = applyWorkYield(
-        depleted.dropCount,
+        biomeAdjustedDropCount,
         identity?.lifeStage ?? "adult",
         toolState,
         needs?.sick ?? false,
@@ -425,6 +451,11 @@ export class WorkSystem extends EntitySystem {
       return;
     }
     if (!this.ensureAt(entity, job.workTileX, job.workTileY)) return;
+    if (job.recipe === "fisher" && this.weather?.isFishingBlocked(this.getTick())) {
+      this.buildings.setStatus(job.buildingId, "storm: fishing halted");
+      this.failJob(entity, job);
+      return;
+    }
 
     work.stage = "working";
     if (work.workTicksRemaining <= 0) work.workTicksRemaining = Math.max(1, job.workTicks);
@@ -512,6 +543,8 @@ export class WorkSystem extends EntitySystem {
       );
       if (completed && job.recipe === "cropHarvest")
         this.buildings.setCropPhase(job.buildingId, "fallow");
+      if (completed && job.recipe === "cropHarvest") this.weather?.clearCropDamage(job.buildingId);
+      if (completed && job.recipe === "fisher") this.depleteFishStock(job, outputCount);
     }
 
     if (!completed) {
@@ -651,6 +684,53 @@ export class WorkSystem extends EntitySystem {
     this.completeJob(entity, job);
   }
 
+  private processBucketBrigadeJob(
+    entity: Entity,
+    job: Extract<JobSnapshot, { kind: "bucketBrigade" }>,
+  ): void {
+    const work = entity.getComponent(Work);
+    if (!work || !this.fires) {
+      this.failJob(entity, job);
+      return;
+    }
+    if (!this.fires.get(job.fireId)) {
+      this.completeJob(entity, job);
+      return;
+    }
+
+    if (work.stage === "toSource") {
+      if (!this.ensureAt(entity, job.sourceTileX, job.sourceTileY)) return;
+      work.stage = "toDest";
+      work.clearPathRequest();
+    }
+
+    if (work.stage === "toDest") {
+      if (!this.ensureAt(entity, job.workTileX, job.workTileY)) return;
+      const result = this.fires.applyBucket(job.fireId, this.getTick());
+      if (result.extinguished) {
+        if (result.extinguished.buildingId !== null && this.buildings) {
+          const building = this.buildings.get(result.extinguished.buildingId);
+          if (building && building.progress < 100) {
+            this.buildings.setStatus(building.id, "fire damaged");
+          } else if (building?.status === "burning") {
+            this.buildings.setStatus(building.id, null);
+          }
+        }
+        this.notifications?.emit({
+          kind: "fire",
+          eventKind: "fire",
+          severity: "info",
+          fireId: result.extinguished.id,
+          tileX: result.extinguished.tileX,
+          tileY: result.extinguished.tileY,
+          tick: this.getTick(),
+          message: fireOutMessage(result.extinguished),
+        });
+      }
+      this.completeJob(entity, job);
+    }
+  }
+
   private takeTreatmentHerbFromStockpile(
     job: Extract<JobSnapshot, { kind: "treat" }>,
   ): { resourceId: string; count: number } | null {
@@ -684,6 +764,16 @@ export class WorkSystem extends EntitySystem {
     this.buildings?.setProductionProgress(job.buildingId, 0);
     this.buildings?.setStatus(job.buildingId, "sapling planted");
     return true;
+  }
+
+  private depleteFishStock(
+    job: Extract<JobSnapshot, { kind: "workplaceWork" }>,
+    outputCount: number,
+  ): void {
+    if (!this.fishStocks || !this.buildings || outputCount <= 0) return;
+    const building = this.buildings.get(job.buildingId);
+    if (!building) return;
+    this.fishStocks.depleteAdjacent(building.footprintTiles, outputCount);
   }
 
   private processEatJob(entity: Entity, job: Extract<JobSnapshot, { kind: "eat" }>): void {
@@ -816,6 +906,7 @@ function recipeRequiresTool(
   return (
     recipe === "woodcutter" ||
     recipe === "fisher" ||
+    recipe === "hunter" ||
     recipe === "cropHarvest" ||
     recipe === "sawmill" ||
     recipe === "smith"

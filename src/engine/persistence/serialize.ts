@@ -76,6 +76,7 @@ export interface SerializedSaveBody {
   };
   readonly citizens: readonly SerializedCitizen[];
   readonly resourceNodes: SnapshotRuntimeState["resourceNodes"];
+  readonly fishStocks?: SnapshotRuntimeState["fishStocks"];
   readonly looseItems: SnapshotRuntimeState["looseItems"];
   readonly zones: SnapshotRuntimeState["stockpiles"];
   readonly buildings: SnapshotRuntimeState["buildings"];
@@ -93,6 +94,12 @@ export interface SerializedSaveBody {
   readonly citizenWork: SnapshotRuntimeState["citizenWork"];
   readonly professions?: SnapshotRuntimeState["professions"];
   readonly trade?: SnapshotRuntimeState["trade"];
+  readonly weather?: SnapshotRuntimeState["weather"];
+  readonly fires?: SnapshotRuntimeState["fires"];
+  readonly tornadoes?: SnapshotRuntimeState["tornadoes"];
+  readonly floods?: SnapshotRuntimeState["floods"];
+  readonly outbreak?: SnapshotRuntimeState["outbreak"];
+  readonly quarantine?: SnapshotRuntimeState["quarantine"];
   readonly resourceLimits?: SnapshotRuntimeState["resourceLimits"];
   readonly notifications: SnapshotRuntimeState["notifications"];
   readonly notificationSnoozes: SnapshotRuntimeState["notificationSnoozes"];
@@ -155,6 +162,7 @@ export function snapshotToSaveBody(state: SnapshotState): SerializedSaveBody {
   const work = runtime.citizenWork ?? [];
   const homes = runtime.citizenHomes ?? [];
   const needs = runtime.citizenNeeds ?? [];
+  const fishStocks = runtime.fishStocks ?? [];
   const identityByCitizen = new Map(identities.map((entry) => [entry.citizenId, entry]));
   const carryByCitizen = new Map(carry.map((entry) => [entry.citizenId, entry]));
   const workByCitizen = new Map(work.map((entry) => [entry.citizenId, entry]));
@@ -182,6 +190,7 @@ export function snapshotToSaveBody(state: SnapshotState): SerializedSaveBody {
         }),
       ),
     resourceNodes: [...runtime.resourceNodes].sort((left, right) => left.id - right.id),
+    fishStocks: [...fishStocks].sort((left, right) => left.id - right.id),
     looseItems: [...runtime.looseItems].sort((left, right) => left.id - right.id),
     zones: [...runtime.stockpiles].sort((left, right) => left.id - right.id),
     buildings: [...runtime.buildings].sort(compareById),
@@ -201,6 +210,12 @@ export function snapshotToSaveBody(state: SnapshotState): SerializedSaveBody {
     citizenWork: [...work].sort((left, right) => left.citizenId - right.citizenId),
     professions: runtime.professions ?? { quotas: [] },
     trade: runtime.trade,
+    weather: runtime.weather,
+    fires: runtime.fires,
+    tornadoes: runtime.tornadoes,
+    floods: runtime.floods,
+    outbreak: runtime.outbreak,
+    quarantine: runtime.quarantine,
     resourceLimits: runtime.resourceLimits,
     notifications: [...runtime.notifications].sort(compareById),
     notificationSnoozes: [...runtime.notificationSnoozes].sort((left, right) =>

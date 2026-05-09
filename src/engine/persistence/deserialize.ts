@@ -1,5 +1,11 @@
 import { inflate } from "pako";
 
+import { normalizeWeatherStateSnapshot } from "../../runtime/calendar/weather-events";
+import { normalizeFireStateSnapshot } from "../../runtime/disasters/fire";
+import { normalizeFloodStateSnapshot } from "../../runtime/disasters/flood";
+import { normalizeOutbreakStateSnapshot } from "../../runtime/disasters/outbreak";
+import { normalizeTornadoStateSnapshot } from "../../runtime/disasters/tornado";
+import { normalizeQuarantineStateSnapshot } from "../../runtime/policies/quarantine";
 import { normalizeClimateRegion } from "../../runtime/world";
 import {
   EMPTY_RUNTIME_STATE,
@@ -146,6 +152,7 @@ export function saveBodyToSnapshot(
     calendar: body.calendar,
     environment: body.environment,
     resourceNodes: [...body.resourceNodes].sort((left, right) => left.id - right.id),
+    fishStocks: [...(body.fishStocks ?? [])].sort((left, right) => left.id - right.id),
     looseItems: [...body.looseItems].sort((left, right) => left.id - right.id),
     stockpiles: [...body.zones].sort((left, right) => left.id - right.id),
     buildings: [...body.buildings].sort(compareById),
@@ -162,6 +169,12 @@ export function saveBodyToSnapshot(
     reservations: [...body.reservations].sort((left, right) => left.key.localeCompare(right.key)),
     professions: body.professions ?? { quotas: [] },
     trade: body.trade ?? EMPTY_RUNTIME_STATE.trade,
+    weather: normalizeWeatherStateSnapshot(body.weather),
+    fires: normalizeFireStateSnapshot(body.fires),
+    tornadoes: normalizeTornadoStateSnapshot(body.tornadoes),
+    floods: normalizeFloodStateSnapshot(body.floods),
+    outbreak: normalizeOutbreakStateSnapshot(body.outbreak),
+    quarantine: normalizeQuarantineStateSnapshot(body.quarantine),
     resourceLimits: body.resourceLimits ?? EMPTY_RUNTIME_STATE.resourceLimits,
     scenario: normalizeScenarioRuntime(body.scenario),
     notifications: [...body.notifications].sort(compareById),
@@ -191,6 +204,7 @@ function normalizeBody(body: SerializedSaveBody): SerializedSaveBody {
     world: body.world,
     citizens: body.citizens ?? [],
     resourceNodes: body.resourceNodes ?? [],
+    fishStocks: body.fishStocks ?? [],
     looseItems: body.looseItems ?? [],
     zones: body.zones ?? [],
     buildings: body.buildings ?? [],
@@ -215,6 +229,12 @@ function normalizeBody(body: SerializedSaveBody): SerializedSaveBody {
       nextMerchantId: 1,
       nextResultId: 1,
     },
+    weather: normalizeWeatherStateSnapshot(body.weather),
+    fires: normalizeFireStateSnapshot(body.fires),
+    tornadoes: normalizeTornadoStateSnapshot(body.tornadoes),
+    floods: normalizeFloodStateSnapshot(body.floods),
+    outbreak: normalizeOutbreakStateSnapshot(body.outbreak),
+    quarantine: normalizeQuarantineStateSnapshot(body.quarantine),
     resourceLimits: body.resourceLimits ?? { limits: [] },
     notifications: body.notifications ?? [],
     notificationSnoozes: body.notificationSnoozes ?? [],

@@ -23,6 +23,7 @@ import {
   SHADOW_QUALITIES,
   type ShadowQuality,
 } from "../../render/three/lighting/shadows";
+import { weatherEventsStatusText } from "../../runtime/calendar/weather-events";
 import type { CitizenNotification } from "../../runtime/citizens";
 import type { PathfindingDiagnostics } from "../../runtime/pathfinding";
 import type { SimRuntime, SimRuntimeStats } from "../../runtime/sim";
@@ -166,6 +167,7 @@ export function DevPanel({
   const latestNotification = readLatestNotification(runtime);
   const calendarSummary = readCalendarSummary(runtime);
   const environment = readEnvironment(runtime);
+  const weatherSummary = readWeatherSummary(runtime);
   const selectedText =
     selectedCitizenIds.length > 0 ? selectedCitizenIds.map((id) => "#" + id).join(" · ") : "—";
   const pickedNode =
@@ -351,6 +353,14 @@ export function DevPanel({
           data-testid="dev-panel-agent-note"
         >
           {latestNotification ? latestNotification.message : "—"}
+        </span>
+
+        <span className="dev-panel__label">weather</span>
+        <span
+          className={`dev-panel__value ${weatherSummary ? "dev-panel__value--warn" : "dev-panel__value--placeholder"}`}
+          data-testid="dev-panel-weather"
+        >
+          {weatherSummary ?? "—"}
         </span>
 
         <span className="dev-panel__label">citizen</span>
@@ -663,6 +673,14 @@ function readLatestNotification(runtime: SimRuntime | null): CitizenNotification
     getLatestNotification?: () => CitizenNotification | null;
   };
   return sim.getLatestNotification?.() ?? null;
+}
+
+function readWeatherSummary(runtime: SimRuntime | null): string | null {
+  if (!runtime) return null;
+  const sim = runtime.sim as unknown as {
+    getActiveWeatherEvents?: SimRuntime["sim"]["getActiveWeatherEvents"];
+  };
+  return weatherEventsStatusText(sim.getActiveWeatherEvents?.() ?? [], runtime.getTick());
 }
 
 function summarizeJobs(runtime: SimRuntime | null): string {

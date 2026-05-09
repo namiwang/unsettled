@@ -1,3 +1,9 @@
+import { normalizeWeatherStateSnapshot } from "../../runtime/calendar/weather-events";
+import { normalizeFireStateSnapshot } from "../../runtime/disasters/fire";
+import { normalizeFloodStateSnapshot } from "../../runtime/disasters/flood";
+import { normalizeOutbreakStateSnapshot } from "../../runtime/disasters/outbreak";
+import { normalizeTornadoStateSnapshot } from "../../runtime/disasters/tornado";
+import { normalizeQuarantineStateSnapshot } from "../../runtime/policies/quarantine";
 import { normalizeClimateRegion } from "../../runtime/world";
 import {
   EMPTY_RUNTIME_STATE,
@@ -163,6 +169,7 @@ function parseRuntimeState(bytes: Uint8Array): SnapshotRuntimeState {
     environment: parsed.environment ?? null,
     scenario: parseScenarioRuntime(parsed.scenario),
     resourceNodes: parsed.resourceNodes ?? [],
+    fishStocks: parsed.fishStocks ?? [],
     looseItems: parsed.looseItems ?? [],
     stockpiles: parsed.stockpiles ?? [],
     buildings: parsed.buildings ?? [],
@@ -176,6 +183,12 @@ function parseRuntimeState(bytes: Uint8Array): SnapshotRuntimeState {
     reservations: parsed.reservations ?? [],
     professions: parsed.professions ?? { quotas: [] },
     trade: parsed.trade ?? EMPTY_RUNTIME_STATE.trade,
+    weather: normalizeWeatherStateSnapshot(parsed.weather),
+    fires: normalizeFireStateSnapshot(parsed.fires),
+    tornadoes: normalizeTornadoStateSnapshot(parsed.tornadoes),
+    floods: normalizeFloodStateSnapshot(parsed.floods),
+    outbreak: normalizeOutbreakStateSnapshot(parsed.outbreak),
+    quarantine: normalizeQuarantineStateSnapshot(parsed.quarantine),
     resourceLimits: parsed.resourceLimits ?? EMPTY_RUNTIME_STATE.resourceLimits,
     notifications: parsed.notifications ?? [],
     notificationSnoozes: parsed.notificationSnoozes ?? [],

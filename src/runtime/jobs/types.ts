@@ -10,6 +10,7 @@ export const JOB_KINDS = [
   "buildingGather",
   "eatFromBuilding",
   "treat",
+  "bucketBrigade",
 ] as const;
 export const JOB_STATUSES = ["pending", "claimed", "done", "failed"] as const;
 
@@ -108,6 +109,7 @@ export interface BuildingHaulJobSnapshot extends BaseJobSnapshot {
 export type WorkplaceRecipeKind =
   | "woodcutter"
   | "fisher"
+  | "hunter"
   | "foresterPlant"
   | "cropHarvest"
   | "sawmill"
@@ -169,6 +171,19 @@ export interface TreatJobSnapshot extends BaseJobSnapshot {
   readonly toTileY: number;
 }
 
+export interface BucketBrigadeJobSnapshot extends BaseJobSnapshot {
+  readonly kind: "bucketBrigade";
+  readonly fireId: number;
+  readonly waterTileX: number;
+  readonly waterTileY: number;
+  readonly sourceTileX: number;
+  readonly sourceTileY: number;
+  readonly fireTileX: number;
+  readonly fireTileY: number;
+  readonly workTileX: number;
+  readonly workTileY: number;
+}
+
 export type JobSnapshot =
   | ChopJobSnapshot
   | GatherJobSnapshot
@@ -180,7 +195,8 @@ export type JobSnapshot =
   | WorkplaceWorkJobSnapshot
   | BuildingGatherJobSnapshot
   | EatFromBuildingJobSnapshot
-  | TreatJobSnapshot;
+  | TreatJobSnapshot
+  | BucketBrigadeJobSnapshot;
 export type PendingJobInput =
   | Omit<ChopJobSnapshot, "id" | "status" | "claimedBy">
   | Omit<GatherJobSnapshot, "id" | "status" | "claimedBy">
@@ -192,4 +208,5 @@ export type PendingJobInput =
   | Omit<WorkplaceWorkJobSnapshot, "id" | "status" | "claimedBy">
   | Omit<BuildingGatherJobSnapshot, "id" | "status" | "claimedBy">
   | Omit<EatFromBuildingJobSnapshot, "id" | "status" | "claimedBy">
-  | Omit<TreatJobSnapshot, "id" | "status" | "claimedBy">;
+  | Omit<TreatJobSnapshot, "id" | "status" | "claimedBy">
+  | Omit<BucketBrigadeJobSnapshot, "id" | "status" | "claimedBy">;

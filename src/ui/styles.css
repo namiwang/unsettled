@@ -134,6 +134,18 @@ header .ui-icon,
   color: var(--fg-dim);
 }
 
+.calendar-readout__weather {
+  color: var(--warn);
+}
+
+.calendar-readout__outbreak {
+  color: var(--error);
+}
+
+.calendar-readout__quarantine {
+  color: var(--accent);
+}
+
 .dev-panel {
   position: fixed;
   bottom: 8px;
@@ -1278,6 +1290,45 @@ header .ui-icon,
   display: flex;
   flex-direction: column;
   gap: 6px;
+}
+
+.town-hall-panel__policy {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+  padding: 8px;
+  background: rgba(255, 180, 80, 0.08);
+  border: 1px solid rgba(255, 180, 80, 0.22);
+  border-radius: 3px;
+}
+
+.town-hall-panel__policy div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 12px;
+}
+
+.town-hall-panel__policy span {
+  color: var(--fg-dim);
+}
+
+.town-hall-panel__policy-btn {
+  min-width: 72px;
+  min-height: 28px;
+  padding: 0 10px;
+  font: inherit;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--fg);
+  cursor: pointer;
+}
+
+.town-hall-panel__policy-btn:hover {
+  background: rgba(255, 255, 255, 0.12);
 }
 
 .town-hall-panel__row {

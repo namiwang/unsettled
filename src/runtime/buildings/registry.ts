@@ -17,6 +17,12 @@ import type {
   BuildingRotation,
 } from "./catalog";
 import { type BuildingState, constructionStateForProgress } from "./lifecycle";
+import {
+  createRepairDamagePlan,
+  DEFAULT_MIN_REPAIR_PROGRESS,
+  DEFAULT_REPAIR_LABOR_FRACTION,
+  DEFAULT_REPAIR_MATERIAL_FRACTION,
+} from "./repair";
 import type { BuildingPlacementInput } from "./validation";
 import { findDeliveryTile, placementFootprintTiles } from "./validation";
 
@@ -133,6 +139,26 @@ export interface BuildingDemolishResult {
     readonly tileX: number;
     readonly tileY: number;
   }[];
+}
+
+export interface BuildingFireDamageResult {
+  readonly building: BuildingSnapshot | null;
+  readonly destroyed: BuildingDemolishResult | null;
+}
+
+export interface BuildingRepairDamageInput {
+  readonly severity: number;
+  readonly status: string;
+  readonly laborFraction?: number | undefined;
+  readonly materialFraction?: number | undefined;
+  readonly minimumProgress?: number | undefined;
+}
+
+export interface BuildingRepairDamageResult {
+  readonly building: BuildingSnapshot | null;
+  readonly destroyed: BuildingDemolishResult | null;
+  readonly laborLost: number;
+  readonly materialShortfall: number;
 }
 
 interface MutableBuildingCost {
@@ -427,6 +453,98 @@ export class BuildingRegistry {
     );
     updateConstructionState(building);
     return this.snapshotBuilding(building);
+  }
+
+  damageByFire(buildingId: number, amount: number): BuildingFireDamageResult | null {
+    const building = this.buildingsById.get(buildingId);
+    if (!building) return null;
+    const damage = Math.max(1, Math.trunc(amount));
+    const laborRequired = Math.max(1, building.laborRequired);
+    if (building.laborRequired <= 0) {
+      building.laborRequired = laborRequired;
+      building.laborDone = Math.max(1, building.progress);
+    }
+    if (building.laborDone <= 0) building.laborDone = laborRequired;
+    building.laborDone = Math.max(0, building.laborDone - damage);
+    building.productionProgress = Math.max(0, building.productionProgress - damage);
+    building.status = "burning";
+    if (building.laborDone <= 0) {
+      return { building: null, destroyed: this.removeBuilding(buildingId, false) };
+    }
+    updateConstructionState(building);
+    return { building: this.snapshotBuilding(building), destroyed: null };
+  }
+
+  damageForRepair(
+    buildingId: number,
+    input: BuildingRepairDamageInput,
+  ): BuildingRepairDamageResult | null {
+    const building = this.buildingsById.get(buildingId);
+    if (!building) return null;
+    if (building.definition.tags.includes("road")) {
+      building.status = input.status;
+      return {
+        building: this.snapshotBuilding(building),
+        destroyed: null,
+        laborLost: 0,
+        materialShortfall: 0,
+      };
+    }
+
+    if (building.laborRequired <= 0) {
+      building.laborRequired = Math.max(1, this.catalog.laborTime(building.definition));
+    }
+    if (building.laborRequired <= 0) {
+      building.status = input.status;
+      return {
+        building: this.snapshotBuilding(building),
+        destroyed: null,
+        laborLost: 0,
+        materialShortfall: 0,
+      };
+    }
+
+    if (building.buildCost.length === 0) {
+      building.buildCost = toMutableCost(this.catalog.buildCost(building.definition));
+      for (const costLine of building.buildCost) costLine.delivered = costLine.required;
+    }
+    for (const costLine of building.buildCost) {
+      costLine.delivered = Math.min(costLine.required, Math.max(0, costLine.delivered));
+    }
+    if (building.state === "built") {
+      building.laborDone = Math.max(building.laborDone, building.laborRequired);
+      for (const costLine of building.buildCost) costLine.delivered = costLine.required;
+    }
+
+    const plan = createRepairDamagePlan({
+      laborRequired: building.laborRequired,
+      laborDone: building.laborDone,
+      buildCost: snapshotBuilding(building, null, this.resourceCatalog).buildCost,
+      severity: input.severity,
+      laborFraction: input.laborFraction ?? DEFAULT_REPAIR_LABOR_FRACTION,
+      materialFraction: input.materialFraction ?? DEFAULT_REPAIR_MATERIAL_FRACTION,
+      minimumProgress: input.minimumProgress ?? DEFAULT_MIN_REPAIR_PROGRESS,
+    });
+
+    const previousLaborDone = building.laborDone;
+    building.laborDone = Math.max(plan.minimumLaborDone, building.laborDone - plan.laborLoss);
+    let materialShortfall = 0;
+    for (const shortfall of plan.materialShortfalls) {
+      const costLine = building.buildCost.find((line) => line.resourceId === shortfall.resourceId);
+      if (!costLine) continue;
+      const before = costLine.delivered;
+      costLine.delivered = Math.max(0, costLine.delivered - shortfall.count);
+      materialShortfall += before - costLine.delivered;
+    }
+    building.productionProgress = 0;
+    building.status = input.status;
+    updateConstructionState(building);
+    return {
+      building: this.snapshotBuilding(building),
+      destroyed: null,
+      laborLost: previousLaborDone - building.laborDone,
+      materialShortfall,
+    };
   }
 
   assignOccupant(buildingId: number, citizenId: number, allowOverCapacity = false): boolean {
@@ -802,6 +920,10 @@ export class BuildingRegistry {
   }
 
   demolish(buildingId: number): BuildingDemolishResult | null {
+    return this.removeBuilding(buildingId, true);
+  }
+
+  private removeBuilding(buildingId: number, includeRefunds: boolean): BuildingDemolishResult | null {
     const building = this.buildingsById.get(buildingId);
     if (!building) return null;
     const snapshot = this.snapshotBuilding(building);
@@ -811,15 +933,17 @@ export class BuildingRegistry {
         : [{ x: building.x, y: building.y }];
     const refunds: { resourceId: string; count: number; tileX: number; tileY: number }[] = [];
     let tileIndex = 0;
-    for (const costLine of building.buildCost) {
-      const refundCount = Math.floor(costLine.delivered / 2);
-      for (let itemIndex = 0; itemIndex < refundCount; itemIndex++) {
-        const tile = refundTiles[tileIndex % refundTiles.length] ?? {
-          x: building.x,
-          y: building.y,
-        };
-        refunds.push({ resourceId: costLine.resourceId, count: 1, tileX: tile.x, tileY: tile.y });
-        tileIndex += 1;
+    if (includeRefunds) {
+      for (const costLine of building.buildCost) {
+        const refundCount = Math.floor(costLine.delivered / 2);
+        for (let itemIndex = 0; itemIndex < refundCount; itemIndex++) {
+          const tile = refundTiles[tileIndex % refundTiles.length] ?? {
+            x: building.x,
+            y: building.y,
+          };
+          refunds.push({ resourceId: costLine.resourceId, count: 1, tileX: tile.x, tileY: tile.y });
+          tileIndex += 1;
+        }
       }
     }
     this.buildingsById.delete(buildingId);
@@ -935,6 +1059,7 @@ function updateConstructionState(building: MutableBuilding): void {
   if (building.laborRequired <= 0 && building.buildCost.every((line) => line.required === 0)) {
     building.progress = 100;
     building.state = "built";
+    building.status = null;
     return;
   }
   building.progress =
@@ -942,6 +1067,7 @@ function updateConstructionState(building: MutableBuilding): void {
       ? 100
       : Math.floor((building.laborDone * 100) / building.laborRequired);
   building.state = constructionStateForProgress(building.progress);
+  if (building.state === "built") building.status = null;
 }
 
 function snapshotBuilding(

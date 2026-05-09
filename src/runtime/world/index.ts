@@ -1,9 +1,28 @@
 import { createRng, type Rng } from "../../engine/rng";
+import { BiomeMap, generateBiomeMap } from "./biome";
 import { type CostGrid, createCostGrid } from "./costGrid";
+import { createFishStockMap, type FishStockMap, type FishStockSnapshot } from "./fish-stocks";
 import { generateTerrain } from "./generator";
 import { createSpatial, type Spatial } from "./spatial";
+import { type ClimateRegion, DEFAULT_CLIMATE_REGION } from "./temperature";
 import { Terrain } from "./terrain";
 
+export {
+  applyFaunaYield,
+  applyFertilityYield,
+  BIOME_CLIMATE_BAND_COLD,
+  BIOME_CLIMATE_BAND_TEMPERATE,
+  BIOME_CLIMATE_BAND_WARM,
+  BIOME_CLIMATE_BANDS,
+  type BiomeClimateBand,
+  type BiomeClimateBandId,
+  BiomeMap,
+  climateBandName,
+  DEFAULT_BIOME_DENSITY,
+  faunaYieldModifier,
+  fertilityYieldModifier,
+  generateBiomeMap,
+} from "./biome";
 export {
   COST_FOREST,
   COST_GRASS,
@@ -23,6 +42,15 @@ export {
   TILE_SAND,
   TILE_SNOW,
 } from "./costGrid";
+export {
+  applyFishStockYield,
+  createFishStockMap,
+  FishStockMap,
+  type FishStockSnapshot,
+  fishStockYieldModifier,
+  MAX_FISH_STOCK,
+  MONTHLY_FISH_STOCK_RECOVERY,
+} from "./fish-stocks";
 export { generateTerrain, TILE_GRASS, TILE_WATER } from "./generator";
 export {
   createResourceNodeRegistry,
@@ -32,6 +60,16 @@ export {
   ResourceNodeRegistry,
   type ResourceNodeSnapshot,
 } from "./nodes";
+export {
+  MIN_TREE_REGROWTH_FERTILITY,
+  NATURAL_TREE_REGROWTH_INTERVAL_TICKS,
+  nextNaturalTreeRegrowthTick,
+  runNaturalTreeRegrowth,
+  TREE_SAPLING_MATURE_TICKS,
+  type TreeRegrowthBlockReason,
+  type TreeRegrowthStatus,
+  treeRegrowthStatus,
+} from "./regrowth";
 export { createSpatial, DEFAULT_BUCKET_SIZE, type Spatial } from "./spatial";
 export {
   CLIMATE_REGIONS,
@@ -56,6 +94,11 @@ export interface WorldOptions {
   width?: number;
   height?: number;
   terrainCells?: Uint8Array;
+  climateRegion?: ClimateRegion;
+  biomeClimateBands?: Uint8Array;
+  biomeFertility?: Uint8Array;
+  biomeFauna?: Uint8Array;
+  fishStocks?: readonly FishStockSnapshot[];
   rngDraws?: number;
 }
 
@@ -63,6 +106,8 @@ export interface World {
   seed: bigint;
   rng: Rng;
   terrain: Terrain;
+  biome: BiomeMap;
+  fishStocks: FishStockMap;
   costGrid: CostGrid;
   spatial: Spatial<unknown>;
 }
@@ -77,7 +122,23 @@ export function createWorld(opts: WorldOptions): World {
     ? new Terrain({ width, height }, new Uint8Array(opts.terrainCells))
     : generateTerrain(rng, { width, height });
   if (opts.terrainCells && opts.rngDraws !== undefined) rng.advance(opts.rngDraws);
+  const biome =
+    opts.biomeClimateBands && opts.biomeFertility && opts.biomeFauna
+      ? new BiomeMap(
+          { width, height },
+          {
+            climateBands: opts.biomeClimateBands,
+            fertility: opts.biomeFertility,
+            fauna: opts.biomeFauna,
+          },
+        )
+      : generateBiomeMap({
+          seed: opts.seed,
+          terrain,
+          climateRegion: opts.climateRegion ?? DEFAULT_CLIMATE_REGION,
+        });
+  const fishStocks = createFishStockMap(terrain, opts.fishStocks ?? []);
   const costGrid = createCostGrid(terrain);
   const spatial = createSpatial<unknown>();
-  return { seed: opts.seed, rng, terrain, costGrid, spatial };
+  return { seed: opts.seed, rng, terrain, biome, fishStocks, costGrid, spatial };
 }

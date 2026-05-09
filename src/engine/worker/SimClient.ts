@@ -4,12 +4,25 @@ import {
   validateBuildingPlacement,
 } from "../../runtime/buildings";
 import { calendarFromTick, type CalendarSnapshot } from "../../runtime/calendar";
+import {
+  type WeatherEventSnapshot,
+  weatherEventsStatusText,
+} from "../../runtime/calendar/weather-events";
 import type { CitizenNotification, CitizenRenderSnapshot } from "../../runtime/citizens";
+import type { FireSnapshot } from "../../runtime/disasters/fire";
+import {
+  type FloodStatusSnapshot,
+  floodStatusText,
+  type FloodTileSnapshot,
+} from "../../runtime/disasters/flood";
+import type { OutbreakStatusSnapshot } from "../../runtime/disasters/outbreak";
+import type { TornadoDamageReportSnapshot } from "../../runtime/disasters/tornado";
 import type { ResourceLimitStatusSnapshot } from "../../runtime/economy";
 import type { HouseholdSnapshot } from "../../runtime/households";
 import type { LooseItemSnapshot } from "../../runtime/items";
 import type { JobSnapshot } from "../../runtime/jobs";
 import type { PathfindingDiagnostics } from "../../runtime/pathfinding";
+import type { QuarantineStatusSnapshot } from "../../runtime/policies/quarantine";
 import type { GraphStatsSnapshot, PopulationStatsSnapshot } from "../../runtime/stats";
 import type {
   CropUnlockSnapshot,
@@ -17,9 +30,11 @@ import type {
   TradeStateSnapshot,
 } from "../../runtime/trade";
 import {
+  BiomeMap,
   CostGrid,
   environmentFromTick,
   type EnvironmentSnapshot,
+  FishStockMap,
   type ResourceNodeSnapshot,
   Terrain,
 } from "../../runtime/world";
@@ -111,12 +126,19 @@ export class SimClient {
   private populationStats: PopulationStatsSnapshot = emptyPopulationStats();
   private graphStats: GraphStatsSnapshot = emptyGraphStats();
   private resourceNodes: readonly ResourceNodeSnapshot[] = [];
+  private fires: readonly FireSnapshot[] = [];
+  private tornadoReports: readonly TornadoDamageReportSnapshot[] = [];
+  private floodedTiles: readonly FloodTileSnapshot[] = [];
+  private floodStatus: FloodStatusSnapshot = emptyFloodStatus();
   private looseItems: readonly LooseItemSnapshot[] = [];
   private stockpiles: readonly StockpileZoneSnapshot[] = [];
   private jobs: readonly JobSnapshot[] = [];
   private trade: TradeStateSnapshot = emptyTradeState();
+  private activeWeatherEvents: readonly WeatherEventSnapshot[] = [];
   private cropOptions: readonly CropUnlockSnapshot[] = [{ id: "crop.grain", name: "Grain" }];
   private resourceLimits: readonly ResourceLimitStatusSnapshot[] = [];
+  private outbreakStatus: OutbreakStatusSnapshot = emptyOutbreakStatus();
+  private quarantineStatus: QuarantineStatusSnapshot = emptyQuarantineStatus();
   private diagnostics: PathfindingDiagnostics | null = null;
   private latestNotification: CitizenNotification | null = null;
   private notifications: readonly CitizenNotification[] = [];
@@ -244,6 +266,10 @@ export class SimClient {
       getContentVersion: () => this.contentVersion,
       getCalendar: () => this.calendar,
       getEnvironment: () => this.environment,
+      getActiveWeatherEvents: () => this.activeWeatherEvents,
+      getWeatherStatus: () => weatherEventsStatusText(this.activeWeatherEvents, this.stats.tick),
+      getOutbreakStatus: () => this.outbreakStatus,
+      getQuarantineStatus: () => this.quarantineStatus,
       getTileHeat: () => this.environment.tileHeatC,
       getCitizens: () => this.citizens,
       getCitizen: (citizenId) => this.citizens.find((citizen) => citizen.id === citizenId) ?? null,
@@ -253,6 +279,16 @@ export class SimClient {
       getResourceNode: (nodeId) => this.resourceNodes.find((node) => node.id === nodeId) ?? null,
       getResourceNodeAtTile: (tileX, tileY) =>
         this.resourceNodes.find((node) => node.tileX === tileX && node.tileY === tileY) ?? null,
+      getFires: () => this.fires,
+      getFire: (fireId) => this.fires.find((fire) => fire.id === fireId) ?? null,
+      getFireAtTile: (tileX, tileY) =>
+        this.fires.find((fire) => fire.tileX === tileX && fire.tileY === tileY) ?? null,
+      getTornadoReports: () => this.tornadoReports,
+      getFloodedTiles: () => this.floodedTiles,
+      getFloodAtTile: (tileX, tileY) =>
+        this.floodedTiles.find((tile) => tile.tileX === tileX && tile.tileY === tileY) ?? null,
+      getFloodStatus: () => this.floodStatus,
+      getFloodStatusText: () => floodStatusText(this.floodStatus),
       getLooseItems: () => this.looseItems,
       getLooseItemsAtTile: (tileX, tileY) =>
         this.looseItems.filter((item) => item.tileX === tileX && item.tileY === tileY),
@@ -297,6 +333,13 @@ export class SimClient {
       commandPlaceBuilding: (input) => this.fireAndForget({ kind: "placeBuilding", ...input }),
       commandDemolishBuilding: (buildingId) =>
         this.fireAndForget({ kind: "demolishBuilding", buildingId }),
+      commandIgniteFire: (input) => this.fireAndForget({ kind: "igniteFire", ...input }),
+      commandTriggerTornado: (input = {}) =>
+        this.fireAndForget({ kind: "triggerTornado", ...input }),
+      commandTriggerFlood: (input = {}) => this.fireAndForget({ kind: "triggerFlood", ...input }),
+      commandTriggerOutbreak: (input = {}) =>
+        this.fireAndForget({ kind: "triggerOutbreak", ...input }),
+      commandSetQuarantine: (active) => this.fireAndForget({ kind: "setQuarantine", active }),
       commandSetBuildingWorkers: (buildingId, workers) =>
         this.fireAndForget({ kind: "setBuildingWorkers", buildingId, workers }),
       commandSnoozeWarning: (warningKind) =>
@@ -485,6 +528,11 @@ export class SimClient {
     this.environment = message.environment;
     this.citizens = message.citizens;
     this.resourceNodes = message.resourceNodes;
+    this.fires = message.fires;
+    this.tornadoReports = message.tornadoReports;
+    this.floodedTiles = message.floodedTiles;
+    this.floodStatus = message.floodStatus;
+    this.world.fishStocks.restore(message.fishStocks);
     this.looseItems = message.looseItems;
     this.stockpiles = message.stockpiles;
     this.buildings = message.buildings;
@@ -497,8 +545,11 @@ export class SimClient {
     this.graphStats = message.graphStats;
     this.jobs = message.jobs;
     this.trade = message.trade;
+    this.activeWeatherEvents = message.activeWeatherEvents;
     this.cropOptions = message.cropOptions;
     this.resourceLimits = message.resourceLimits;
+    this.outbreakStatus = message.outbreakStatus;
+    this.quarantineStatus = message.quarantineStatus;
     this.diagnostics = message.diagnostics;
     this.latestNotification = message.latestNotification;
     this.notifications = message.notifications;
@@ -587,13 +638,56 @@ function emptyTradeState(): TradeStateSnapshot {
   };
 }
 
+function emptyOutbreakStatus(): OutbreakStatusSnapshot {
+  return {
+    active: false,
+    activeCount: 0,
+    scheduledCount: 0,
+    startTick: null,
+    endTick: null,
+    daysRemaining: 0,
+    contagionRadiusMultiplier: 1,
+    lastActivatedTick: null,
+  };
+}
+
+function emptyQuarantineStatus(): QuarantineStatusSnapshot {
+  return {
+    active: false,
+    startedTick: null,
+    endedTick: null,
+    lastNewSickTick: null,
+    autoEndTick: null,
+    daysUntilAutoEnd: 0,
+  };
+}
+
+function emptyFloodStatus(): FloodStatusSnapshot {
+  return {
+    active: false,
+    floodedTiles: 0,
+    endTick: null,
+    daysRemaining: 0,
+  };
+}
+
 function worldFromMessage(world: WorkerWorldMessage): SimWorldProjection {
+  const terrain = new Terrain(
+    { width: world.width, height: world.height },
+    new Uint8Array(world.terrain),
+  );
   return {
     seed: world.seed,
-    terrain: new Terrain(
+    terrain,
+    biome: new BiomeMap(
       { width: world.width, height: world.height },
-      new Uint8Array(world.terrain),
+      {
+        climateBands: new Uint8Array(world.biomeClimateBands),
+        fertility: new Uint8Array(world.biomeFertility),
+        fauna: new Uint8Array(world.biomeFauna),
+      },
     ),
+    fishStocks: new FishStockMap(terrain, world.fishStocks),
     costGrid: new CostGrid(
       { width: world.width, height: world.height },
       new Uint8Array(world.cost),
@@ -602,9 +696,12 @@ function worldFromMessage(world: WorkerWorldMessage): SimWorldProjection {
 }
 
 function createEmptyWorldProjection(): SimWorldProjection {
+  const terrain = new Terrain({ width: 1, height: 1 });
   return {
     seed: 0n,
-    terrain: new Terrain({ width: 1, height: 1 }),
+    terrain,
+    biome: new BiomeMap({ width: 1, height: 1 }),
+    fishStocks: new FishStockMap(terrain),
     costGrid: new CostGrid({ width: 1, height: 1 }),
   };
 }

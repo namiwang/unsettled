@@ -1,6 +1,6 @@
 {
   "name": "unsettled",
-  "version": "0.24.6",
+  "version": "0.25.6",
   "private": true,
   "description": "Browser-based survival settlement game.",
   "type": "module",

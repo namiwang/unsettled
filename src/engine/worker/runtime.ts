@@ -4,12 +4,25 @@ import type {
   BuildingSnapshot,
 } from "../../runtime/buildings";
 import type { CalendarSnapshot } from "../../runtime/calendar";
+import type { WeatherEventSnapshot } from "../../runtime/calendar/weather-events";
 import type { CitizenNotification, CitizenRenderSnapshot } from "../../runtime/citizens";
+import type { FireIgnitionCause, FireSnapshot } from "../../runtime/disasters/fire";
+import type {
+  FloodStatusSnapshot,
+  FloodTileSnapshot,
+  FloodTriggerInput,
+} from "../../runtime/disasters/flood";
+import type { OutbreakStatusSnapshot } from "../../runtime/disasters/outbreak";
+import type {
+  TornadoDamageReportSnapshot,
+  TornadoTriggerInput,
+} from "../../runtime/disasters/tornado";
 import type { ResourceLimitStatusSnapshot } from "../../runtime/economy";
 import type { HouseholdSnapshot } from "../../runtime/households";
 import type { LooseItemSnapshot } from "../../runtime/items";
 import type { JobSnapshot } from "../../runtime/jobs";
 import type { PathfindingDiagnostics } from "../../runtime/pathfinding";
+import type { QuarantineStatusSnapshot } from "../../runtime/policies/quarantine";
 import type { ProfessionQuota } from "../../runtime/professions";
 import type { GraphStatsSnapshot, PopulationStatsSnapshot } from "../../runtime/stats";
 import type { WarningKind } from "../../runtime/survival";
@@ -19,7 +32,7 @@ import type {
   TradeStateSnapshot,
 } from "../../runtime/trade";
 import type { EnvironmentSnapshot, ResourceNodeSnapshot } from "../../runtime/world";
-import type { CostGrid, Terrain } from "../../runtime/world";
+import type { BiomeMap, CostGrid, FishStockMap, Terrain } from "../../runtime/world";
 import type { StockpileCreateInput, StockpileZoneSnapshot } from "../../runtime/zones";
 import { type Speed, SPEEDS } from "../clock";
 import type { ContentBundle, RawMaterialFlag } from "../content/schema";
@@ -60,14 +73,35 @@ export interface WorkerTelemetrySnapshot {
 export interface SimWorldProjection {
   readonly seed: bigint;
   readonly terrain: Terrain;
+  readonly biome: BiomeMap;
+  readonly fishStocks: FishStockMap;
   readonly costGrid: CostGrid;
 }
+
+export interface FireIgnitionProjectionInput {
+  readonly tileX: number;
+  readonly tileY: number;
+  readonly intensity?: number | undefined;
+  readonly cause?: FireIgnitionCause | undefined;
+}
+
+export interface OutbreakTriggerProjectionInput {
+  readonly citizenId?: number | undefined;
+  readonly targetTick?: number | undefined;
+}
+
+export type TornadoTriggerProjectionInput = TornadoTriggerInput;
+export type FloodTriggerProjectionInput = FloodTriggerInput;
 
 export interface SimRuntimeProjection {
   getWorld(): SimWorldProjection;
   getContentVersion(): string;
   getCalendar(): CalendarSnapshot;
   getEnvironment(): EnvironmentSnapshot;
+  getActiveWeatherEvents(): readonly WeatherEventSnapshot[];
+  getWeatherStatus(): string | null;
+  getOutbreakStatus(): OutbreakStatusSnapshot;
+  getQuarantineStatus(): QuarantineStatusSnapshot;
   getTileHeat(tileX: number, tileY: number): number;
   getCitizens(): readonly CitizenRenderSnapshot[];
   getCitizen(citizenId: number): CitizenRenderSnapshot | null;
@@ -75,6 +109,14 @@ export interface SimRuntimeProjection {
   getResourceNodes(): readonly ResourceNodeSnapshot[];
   getResourceNode(nodeId: number): ResourceNodeSnapshot | null;
   getResourceNodeAtTile(tileX: number, tileY: number): ResourceNodeSnapshot | null;
+  getFires(): readonly FireSnapshot[];
+  getFire(fireId: number): FireSnapshot | null;
+  getFireAtTile(tileX: number, tileY: number): FireSnapshot | null;
+  getTornadoReports(): readonly TornadoDamageReportSnapshot[];
+  getFloodedTiles(): readonly FloodTileSnapshot[];
+  getFloodAtTile(tileX: number, tileY: number): FloodTileSnapshot | null;
+  getFloodStatus(): FloodStatusSnapshot;
+  getFloodStatusText(): string | null;
   getLooseItems(): readonly LooseItemSnapshot[];
   getLooseItemsAtTile(tileX: number, tileY: number): readonly LooseItemSnapshot[];
   getStockpiles(): readonly StockpileZoneSnapshot[];
@@ -95,6 +137,11 @@ export interface SimRuntimeProjection {
   commandSetStockpileFlags(zoneId: number, acceptFlags: readonly RawMaterialFlag[]): boolean;
   commandPlaceBuilding(input: BuildingPlacementInput): boolean;
   commandDemolishBuilding(buildingId: number): boolean;
+  commandIgniteFire(input: FireIgnitionProjectionInput): boolean;
+  commandTriggerTornado(input?: TornadoTriggerProjectionInput): boolean;
+  commandTriggerFlood(input?: FloodTriggerProjectionInput): boolean;
+  commandTriggerOutbreak(input?: OutbreakTriggerProjectionInput): boolean;
+  commandSetQuarantine(active: boolean): boolean;
   commandSetBuildingWorkers(buildingId: number, workers: number): boolean;
   commandSnoozeWarning(warningKind: WarningKind): boolean;
   commandGoto(citizenId: number, target: { readonly x: number; readonly y: number }): boolean;

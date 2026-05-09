@@ -1,5 +1,11 @@
-export { installCore,type InstalledCore } from "./core";
-export { createSim, type Sim, type SimOptions } from "./createSim";
+export { installCore, type InstalledCore } from "./core";
+export {
+  createSim,
+  type FireIgnitionCommandInput,
+  type OutbreakTriggerCommandInput,
+  type Sim,
+  type SimOptions,
+} from "./createSim";
 export {
   createPhaseTrace,
   FirstPhaseSystem,

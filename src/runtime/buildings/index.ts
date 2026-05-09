@@ -5,6 +5,7 @@ export {
   BUILDING_DIRT_ROAD,
   BUILDING_HEALER_HOUSE,
   BUILDING_HERBALIST_HUT,
+  BUILDING_HUNTER,
   BUILDING_MARKET,
   BUILDING_SAWMILL,
   BUILDING_SCHOOL,
@@ -39,6 +40,8 @@ export {
   type BuildingInventorySnapshot,
   type BuildingMaterialReservationSnapshot,
   BuildingRegistry,
+  type BuildingRepairDamageInput,
+  type BuildingRepairDamageResult,
   buildingRequiredCount,
   type BuildingReservationStatus,
   type BuildingSnapshot,
@@ -46,6 +49,17 @@ export {
   stockpileSlotHasResource,
   takeOneFromStockpile,
 } from "./registry";
+export {
+  createRepairDamagePlan,
+  DEFAULT_MIN_REPAIR_PROGRESS,
+  DEFAULT_REPAIR_LABOR_FRACTION,
+  DEFAULT_REPAIR_MATERIAL_FRACTION,
+  MAX_REPAIR_DAMAGE_SEVERITY,
+  normalizeRepairSeverity,
+  type RepairDamagePlan,
+  type RepairDamagePlanInput,
+  repairMaterialShortfall,
+} from "./repair";
 export {
   type BuildingPlacementErrorCode,
   type BuildingPlacementInput,

@@ -66,6 +66,7 @@ const RESOURCE_COLORS: Readonly<Record<string, string>> = {
   "resource.textile": "#bfa0c8",
   "resource.tool": "#7f8993",
   "resource.vegetable": "#7da85b",
+  "resource.venison": "#9a5b4a",
 };
 
 const STOCKPILE_OFFSETS: readonly (readonly [number, number])[] = [

@@ -20,6 +20,11 @@ export default defineConfig({
   test: {
     environment: "happy-dom",
     globals: false,
+    // The full suite is reliable serially; multiple Vitest workers intermittently
+    // hit an IPC timeout while reporting task updates in this app.
+    pool: "forks",
+    maxWorkers: 1,
+    minWorkers: 1,
     include: ["tests/**/*.spec.{ts,tsx}"],
     exclude: ["tests/browser/**", "node_modules/**", "dist/**"],
     coverage: {

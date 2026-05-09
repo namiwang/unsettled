@@ -132,6 +132,13 @@ export const BUILDING_MESH_SPECS: Readonly<Record<string, BuildingMeshSpec>> = {
     height: 0.76,
     silhouette: "hut",
   },
+  "building.hunter": {
+    defId: "building.hunter",
+    label: "Hunter Lodge",
+    baseColor: "#6f5d42",
+    height: 0.78,
+    silhouette: "hut",
+  },
   "building.market": {
     defId: "building.market",
     label: "Market",

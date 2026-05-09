@@ -1,5 +1,8 @@
 import type { RawMaterialFlag } from "../engine/content/schema";
 import type { BuildingPlacementInput } from "./buildings";
+import type { FireIgnitionCause } from "./disasters/fire";
+import type { FloodTriggerInput } from "./disasters/flood";
+import type { TornadoTriggerInput } from "./disasters/tornado";
 import type { WarningKind } from "./survival";
 import type { TradeCommandInput } from "./trade";
 import type { StockpileCreateInput } from "./zones";
@@ -77,6 +80,33 @@ export interface SetResourceLimitCommand {
   readonly cap: number | null;
 }
 
+export interface IgniteFireCommand {
+  readonly kind: "igniteFire";
+  readonly tileX: number;
+  readonly tileY: number;
+  readonly intensity?: number | undefined;
+  readonly cause?: FireIgnitionCause | undefined;
+}
+
+export interface TriggerOutbreakCommand {
+  readonly kind: "triggerOutbreak";
+  readonly citizenId?: number | undefined;
+  readonly targetTick?: number | undefined;
+}
+
+export interface TriggerTornadoCommand extends TornadoTriggerInput {
+  readonly kind: "triggerTornado";
+}
+
+export interface TriggerFloodCommand extends FloodTriggerInput {
+  readonly kind: "triggerFlood";
+}
+
+export interface SetQuarantineCommand {
+  readonly kind: "setQuarantine";
+  readonly active: boolean;
+}
+
 export type SimCommand =
   | GotoCommand
   | EnqueueChopCommand
@@ -90,4 +120,9 @@ export type SimCommand =
   | SnoozeWarningCommand
   | SetProfessionQuotaCommand
   | TradeCommand
-  | SetResourceLimitCommand;
+  | SetResourceLimitCommand
+  | IgniteFireCommand
+  | TriggerTornadoCommand
+  | TriggerFloodCommand
+  | TriggerOutbreakCommand
+  | SetQuarantineCommand;
